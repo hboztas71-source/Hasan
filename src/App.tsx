@@ -110,7 +110,10 @@ export default function App() {
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.code === 'BACKEND_UNAVAILABLE') {
+        if (
+          (err instanceof ApiError && err.code === 'BACKEND_UNAVAILABLE') ||
+          err instanceof TypeError
+        ) {
           setBackendUnavailable(true);
         }
       });
@@ -539,24 +542,36 @@ export default function App() {
                     src="/assets/aistudio/1798096611520_0b0e6b6e.jpg"
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="w-full h-full object-cover"
                   />
                   <img
                     src="/assets/aistudio/1798096613698_7d571264.jpg"
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="w-full h-full object-cover"
                   />
                   <img
                     src="/assets/aistudio/1798096615590_915e64fa.jpg"
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="hidden md:block w-full h-full object-cover"
                   />
                   <img
                     src="/assets/aistudio/1798096617708_0a41797f.jpg"
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
                     className="hidden md:block w-full h-full object-cover"
                   />
                 </div>

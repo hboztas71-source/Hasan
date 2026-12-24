@@ -5,7 +5,10 @@ import './index.css';
 
 function renderBootError(message: string) {
   const rootEl = document.getElementById('root');
-  if (!rootEl || rootEl.children.length > 0) return;
+  if (!rootEl) return;
+  const hasAppContent =
+    rootEl.children.length > 0 && !rootEl.querySelector('[data-baronbet-splash="1"]');
+  if (hasAppContent) return;
 
   const wrapper = document.createElement('div');
   wrapper.style.cssText =
