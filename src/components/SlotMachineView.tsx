@@ -26,7 +26,7 @@ import {
   PAYLINES_5X3,
   PAYLINES_5X4,
   SLOT_GAMES,
-} from '../data/gamesCatalog.ts';
+} from '../shared/gamesCatalog.ts';
 import type {
   SpinRecord,
   SlotGameConfig,

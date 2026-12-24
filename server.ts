@@ -3,7 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
-import { GAME_MAP, SLOT_GAMES } from './src/data/gamesCatalog.ts';
+import { GAME_MAP, SLOT_GAMES } from './src/shared/gamesCatalog.ts';
 import crypto from 'node:crypto';
 import {
   MIN_MEMBER_CHIP_SELL,

@@ -12,7 +12,7 @@ import {
   Store,
   Wallet,
 } from 'lucide-react';
-import { GAME_MAP, SLOT_GAMES } from './data/gamesCatalog.ts';
+import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
 import type {
   AdminSetupState,
   PublicGameStatus,

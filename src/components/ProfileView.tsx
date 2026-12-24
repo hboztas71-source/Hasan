@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Gift, LogOut, Save, ShieldCheck, History, Coins, Trophy, Store, Wallet } from 'lucide-react';
-import { PRESET_AVATARS } from '../data/gamesCatalog.ts';
+import { PRESET_AVATARS } from '../shared/gamesCatalog.ts';
 import type { ChipTransaction, SpinRecord, SystemSettings, UserPublic } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { SlotGlyph, UserAvatar } from './SlotGlyphs.tsx';

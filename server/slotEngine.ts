@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { PAYLINES_3X3, PAYLINES_5X3, PAYLINES_5X4 } from '../src/data/gamesCatalog.ts';
+import { PAYLINES_3X3, PAYLINES_5X3, PAYLINES_5X4 } from '../src/shared/gamesCatalog.ts';
 import type {
   BonusResult,
   CascadeStep,

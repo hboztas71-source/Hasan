@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SLOT_GAMES } from '../src/data/gamesCatalog.ts';
+import { SLOT_GAMES } from '../src/shared/gamesCatalog.ts';
 import type {
   ChipTransaction,
   DepositOrder,

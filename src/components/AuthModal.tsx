@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, Gift, Lock, Mail, User as UserIcon } from 'lucide-react';
-import { PRESET_AVATARS } from '../data/gamesCatalog.ts';
+import { PRESET_AVATARS } from '../shared/gamesCatalog.ts';
 import type { UserPublic } from '../shared/types.ts';
 import { api, setAuthToken } from '../lib/api.ts';
 import { BaronCrownLogo, SlotGlyph } from './SlotGlyphs.tsx';

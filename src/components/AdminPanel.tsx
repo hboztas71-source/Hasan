@@ -17,7 +17,7 @@ import {
   CreditCard,
   Check,
 } from 'lucide-react';
-import { SLOT_GAMES } from '../data/gamesCatalog.ts';
+import { SLOT_GAMES } from '../shared/gamesCatalog.ts';
 import type {
   AdminOverview,
   AdminSetupState,

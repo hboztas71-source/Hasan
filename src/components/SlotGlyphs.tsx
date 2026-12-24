@@ -1,5 +1,5 @@
 import React from 'react';
-import { PRESET_AVATARS } from '../data/gamesCatalog.ts';
+import { PRESET_AVATARS } from '../shared/gamesCatalog.ts';
 
 interface GlyphProps {
   glyph: string;

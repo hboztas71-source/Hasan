@@ -8,5 +8,3 @@ coverage/
 !.env.example
 /data/baronbet-db.json
 /data/baronbet-db.json.*.tmp
-!/src/data/
-!/src/data/gamesCatalog.ts
