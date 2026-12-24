@@ -3,7 +3,19 @@ import App from './App.tsx';
 import {ErrorBoundary} from './components/ErrorBoundary.tsx';
 import './index.css';
 
+declare global {
+  interface Window {
+    __BARONBET_BOOTED__?: boolean;
+    __BARONBET_BOOT_TIMER__?: number;
+    __BARONBET_SHOW_BOOT_ERROR__?: (title: string, detail: string) => void;
+  }
+}
+
 function renderBootError(message: string) {
+  if (typeof window.__BARONBET_SHOW_BOOT_ERROR__ === 'function') {
+    window.__BARONBET_SHOW_BOOT_ERROR__('Uygulama başlatılamadı', message);
+    return;
+  }
   const rootEl = document.getElementById('root');
   if (!rootEl) return;
   const hasAppContent =
@@ -43,15 +55,6 @@ function renderBootError(message: string) {
   rootEl.replaceChildren(wrapper);
 }
 
-window.addEventListener('error', (event) => {
-  renderBootError(event.message || String(event.error || 'Bilinmeyen açılış hatası.'));
-});
-
-window.addEventListener('unhandledrejection', (event) => {
-  const reason = event.reason instanceof Error ? event.reason.message : String(event.reason);
-  renderBootError(reason || 'Beklenmeyen bağlantı veya çalışma hatası.');
-});
-
 const rootEl = document.getElementById('root');
 if (!rootEl) {
   throw new Error('Root elementi (#root) index.html içinde bulunamadı.');
@@ -63,6 +66,11 @@ try {
       <App />
     </ErrorBoundary>
   );
+  window.__BARONBET_BOOTED__ = true;
+  if (typeof window.__BARONBET_BOOT_TIMER__ === 'number') {
+    window.clearTimeout(window.__BARONBET_BOOT_TIMER__);
+    window.__BARONBET_BOOT_TIMER__ = undefined;
+  }
 } catch (err) {
   renderBootError(err instanceof Error ? err.message : String(err));
 }

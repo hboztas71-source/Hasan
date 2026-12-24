@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Home,
   Gamepad2,
@@ -26,12 +26,32 @@ import { ApiError, api, setAuthToken } from './lib/api.ts';
 import { audioEngine } from './lib/audioEngine.ts';
 import { BaronCrownLogo } from './components/SlotGlyphs.tsx';
 import { GameCardArtwork } from './components/GameCardArtwork.tsx';
-import { SlotMachineView } from './components/SlotMachineView.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
-import { ProfileView } from './components/ProfileView.tsx';
-import { AdminPanel } from './components/AdminPanel.tsx';
-import { SellerPanel } from './components/SellerPanel.tsx';
-import { WalletView } from './components/WalletView.tsx';
+
+const SlotMachineView = lazy(() =>
+  import('./components/SlotMachineView.tsx').then((m) => ({ default: m.SlotMachineView }))
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView.tsx').then((m) => ({ default: m.ProfileView }))
+);
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel.tsx').then((m) => ({ default: m.AdminPanel }))
+);
+const SellerPanel = lazy(() =>
+  import('./components/SellerPanel.tsx').then((m) => ({ default: m.SellerPanel }))
+);
+const WalletView = lazy(() =>
+  import('./components/WalletView.tsx').then((m) => ({ default: m.WalletView }))
+);
+
+function ViewLoader() {
+  return (
+    <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-center">
+      <div className="w-8 h-8 rounded-full border-2 border-[#f5c542]/30 border-t-[#f5c542] animate-spin" />
+      <p className="text-xs sm:text-sm text-[#a8b0c6]">Yükleniyor...</p>
+    </div>
+  );
+}
 
 type ViewMode = 'home' | 'games' | 'favorites' | 'profile' | 'wallet' | 'game' | 'admin' | 'seller';
 
@@ -433,64 +453,74 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1">
         {view === 'game' ? (
-          <SlotMachineView
-            game={activeGame}
-            user={user}
-            settings={settings}
-            isGameActive={gameStatuses[activeGame.id]?.active ?? true}
-            onBack={() => navigate('home')}
-            onSelectGame={openGame}
-            onUserUpdated={setUser}
-            onRequireAuth={() => openAuth('register')}
-            onToggleFavorite={handleToggleFavorite}
-            onClaimDailyBonus={handleClaimDailyBonus}
-            sfxMuted={sfxMuted}
-            musicMuted={musicMuted}
-            onToggleSfx={toggleSfx}
-            onToggleMusic={toggleMusic}
-          />
+          <Suspense fallback={<ViewLoader />}>
+            <SlotMachineView
+              game={activeGame}
+              user={user}
+              settings={settings}
+              isGameActive={gameStatuses[activeGame.id]?.active ?? true}
+              onBack={() => navigate('home')}
+              onSelectGame={openGame}
+              onUserUpdated={setUser}
+              onRequireAuth={() => openAuth('register')}
+              onToggleFavorite={handleToggleFavorite}
+              onClaimDailyBonus={handleClaimDailyBonus}
+              sfxMuted={sfxMuted}
+              musicMuted={musicMuted}
+              onToggleSfx={toggleSfx}
+              onToggleMusic={toggleMusic}
+            />
+          </Suspense>
         ) : view === 'profile' && user ? (
-          <ProfileView
-            user={user}
-            settings={settings}
-            onUserUpdated={setUser}
-            onClaimDailyBonus={handleClaimDailyBonus}
-            onLogout={handleLogout}
-            onOpenAdmin={() => navigate('admin')}
-            onOpenSeller={() => navigate('seller')}
-            onOpenWallet={(initial = 'deposit') => {
-              setWalletTab(initial);
-              navigate('wallet');
-            }}
-            onPlayGame={openGame}
-          />
+          <Suspense fallback={<ViewLoader />}>
+            <ProfileView
+              user={user}
+              settings={settings}
+              onUserUpdated={setUser}
+              onClaimDailyBonus={handleClaimDailyBonus}
+              onLogout={handleLogout}
+              onOpenAdmin={() => navigate('admin')}
+              onOpenSeller={() => navigate('seller')}
+              onOpenWallet={(initial = 'deposit') => {
+                setWalletTab(initial);
+                navigate('wallet');
+              }}
+              onPlayGame={openGame}
+            />
+          </Suspense>
         ) : view === 'wallet' && user ? (
-          <WalletView
-            user={user}
-            initialTab={walletTab}
-            onUserUpdated={setUser}
-            onBackToGames={() => navigate('games')}
-          />
+          <Suspense fallback={<ViewLoader />}>
+            <WalletView
+              user={user}
+              initialTab={walletTab}
+              onUserUpdated={setUser}
+              onBackToGames={() => navigate('games')}
+            />
+          </Suspense>
         ) : view === 'seller' ? (
-          <SellerPanel
-            user={user}
-            onUserUpdated={setUser}
-            onRequireAuth={() => openAuth('login')}
-            onLogout={handleLogout}
-            onOpenAdmin={() => navigate('admin')}
-          />
+          <Suspense fallback={<ViewLoader />}>
+            <SellerPanel
+              user={user}
+              onUserUpdated={setUser}
+              onRequireAuth={() => openAuth('login')}
+              onLogout={handleLogout}
+              onOpenAdmin={() => navigate('admin')}
+            />
+          </Suspense>
         ) : view === 'admin' ? (
-          <AdminPanel
-            user={user}
-            adminSetup={adminSetup}
-            onAuthUpdated={(updatedUser, setup) => {
-              setUser(updatedUser);
-              if (setup) setAdminSetup(setup);
-            }}
-            onStatusesUpdated={setGameStatuses}
-            onSettingsUpdated={setSettings}
-            onRequireAuth={() => openAuth('login')}
-          />
+          <Suspense fallback={<ViewLoader />}>
+            <AdminPanel
+              user={user}
+              adminSetup={adminSetup}
+              onAuthUpdated={(updatedUser, setup) => {
+                setUser(updatedUser);
+                if (setup) setAdminSetup(setup);
+              }}
+              onStatusesUpdated={setGameStatuses}
+              onSettingsUpdated={setSettings}
+              onRequireAuth={() => openAuth('login')}
+            />
+          </Suspense>
         ) : view === 'favorites' ? (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 pb-24 lg:pb-12">
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-gold-gradient mb-2">

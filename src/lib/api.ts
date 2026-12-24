@@ -53,10 +53,33 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.Authorization = `Bearer ${memoryToken}`;
   }
 
-  const res = await fetch(path, {
-    ...options,
-    headers,
-  });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId =
+    controller && !options.signal
+      ? window.setTimeout(() => controller.abort(), 10000)
+      : undefined;
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller?.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(
+        'Sunucu API bağlantısı zaman aşımına uğradı.',
+        504,
+        'BACKEND_UNAVAILABLE'
+      );
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== undefined) {
+      window.clearTimeout(timeoutId);
+    }
+  }
 
   const contentType = res.headers.get('content-type') ?? '';
   const isJson = contentType.includes('application/json');

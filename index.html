@@ -10,6 +10,7 @@
     <meta property="og:description" content="20 farklı slot oyunu, eğlence ve heyecan seni bekliyor. Tamamen sanal çiplerle eğlence amaçlıdır." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307080f'/%3E%3Cpath d='M10 46L14 20l12 10 6-16 6 16 12-10 4 26z' fill='%23f5c542'/%3E%3Crect x='10' y='48' width='44' height='6' rx='2' fill='%23b88b1e'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
@@ -22,6 +23,96 @@
         <div style="font-size:13px;color:#a8b0c6;">Slot oyun dünyası yükleniyor...</div>
       </div>
     </div>
+    <noscript>
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#07080f;color:#f5f3ef;font-family:system-ui,sans-serif;text-align:center;padding:24px;">
+        <div>
+          <h1 style="color:#f5c542;margin:0 0 8px;">BARONBET</h1>
+          <p style="margin:0;color:#cbd5e1;">Bu uygulamayı açmak için tarayıcınızda JavaScript etkin olmalıdır.</p>
+        </div>
+      </div>
+    </noscript>
+    <script>
+      (function () {
+        var shown = false;
+        function isSplashActive() {
+          var root = document.getElementById('root');
+          return !!(root && root.querySelector('[data-baronbet-splash="1"]') && !window.__BARONBET_BOOTED__);
+        }
+        function showBootFallback(titleText, detailText) {
+          if (shown || !isSplashActive()) return;
+          shown = true;
+          var root = document.getElementById('root');
+          if (!root) return;
+          var wrap = document.createElement('div');
+          wrap.style.cssText = 'min-height:100vh;background:#07080f;color:#f5f3ef;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;';
+          var card = document.createElement('div');
+          card.style.cssText = 'max-width:480px;width:100%;background:#101529;border:1px solid rgba(245,197,66,0.38);border-radius:16px;padding:24px;text-align:center;box-sizing:border-box;';
+          var brand = document.createElement('div');
+          brand.textContent = 'BARONBET';
+          brand.style.cssText = 'color:#f5c542;font-weight:800;font-size:22px;letter-spacing:0.1em;margin-bottom:8px;';
+          var title = document.createElement('h1');
+          title.textContent = titleText;
+          title.style.cssText = 'font-size:17px;font-weight:700;margin:0 0 8px;color:#ffffff;';
+          var detail = document.createElement('pre');
+          detail.textContent = detailText;
+          detail.style.cssText = 'background:#07080f;border:1px solid rgba(251,113,133,0.35);color:#fda4af;border-radius:12px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-word;text-align:left;margin:12px 0 16px;';
+          var actions = document.createElement('div');
+          actions.style.cssText = 'display:flex;gap:10px;justify-content:center;flex-wrap:wrap;';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = 'Sayfayı Yenile';
+          btn.style.cssText = 'min-height:44px;padding:0 20px;border-radius:12px;border:none;background:#f5c542;color:#171003;font-weight:700;font-size:14px;cursor:pointer;';
+          btn.onclick = function () { window.location.reload(); };
+          var btnCache = document.createElement('button');
+          btnCache.type = 'button';
+          btnCache.textContent = 'Önbelleksiz Yenile';
+          btnCache.style.cssText = 'min-height:44px;padding:0 20px;border-radius:12px;border:1px solid rgba(245,197,66,0.45);background:transparent;color:#fde68a;font-weight:600;font-size:14px;cursor:pointer;';
+          btnCache.onclick = function () {
+            var sep = window.location.search ? '&' : '?';
+            window.location.replace(window.location.pathname + window.location.search + sep + 'v=' + Date.now() + window.location.hash);
+          };
+          actions.appendChild(btn);
+          actions.appendChild(btnCache);
+          card.appendChild(brand);
+          card.appendChild(title);
+          card.appendChild(detail);
+          card.appendChild(actions);
+          wrap.appendChild(card);
+          root.innerHTML = '';
+          root.appendChild(wrap);
+        }
+        window.__BARONBET_SHOW_BOOT_ERROR__ = showBootFallback;
+        window.addEventListener('error', function (event) {
+          var target = event && event.target;
+          if (target && target !== window && target.tagName) {
+            var tag = String(target.tagName).toUpperCase();
+            if (tag === 'SCRIPT') {
+              showBootFallback(
+                'Uygulama dosyası yüklenemedi',
+                'Yüklenemeyen dosya: ' + (target.src || 'bilinmeyen script') + '\nLütfen internet bağlantınızı kontrol edin veya önbelleksiz yenileyin.'
+              );
+            }
+            return;
+          }
+          var msg = (event && event.message) ? event.message : 'Bilinmeyen açılış hatası.';
+          if (event && event.filename) {
+            msg += '\n(' + event.filename + (event.lineno ? ':' + event.lineno : '') + ')';
+          }
+          showBootFallback('Uygulama başlatılamadı', msg);
+        }, true);
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          var msg = reason && reason.message ? reason.message : String(reason || 'Beklenmeyen hata.');
+          showBootFallback('Uygulama başlatılamadı', msg);
+        });
+        window.__BARONBET_BOOT_TIMER__ = window.setTimeout(function () {
+          showBootFallback(
+            'Yükleme beklenenden uzun sürdü',
+            'Ana uygulama paketi henüz çalışmadı. Bağlantı yavaş olabilir, tarayıcı eski bir sürüm olabilir veya reklam engelleyici/ağ güvenlik duvarı JS dosyasını engelliyor olabilir.\nTarayıcı: ' + navigator.userAgent
+          );
+        }, 12000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
