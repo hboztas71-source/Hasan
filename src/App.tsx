@@ -89,10 +89,20 @@ export default function App() {
     api
       .bootstrap()
       .then((res) => {
-        if (cancelled) return;
-        setSettings(res.settings);
-        setGameStatuses(res.gameStatuses);
-        setAdminSetup(res.adminSetup);
+        if (cancelled || !res || typeof res !== 'object') return;
+        if (res.settings && typeof res.settings === 'object') {
+          setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
+        }
+        if (res.gameStatuses && typeof res.gameStatuses === 'object') {
+          setGameStatuses(res.gameStatuses);
+        }
+        if (res.adminSetup && typeof res.adminSetup === 'object') {
+          setAdminSetup({
+            envPasscodeConfigured: Boolean(res.adminSetup.envPasscodeConfigured),
+            adminClaimed: Boolean(res.adminSetup.adminClaimed),
+            requiresBootstrap: Boolean(res.adminSetup.requiresBootstrap),
+          });
+        }
         if (res.user) setUser(res.user);
       })
       .catch(() => undefined);

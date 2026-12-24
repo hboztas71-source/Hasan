@@ -58,18 +58,39 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers,
   });
 
+  const contentType = res.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('application/json');
+
   let data: Record<string, unknown> = {};
-  try {
-    data = (await res.json()) as Record<string, unknown>;
-  } catch {
-    // Non-JSON response
+  if (isJson) {
+    try {
+      data = (await res.json()) as Record<string, unknown>;
+    } catch {
+      if (res.ok) {
+        throw new ApiError(
+          'Sunucudan geçersiz yanıt alındı.',
+          res.status || 502,
+          'INVALID_RESPONSE'
+        );
+      }
+    }
+  } else if (res.ok) {
+    throw new ApiError(
+      'Sunucu API bağlantısı şu anda kullanılamıyor.',
+      503,
+      'BACKEND_UNAVAILABLE'
+    );
   }
 
   if (!res.ok) {
     throw new ApiError(
-      typeof data.error === 'string' ? data.error : 'İstek tamamlanamadı.',
+      typeof data.error === 'string'
+        ? data.error
+        : !isJson
+          ? 'Sunucu API bağlantısı şu anda kullanılamıyor.'
+          : 'İstek tamamlanamadı.',
       res.status,
-      typeof data.code === 'string' ? data.code : undefined,
+      typeof data.code === 'string' ? data.code : !isJson ? 'BACKEND_UNAVAILABLE' : undefined,
       typeof data.remainingMs === 'number' ? data.remainingMs : undefined
     );
   }
