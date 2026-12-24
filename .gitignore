@@ -6,4 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
-/data/
+/data/baronbet-db.json
+/data/baronbet-db.json.*.tmp
+!/src/data/
+!/src/data/gamesCatalog.ts
