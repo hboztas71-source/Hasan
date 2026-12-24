@@ -3,8 +3,63 @@ import App from './App.tsx';
 import {ErrorBoundary} from './components/ErrorBoundary.tsx';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(
-  <ErrorBoundary>
-    <App />
-  </ErrorBoundary>
-);
+function renderBootError(message: string) {
+  const rootEl = document.getElementById('root');
+  if (!rootEl || rootEl.children.length > 0) return;
+
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText =
+    'min-height:100vh;background:#07080f;color:#f5f3ef;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,sans-serif;';
+
+  const card = document.createElement('div');
+  card.style.cssText =
+    'max-width:480px;width:100%;background:#101529;border:1px solid rgba(245,197,66,0.35);border-radius:16px;padding:24px;text-align:center;';
+
+  const brand = document.createElement('div');
+  brand.textContent = 'BARONBET';
+  brand.style.cssText = 'color:#f5c542;font-weight:800;font-size:22px;margin-bottom:8px;';
+
+  const title = document.createElement('h1');
+  title.textContent = 'Uygulama başlatılamadı';
+  title.style.cssText = 'font-size:17px;font-weight:700;margin:0 0 8px;';
+
+  const detail = document.createElement('pre');
+  detail.textContent = message;
+  detail.style.cssText =
+    'background:#07080f;border:1px solid rgba(251,113,133,0.35);color:#fda4af;border-radius:12px;padding:12px;font-size:12px;white-space:pre-wrap;word-break:break-word;text-align:left;margin:12px 0 16px;';
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'Sayfayı Yenile';
+  btn.style.cssText =
+    'min-height:44px;padding:0 24px;border-radius:12px;border:none;background:#f5c542;color:#171003;font-weight:700;font-size:14px;cursor:pointer;';
+  btn.onclick = () => window.location.reload();
+
+  card.append(brand, title, detail, btn);
+  wrapper.append(card);
+  rootEl.replaceChildren(wrapper);
+}
+
+window.addEventListener('error', (event) => {
+  renderBootError(event.message || String(event.error || 'Bilinmeyen açılış hatası.'));
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason instanceof Error ? event.reason.message : String(event.reason);
+  renderBootError(reason || 'Beklenmeyen bağlantı veya çalışma hatası.');
+});
+
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  throw new Error('Root elementi (#root) index.html içinde bulunamadı.');
+}
+
+try {
+  createRoot(rootEl).render(
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
+  );
+} catch (err) {
+  renderBootError(err instanceof Error ? err.message : String(err));
+}
