@@ -1,0 +1,326 @@
+@import "tailwindcss";
+
+:root {
+  --bg-obsidian: #07080f;
+  --bg-navy: #0d1122;
+  --bg-surface: #12172b;
+  --bg-surface-elevated: #181f38;
+  --gold-primary: #f5c542;
+  --gold-deep: #b88b1e;
+  --purple-royal: #7c3aed;
+  --purple-glow: #a855f7;
+  --border-subtle: rgba(245, 197, 66, 0.16);
+  --text-primary: #f5f3ef;
+  --text-secondary: #a8b0c6;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-obsidian);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--bg-obsidian);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(124, 58, 237, 0.22), transparent 65%),
+      radial-gradient(ellipse 60% 45% at 88% 15%, rgba(245, 197, 66, 0.08), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 12% 85%, rgba(56, 189, 248, 0.06), transparent 60%);
+    background-attachment: fixed;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: "Cinzel", Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Luxury gold text gradient */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #fff3c4 0%, #f5c542 48%, #c7931b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* 3D Slot Cabinet Perspective & Reel Depth */
+.slot-stage-3d {
+  perspective: 1200px;
+}
+
+.slot-cabinet-3d {
+  transform-style: preserve-3d;
+  box-shadow:
+    0 32px 80px -20px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(245, 197, 66, 0.25),
+    inset 0 2px 18px rgba(255, 255, 255, 0.14),
+    inset 0 -6px 24px rgba(0, 0, 0, 0.65);
+}
+
+.reel-cylinder {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 18px 26px -10px rgba(0, 0, 0, 0.92),
+    inset 0 -18px 26px -10px rgba(0, 0, 0, 0.92),
+    inset 0 0 16px rgba(0, 0, 0, 0.6);
+}
+
+.reel-cylinder::before,
+.reel-cylinder::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.reel-cylinder::before {
+  top: 0;
+  background: linear-gradient(to bottom, rgba(4, 5, 10, 0.92), rgba(4, 5, 10, 0.35), transparent);
+}
+
+.reel-cylinder::after {
+  bottom: 0;
+  background: linear-gradient(to top, rgba(4, 5, 10, 0.92), rgba(4, 5, 10, 0.35), transparent);
+}
+
+/* Fast continuous reel strip spin */
+@keyframes reelScrollLoop {
+  0% {
+    transform: translateY(-50%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+.animate-reel-spin {
+  animation: reelScrollLoop 0.28s linear infinite;
+  filter: blur(1.2px);
+}
+
+/* Tactile mechanical reel stop bounce */
+@keyframes reelSettle {
+  0% {
+    transform: translateY(-16px) scale(0.985);
+  }
+  55% {
+    transform: translateY(6px) scale(1.01);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-reel-settle {
+  animation: reelSettle 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Losing subtle cabinet shake */
+@keyframes cabinetShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  90% { transform: translateX(2px); }
+}
+
+.animate-cabinet-shake {
+  animation: cabinetShake 0.35s ease-out;
+}
+
+/* Winning cell pulse */
+@keyframes winCellPulse {
+  0%, 100% {
+    transform: scale(1);
+    filter: brightness(1.05);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.28);
+  }
+}
+
+.animate-win-cell {
+  animation: winCellPulse 0.9s ease-in-out infinite;
+}
+
+/* Particle celebration burst */
+@keyframes particleBurst {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--tx, 0px), var(--ty, 180px), 0) scale(1.1) rotate(var(--rot, 360deg));
+    opacity: 0;
+  }
+}
+
+.animate-particle {
+  animation: particleBurst var(--dur, 1.8s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0s) forwards;
+}
+
+/* Marquee light sweep on cabinet rim */
+@keyframes bulbChase {
+  0%, 100% {
+    opacity: 0.4;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.animate-bulb {
+  animation: bulbChase 1.2s ease-in-out infinite;
+}
+
+/* Smooth glass card hover */
+.casino-card {
+  background: linear-gradient(160deg, rgba(20, 26, 48, 0.94), rgba(11, 14, 28, 0.96));
+  border: 1px solid rgba(245, 197, 66, 0.14);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.casino-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 197, 66, 0.42);
+  box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.8), 0 0 24px -12px rgba(147, 51, 234, 0.45);
+}
+
+/* Big 3D Spin button */
+.spin-btn-3d {
+  box-shadow:
+    0 8px 0 #784f07,
+    0 14px 30px rgba(245, 197, 66, 0.32),
+    inset 0 2px 3px rgba(255, 255, 255, 0.65);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.15s ease;
+}
+
+.spin-btn-3d:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.spin-btn-3d:active:not(:disabled) {
+  transform: translateY(5px);
+  box-shadow:
+    0 3px 0 #784f07,
+    0 6px 14px rgba(245, 197, 66, 0.22),
+    inset 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+
+/* Safe mobile bottom padding */
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+
+/* Differentiated Spin Mode Animations */
+@keyframes spinEnergyFlip {
+  0% { transform: perspective(600px) rotateY(0deg); }
+  50% { transform: perspective(600px) rotateY(180deg); opacity: 0.72; }
+  100% { transform: perspective(600px) rotateY(360deg); }
+}
+
+.animate-spin-flip {
+  animation: spinEnergyFlip 0.42s linear infinite;
+}
+
+@keyframes spinWarpZoom {
+  0% { transform: scale(1) translateY(-10%); opacity: 0.9; }
+  50% { transform: scale(0.86) translateY(0%); opacity: 0.55; }
+  100% { transform: scale(1) translateY(10%); opacity: 0.9; }
+}
+
+.animate-spin-warp {
+  animation: spinWarpZoom 0.34s ease-in-out infinite;
+  filter: blur(0.8px);
+}
+
+@keyframes spinFlameSlam {
+  0% { transform: translateY(-48%) scaleY(1.06); }
+  100% { transform: translateY(0%) scaleY(1); }
+}
+
+.animate-spin-flame {
+  animation: spinFlameSlam 0.2s linear infinite;
+  filter: blur(1.4px) saturate(1.25);
+}
+
+/* Cascade pop & gravity drop */
+@keyframes cellPop {
+  0% { transform: scale(1); opacity: 1; }
+  40% { transform: scale(1.18); filter: brightness(1.45); opacity: 1; }
+  100% { transform: scale(0.4); opacity: 0.2; }
+}
+
+.animate-cell-pop {
+  animation: cellPop 0.38s ease-out forwards;
+}
+
+@keyframes cellDrop {
+  0% { transform: translateY(-24px); opacity: 0.35; }
+  65% { transform: translateY(4px); opacity: 1; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.animate-cell-drop {
+  animation: cellDrop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Expanding Wild Vertical Beam */
+@keyframes wildBeamExpand {
+  0% { transform: scaleY(0.1); opacity: 0; }
+  60% { transform: scaleY(1.03); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0.95; }
+}
+
+.animate-wild-expand {
+  transform-origin: center;
+  animation: wildBeamExpand 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Hide scrollbars cleanly for horizontal filter chips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-reel-spin,
+  .animate-reel-settle,
+  .animate-cabinet-shake,
+  .animate-win-cell,
+  .animate-particle,
+  .animate-bulb,
+  .animate-spin-flip,
+  .animate-spin-warp,
+  .animate-spin-flame,
+  .animate-cell-pop,
+  .animate-cell-drop,
+  .animate-wild-expand {
+    animation: none !important;
+  }
+}
