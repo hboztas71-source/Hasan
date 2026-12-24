@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Store,
   Wallet,
+  AlertCircle,
 } from 'lucide-react';
 import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
 import type {
@@ -21,7 +22,7 @@ import type {
   SystemSettings,
   UserPublic,
 } from './shared/types.ts';
-import { api, setAuthToken } from './lib/api.ts';
+import { ApiError, api, setAuthToken } from './lib/api.ts';
 import { audioEngine } from './lib/audioEngine.ts';
 import { BaronCrownLogo } from './components/SlotGlyphs.tsx';
 import { GameCardArtwork } from './components/GameCardArtwork.tsx';
@@ -75,6 +76,7 @@ export default function App() {
   const [sfxMuted, setSfxMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(true);
   const [walletTab, setWalletTab] = useState<'deposit' | 'withdraw' | 'sell' | 'iban'>('deposit');
+  const [backendUnavailable, setBackendUnavailable] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -104,8 +106,14 @@ export default function App() {
           });
         }
         if (res.user) setUser(res.user);
+        setBackendUnavailable(false);
       })
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === 'BACKEND_UNAVAILABLE') {
+          setBackendUnavailable(true);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -404,6 +412,20 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {backendUnavailable && (
+        <div
+          role="status"
+          className="bg-[#1b1407]/95 border-b border-[#f5c542]/35 px-4 py-2.5 text-center text-xs sm:text-sm text-[#fde68a]"
+        >
+          <span className="inline-flex items-center gap-2 justify-center flex-wrap">
+            <AlertCircle className="w-4 h-4 text-[#f5c542] shrink-0" />
+            <span>
+              Sunucu API bağlantısı şu anda bağlı değil — 20 slot oyununu inceleyebilirsin; giriş, kayıt, dönüş ve cüzdan işlemleri için backend sunucusunun bağlı olması gerekir.
+            </span>
+          </span>
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="flex-1">
