@@ -65,7 +65,7 @@ function buildOtpHtml(code: string, purpose: EmailOtpPurpose): { subject: string
     : `BARONBET Slot — Doğrulama Kodun: ${code}`;
   const intro = isReset
     ? 'Hesabının şifresini sıfırlamak için aşağıdaki 6 haneli tek kullanımlık kodu gir.'
-    : 'BARONBET Slot üyeliğini etkinleştirmek ve 50 TL hoş geldin sanal bakiyeni açmak için aşağıdaki 6 haneli kodu gir.';
+    : 'BARONBET Slot üyeliğini etkinleştirmek, 50 TL hoş geldin bonusunu açmak ve hem eğlen hem kazan demek için aşağıdaki 6 haneli kodu gir.';
   const text = `${title}\n\n${intro}\n\nKod: ${code}\n\nBu kod 10 dakika geçerlidir ve yalnızca bir kez kullanılabilir. Bu işlemi sen yapmadıysan bu e-postayı görmezden gel.`;
   const html = `
 <!doctype html>

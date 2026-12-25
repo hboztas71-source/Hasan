@@ -426,7 +426,7 @@ export const SLOT_GAMES: SlotGameConfig[] = [
     "paylinesCount": 20,
     "bonusFeature": "jackpot-tiers",
     "bonusTitle": "4 Kademeli Elmas Jackpot",
-    "bonusDescription": "Her dönüşte mavi kristal şansı ile MINI, MINOR, MAJOR veya GRAND sanal jackpot patlayabilir.",
+    "bonusDescription": "Her dönüşte mavi kristal şansı ile MINI, MINOR, MAJOR veya GRAND jackpot patlayabilir — hem eğlen hem kazan.",
     "cabinetStyle": "crystal-vault",
     "spinAnimation": "energy-flip",
     "hasJackpot": true,

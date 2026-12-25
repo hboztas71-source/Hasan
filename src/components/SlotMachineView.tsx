@@ -1132,7 +1132,7 @@ export function SlotMachineView({
                     onClick={onRequireAuth}
                     className="text-xs sm:text-sm font-medium text-[#f5c542] hover:underline cursor-pointer"
                   >
-                    Oynamak için giriş yap veya üye olup otomatik {settings.welcomeChips.toLocaleString('tr-TR')} TL sanal bakiye kazan
+                    Oynamak için giriş yap veya üye olup otomatik {settings.welcomeChips.toLocaleString('tr-TR')} TL hoş geldin bonusu kazan — Hem eğlen hem kazan
                   </button>
                 ) : (
                   <p className="text-xs sm:text-sm text-[#cbd5e1]">
@@ -1148,7 +1148,7 @@ export function SlotMachineView({
                 {/* Bet Controls */}
                 <div className="lg:col-span-5 flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-[#a8b0c6] font-medium">Bahis Miktarı (Sanal TL)</span>
+                    <span className="text-xs text-[#a8b0c6] font-medium">Bahis Miktarı (TL)</span>
                     <button
                       onClick={() => {
                         audioEngine.playClick();
@@ -1497,7 +1497,7 @@ export function SlotMachineView({
               ))}
             </div>
             <div className="mt-4 text-xs text-[#a8b0c6] leading-relaxed">
-              WILD sembolü SCATTER/BONUS dışındaki tüm sembollerin yerine geçer. Tüm oyunlar yalnızca eğlence amaçlı sanal TL bakiyesi kullanır.
+              WILD sembolü SCATTER/BONUS dışındaki tüm sembollerin yerine geçer. Hem eğlen hem kazan!
             </div>
           </div>
         </div>

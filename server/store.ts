@@ -159,14 +159,13 @@ export function isSessionSecretPersistent(): boolean {
 }
 
 const DEFAULT_SETTINGS: SystemSettings = {
-  siteAnnouncement: 'Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.',
+  siteAnnouncement: 'Hem eğlen hem kazan! Tüm yeni üyelere otomatik 50 TL hoş geldin hediyesi.',
   welcomeChips: 50,
   dailyBonusChips: 50,
   minBet: 1,
   maxBet: 2500,
   maintenanceMode: false,
-  entertainmentNotice:
-    'BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir.',
+  entertainmentNotice: 'Hem eğlen hem kazan!',
   supportTelegram: '',
 };
 

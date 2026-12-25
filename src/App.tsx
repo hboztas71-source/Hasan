@@ -19,11 +19,13 @@ import {
   ChevronRight,
   Send,
   Database,
+  Dices,
 } from 'lucide-react';
 import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
 import {
   ARCADE_GAMES,
   FISHING_GAMES,
+  LIVE_CASINO_GAMES,
   SCRATCH_GAMES,
   SPECIAL_GAME_MAP,
 } from './shared/arcadeCatalog.ts';
@@ -57,6 +59,9 @@ const ArcadeGameView = lazy(() =>
 const ScratchGameView = lazy(() =>
   import('./components/ScratchGameView.tsx').then((m) => ({ default: m.ScratchGameView }))
 );
+const LiveCasinoGameView = lazy(() =>
+  import('./components/LiveCasinoGameView.tsx').then((m) => ({ default: m.LiveCasinoGameView }))
+);
 const ProfileView = lazy(() =>
   import('./components/ProfileView.tsx').then((m) => ({ default: m.ProfileView }))
 );
@@ -82,14 +87,13 @@ function ViewLoader() {
 type ViewMode = 'home' | 'games' | 'favorites' | 'profile' | 'wallet' | 'game' | 'special' | 'admin' | 'seller';
 
 const DEFAULT_SETTINGS: SystemSettings = {
-  siteAnnouncement: 'Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.',
+  siteAnnouncement: 'Hem eğlen hem kazan! Tüm yeni üyelere otomatik 50 TL hoş geldin hediyesi.',
   welcomeChips: 50,
   dailyBonusChips: 50,
   minBet: 1,
   maxBet: 2500,
   maintenanceMode: false,
-  entertainmentNotice:
-    'BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir.',
+  entertainmentNotice: 'Hem eğlen hem kazan!',
   supportTelegram: '',
 };
 
@@ -109,6 +113,7 @@ const LOBBY_TABS: Array<{ id: LobbyCategory; label: string; icon: React.Componen
   { id: 'slots', label: 'Slotlar', icon: Gamepad2 },
   { id: 'fishing', label: 'Balık Avı', icon: Fish },
   { id: 'arcade', label: 'Arcade', icon: Flame },
+  { id: 'casino', label: 'Canlı Casino', icon: Dices },
 ];
 
 export default function App() {
@@ -533,7 +538,7 @@ export default function App() {
                 <button
                   onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
                   className="min-h-[40px] px-3 sm:px-3.5 rounded-xl bg-[#13182f] border border-[#f5c542]/35 hover:border-[#f5c542] flex items-center gap-2 whitespace-nowrap shrink-0 transition cursor-pointer"
-                  title="Sanal TL Bakiyem"
+                  title="Hem eğlen hem kazan"
                 >
                   <Coins className="w-4 h-4 text-[#f5c542]" />
                   <span className="font-mono-num text-xs sm:text-sm font-bold text-[#f5c542]">
@@ -610,6 +615,18 @@ export default function App() {
               />
             ) : activeSpecialGame.kind === 'scratch' ? (
               <ScratchGameView
+                game={activeSpecialGame}
+                user={user}
+                onBack={() => navigate('home')}
+                onUserUpdated={setUser}
+                onRequireAuth={() => openAuth('register')}
+                sfxMuted={sfxMuted}
+                onToggleSfx={toggleSfx}
+              />
+            ) : activeSpecialGame.kind === 'roulette' ||
+              activeSpecialGame.kind === 'blackjack' ||
+              activeSpecialGame.kind === 'baccarat' ? (
+              <LiveCasinoGameView
                 game={activeSpecialGame}
                 user={user}
                 onBack={() => navigate('home')}
@@ -805,7 +822,7 @@ export default function App() {
                         👑 BARONBET SLOT DÜNYASINA HOŞ GELDİN!
                       </h1>
                       <p className="text-base sm:text-lg text-[#cbd5e1] mt-4 max-w-xl leading-relaxed">
-                        22 slot oyunu, Balık Avı, Arcade ve Kazı Kazan seni bekliyor.
+                        22 slot oyunu, Canlı Casino, Balık Avı, Arcade ve Kazı Kazan seni bekliyor. Hem eğlen hem kazan!
                       </p>
                       <div className="mt-7 flex flex-wrap items-center gap-3">
                         <button
@@ -837,7 +854,7 @@ export default function App() {
                         )}
                       </div>
                       <p className="mt-4 text-xs text-[#94a3b8]">
-                        Yalnızca eğlence amaçlıdır · Gerçek para işlemi içermez · Tüm TL bakiyeleri sanal oyun bakiyesidir
+                        Hem eğlen hem kazan
                       </p>
                     </div>
 
@@ -871,7 +888,7 @@ export default function App() {
               {/* Screenshot-Matched Category Navigation Strip */}
               {view === 'home' && (
                 <section aria-label="Oyun Kategorileri" className="space-y-7">
-                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 bg-[#0b1021] border border-white/10 p-1.5 rounded-2xl">
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2.5 bg-[#0b1021] border border-white/10 p-1.5 rounded-2xl">
                     {LOBBY_TABS.map((tab) => {
                       const Icon = tab.icon;
                       const active = lobbyCategory === tab.id;
@@ -985,6 +1002,28 @@ export default function App() {
                       </div>
                       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
                         {ARCADE_GAMES.map(renderSpecialCard)}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Canlı Casino Row (Rulet, Blackjack, Bakara) */}
+                  {(lobbyCategory === 'for-u' || lobbyCategory === 'casino') && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Dices className="w-5 h-5 text-[#f5c542]" />
+                          Canlı Casino
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => openSpecialGame('live-roulette')}
+                          className="text-xs font-semibold text-[#fde68a] hover:text-white flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Masa Seç <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        {LIVE_CASINO_GAMES.map(renderSpecialCard)}
                       </div>
                     </div>
                   )}

@@ -22,7 +22,7 @@ export const FISHING_GAMES: SpecialGameDef[] = [
     kind: 'fishing',
     category: 'fishing',
     tagline: 'Ejder incisi ve tek atışta dev çarpan!',
-    description: 'Zümrüt ejder ve altın inci hedeflerine odaklan; tek isabetle 32× kadar sanal TL kazan.',
+    description: 'Zümrüt ejder ve altın inci hedeflerine odaklan; tek isabetle 32× kadar kazan — hem eğlen hem kazan.',
     coverImage: '/assets/games/one-shot-fishing.jpg',
     heatCount: 214,
     accentColor: '#14b8a6',
@@ -89,7 +89,7 @@ export const SCRATCH_GAMES: SpecialGameDef[] = [
     kind: 'scratch',
     category: 'scratch',
     tagline: 'Altın folyoyu kazı, 3 aynı sembolde x15 kazan!',
-    description: 'Dokunarak veya fareyle altın katmanı kazı ve anında sanal TL ödülünü aç.',
+    description: 'Dokunarak veya fareyle altın katmanı kazı ve anında ödülünü aç — hem eğlen hem kazan.',
     coverImage: '/assets/games/scratch-gold.jpg',
     heatCount: 168,
     accentColor: '#f5c542',
@@ -121,10 +121,54 @@ export const SCRATCH_GAMES: SpecialGameDef[] = [
   },
 ];
 
+export const LIVE_CASINO_GAMES: SpecialGameDef[] = [
+  {
+    id: 'live-roulette',
+    name: 'Canlı Rulet',
+    shortTitle: 'CANLI RULET',
+    kind: 'roulette',
+    category: 'casino',
+    tagline: 'Avrupa ruleti — 0 Yeşil’de x36 dev kazanç!',
+    description: 'Kırmızı/Siyah, Tek/Çift, 1-18/19-36 veya Yeşil 0 bahsini seç, çarkı döndür. Hem eğlen hem kazan!',
+    coverImage: '/assets/games/live-roulette.jpg',
+    heatCount: 412,
+    accentColor: '#f5c542',
+    badge: 'CANLI',
+    highlighted: true,
+  },
+  {
+    id: 'live-blackjack',
+    name: 'Canlı Blackjack',
+    shortTitle: 'BLACKJACK 21',
+    kind: 'blackjack',
+    category: 'casino',
+    tagline: '21’e en yakın ol, Blackjack’te 2.5× kazan!',
+    description: 'Kart Çek, Kal veya İkiye Katla. Gerçek krupiye kurallarıyla klasik 21 masası. Hem eğlen hem kazan!',
+    coverImage: '/assets/games/live-blackjack.jpg',
+    heatCount: 368,
+    accentColor: '#10b981',
+    badge: 'CANLI',
+  },
+  {
+    id: 'live-baccarat',
+    name: 'Canlı Bakara',
+    shortTitle: 'CANLI BAKARA',
+    kind: 'baccarat',
+    category: 'casino',
+    tagline: 'Oyuncu, Banka veya x9 Berabere tahmini!',
+    description: 'Klasik Punto Banco kuralları ile hızlı ve zarif masa heyecanı. Hem eğlen hem kazan!',
+    coverImage: '/assets/games/live-baccarat.jpg',
+    heatCount: 289,
+    accentColor: '#f43f5e',
+    badge: 'CANLI',
+  },
+];
+
 export const ALL_SPECIAL_GAMES: SpecialGameDef[] = [
   ...FISHING_GAMES,
   ...ARCADE_GAMES,
   ...SCRATCH_GAMES,
+  ...LIVE_CASINO_GAMES,
 ];
 
 export const SPECIAL_GAME_MAP: Record<string, SpecialGameDef> = Object.fromEntries(

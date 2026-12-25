@@ -182,7 +182,7 @@ export function ArcadeGameView({
           <h1 className="font-display text-lg sm:text-2xl font-extrabold text-gold-gradient truncate">
             {game.name}
           </h1>
-          <p className="text-xs text-[#94a3b8]">Arcade · Sanal TL</p>
+          <p className="text-xs text-[#94a3b8]">Arcade · Hem eğlen hem kazan</p>
         </div>
 
         <button

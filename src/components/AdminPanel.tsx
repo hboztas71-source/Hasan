@@ -539,7 +539,7 @@ export function AdminPanel({
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-gold-gradient">Yönetici Paneli</h1>
           <p className="text-sm text-[#a8b0c6] mt-0.5">
-            Kullanıcı hesapları, 3 satıcı yönetimi, sanal TL bakiyeleri, 22 slot + 9 özel oyun ve sistem ayarları
+            Kullanıcı hesapları, 3 satıcı yönetimi, bakiyeler, 22 slot + 9 özel oyun + 3 canlı casino · Hem eğlen hem kazan
           </p>
         </div>
         <button
@@ -628,7 +628,7 @@ export function AdminPanel({
               <p className="text-xs text-[#8d96ad] mt-1">Toplam döndürme: {overview.totalSpins.toLocaleString('tr-TR')}</p>
             </div>
             <div className="rounded-2xl bg-[#101529] border border-white/10 p-4">
-              <p className="text-xs text-[#a8b0c6]">Dolaşımdaki Sanal TL</p>
+              <p className="text-xs text-[#a8b0c6]">Dolaşımdaki Bakiye · Hem eğlen hem kazan</p>
               <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#f5c542] mt-1">
                 {overview.totalChipsInCirculation.toLocaleString('tr-TR')} TL
               </p>
@@ -946,7 +946,7 @@ export function AdminPanel({
                   </div>
 
                   <div className="rounded-xl bg-[#080b16] border border-white/10 p-3">
-                    <p className="text-[11px] text-[#8d96ad]">Sanal Çip Stoğu (Yalnızca Admin Yönetir)</p>
+                    <p className="text-[11px] text-[#8d96ad]">Oyun Stoğu (Yalnızca Admin Yönetir)</p>
                     <p className="font-mono-num text-xl font-extrabold text-[#f5c542]">
                       {(seller.chipStock ?? seller.chips).toLocaleString('tr-TR')} TL
                     </p>
@@ -1164,7 +1164,7 @@ export function AdminPanel({
                             ? -Math.abs(t.amount)
                             : t.amount;
                         const labelMap: Record<SellerTransactionRecord['type'], string> = {
-                          seller_purchase: 'Sanal TL Alımı',
+                          seller_purchase: 'Bakiye Alımı',
                           seller_transfer: 'Üyeye TL Satışı',
                           seller_sell_to_member: 'Üyeye TL Satışı',
                           seller_buy_from_member: 'Üyeden TL Alımı',

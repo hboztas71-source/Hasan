@@ -478,16 +478,24 @@ export interface AdminOverview {
 
 // -------------------- Lobby Categories, SMS OTP & Arcade/Fishing/Scratch Types --------------------
 
-export type LobbyCategory = 'for-u' | 'scratch' | 'slots' | 'fishing' | 'arcade';
+export type LobbyCategory = 'for-u' | 'scratch' | 'slots' | 'fishing' | 'arcade' | 'casino';
 
-export type SpecialGameKind = 'fishing' | 'chicken' | 'arrow' | 'twist' | 'scratch';
+export type SpecialGameKind =
+  | 'fishing'
+  | 'chicken'
+  | 'arrow'
+  | 'twist'
+  | 'scratch'
+  | 'roulette'
+  | 'blackjack'
+  | 'baccarat';
 
 export interface SpecialGameDef {
   id: string;
   name: string;
   shortTitle: string;
   kind: SpecialGameKind;
-  category: 'fishing' | 'arcade' | 'scratch';
+  category: 'fishing' | 'arcade' | 'scratch' | 'casino';
   tagline: string;
   description: string;
   coverImage: string;
@@ -495,6 +503,56 @@ export interface SpecialGameDef {
   accentColor: string;
   badge?: string;
   highlighted?: boolean;
+}
+
+export interface PlayingCard {
+  rank: string;
+  suit: 'spades' | 'hearts' | 'diamonds' | 'clubs';
+  value: number;
+}
+
+export type RouletteBetType = 'red' | 'black' | 'odd' | 'even' | 'low' | 'high' | 'green';
+
+export interface RouletteRoundResult {
+  bet: number;
+  betType: RouletteBetType;
+  pocket: number;
+  color: 'red' | 'black' | 'green';
+  wheelIndex: number;
+  won: boolean;
+  multiplier: number;
+  payout: number;
+}
+
+export type BlackjackOutcome = 'active' | 'player_win' | 'dealer_win' | 'push' | 'blackjack';
+
+export interface BlackjackRoundState {
+  roundId: string;
+  bet: number;
+  playerCards: PlayingCard[];
+  dealerCards: PlayingCard[];
+  dealerHiddenCount: number;
+  playerScore: number;
+  dealerScore: number;
+  canDouble: boolean;
+  status: BlackjackOutcome;
+  payout: number;
+}
+
+export type BaccaratBetType = 'player' | 'banker' | 'tie';
+
+export interface BaccaratRoundResult {
+  bet: number;
+  betType: BaccaratBetType;
+  playerCards: PlayingCard[];
+  bankerCards: PlayingCard[];
+  playerScore: number;
+  bankerScore: number;
+  winner: 'player' | 'banker' | 'tie';
+  won: boolean;
+  push: boolean;
+  multiplier: number;
+  payout: number;
 }
 
 export interface SmsStatus {

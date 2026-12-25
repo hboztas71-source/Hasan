@@ -6,6 +6,9 @@ import type {
   AdminSecurityOverview,
   AdminSetupState,
   ArrowShotResult,
+  BaccaratBetType,
+  BaccaratRoundResult,
+  BlackjackRoundState,
   ChickenRoundState,
   ChipTransaction,
   DatabaseStatus,
@@ -15,6 +18,8 @@ import type {
   PaymentGatewayStatus,
   PublicGameStatus,
   PublicSellerDirectoryItem,
+  RouletteBetType,
+  RouletteRoundResult,
   ScratchBundleResult,
   ScratchCardResult,
   SellerOverview,
@@ -394,6 +399,35 @@ export const api = {
       `/api/arcade/scratch/${encodeURIComponent(gameId)}/play`,
       { method: 'POST', body: JSON.stringify({ bet, quantity }) }
     );
+  },
+
+  // -------------------- Live Casino (Roulette, Blackjack, Baccarat) --------------------
+  casinoRouletteBet(bet: number, betType: RouletteBetType) {
+    return request<{ result: RouletteRoundResult; user: UserPublic }>('/api/casino/roulette/bet', {
+      method: 'POST',
+      body: JSON.stringify({ bet, betType }),
+    });
+  },
+
+  casinoBlackjackStart(bet: number) {
+    return request<{ round: BlackjackRoundState; user: UserPublic }>('/api/casino/blackjack/start', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
+    });
+  },
+
+  casinoBlackjackAction(roundId: string, action: 'hit' | 'stand' | 'double') {
+    return request<{ round: BlackjackRoundState; user: UserPublic }>('/api/casino/blackjack/action', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, action }),
+    });
+  },
+
+  casinoBaccaratBet(bet: number, betType: BaccaratBetType) {
+    return request<{ result: BaccaratRoundResult; user: UserPublic }>('/api/casino/baccarat/bet', {
+      method: 'POST',
+      body: JSON.stringify({ bet, betType }),
+    });
   },
 
   getAdminStatus() {

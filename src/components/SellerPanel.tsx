@@ -33,7 +33,7 @@ interface SellerPanelProps {
 }
 
 const TX_TYPE_LABELS: Record<SellerTransactionRecord['type'], { label: string; color: string; isDebit: boolean }> = {
-  seller_purchase: { label: 'Sanal TL Alımı', color: 'text-[#38bdf8]', isDebit: false },
+  seller_purchase: { label: 'Bakiye Alımı', color: 'text-[#38bdf8]', isDebit: false },
   seller_transfer: { label: 'Üyeye TL Satışı', color: 'text-[#fb7185]', isDebit: true },
   seller_sell_to_member: { label: 'Üyeye TL Satışı', color: 'text-[#fb7185]', isDebit: true },
   seller_buy_from_member: { label: 'Üyeden TL Alımı', color: 'text-[#4ade80]', isDebit: false },
@@ -288,7 +288,7 @@ export function SellerPanel({
         <div className="rounded-2xl bg-[#101529] border border-[#f5c542]/35 p-4">
           <p className="text-xs text-[#a8b0c6] flex items-center gap-1.5">
             <Wallet className="w-3.5 h-3.5 text-[#f5c542]" />
-            Sanal Çip Stoğum
+            Hem eğlen hem kazan · Stok
           </p>
           <p className="font-mono-num text-2xl sm:text-3xl font-bold text-[#f5c542] mt-1">
             {currentStock.toLocaleString('tr-TR')} TL

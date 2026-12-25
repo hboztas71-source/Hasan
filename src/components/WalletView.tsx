@@ -343,12 +343,12 @@ export function WalletView({
       {/* Balance Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-[#101529] border border-[#f5c542]/30 p-5">
-          <p className="text-xs text-[#a8b0c6]">Oyun Bakiyesi (Sanal TL)</p>
+          <p className="text-xs text-[#a8b0c6]">Hem eğlen hem kazan</p>
           <p className="font-mono-num text-3xl font-extrabold text-[#f5c542] mt-1">
             {user.chips.toLocaleString('tr-TR')} TL
           </p>
           <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Slot oyunlarında bahis oynamak için kullanılan sanal bakiyeniz
+            Hem eğlen hem kazan — tüm oyunlarda kullanabileceğin bakiyen
           </p>
         </div>
         <div className="rounded-2xl bg-[#101529] border border-[#22c55e]/35 p-5">

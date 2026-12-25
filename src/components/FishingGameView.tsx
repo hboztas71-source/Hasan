@@ -666,7 +666,7 @@ export function FishingGameView({
           <h1 className="font-display text-base sm:text-xl font-extrabold text-gold-gradient truncate">
             {game.name}
           </h1>
-          <p className="text-[11px] text-[#94a3b8] truncate">Balık Avı · Sanal TL</p>
+          <p className="text-[11px] text-[#94a3b8] truncate">Balık Avı · Hem eğlen hem kazan</p>
         </div>
 
         <button
@@ -712,7 +712,7 @@ export function FishingGameView({
               <Sparkles className="w-7 h-7 text-[#f5c542] mx-auto mb-2" />
               <p className="text-sm font-semibold text-white mb-1">{game.name}</p>
               <p className="text-xs text-[#cbd5e1] mb-4">
-                Ateş edip sanal TL kazanmak için hesabına giriş yap veya ücretsiz üye ol.
+                Hem eğlen hem kazan! Ateş etmek için hesabına giriş yap veya ücretsiz üye ol.
               </p>
               <button
                 type="button"

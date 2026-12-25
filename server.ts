@@ -16,11 +16,15 @@ import {
   type AdminOverview,
   type AdminSecurityOverview,
   type AdminSetupState,
+  type BaccaratBetType,
+  type BlackjackRoundState,
   type ChipTransaction,
   type DepositOrder,
   type PaymentGatewayStatus,
+  type PlayingCard,
   type PublicSellerDirectoryItem,
   type RiskSignal,
+  type RouletteBetType,
   type ScratchBundleResult,
   type SellerOverview,
   type SellerTransactionRecord,
@@ -41,6 +45,14 @@ import {
   rollTwistSpin,
   type FishingTargetKind,
 } from './server/arcadeEngine.ts';
+import {
+  createShuffledDeck,
+  dealBaccaratRound,
+  isNaturalBlackjack,
+  rollRouletteRound,
+  scoreBlackjackHand,
+  settleBlackjackOutcome,
+} from './server/casinoEngine.ts';
 import {
   SESSION_COOKIE_NAME,
   buildClearSessionCookieHeader,
@@ -212,8 +224,26 @@ function resolvePublicSettings(settings: import('./src/shared/types.ts').SystemS
       : fromEnv.valid && fromEnv.handle
         ? fromEnv.handle
         : '';
+  const cleanLabel = (text: string) =>
+    text
+      .replace(/BARONBET\s+yalnızca eğlence amaçlıdır\.?/gi, 'BARONBET — Hem eğlen hem kazan!')
+      .replace(/sanal oyun bakiyesidir\.?/gi, 'Hem eğlen hem kazan!')
+      .replace(/sanal oyun bakiyesi/gi, 'hoş geldin bonusu')
+      .replace(/sanal TL bakiyesi/gi, 'oyun bakiyesi')
+      .replace(/sanal bakiye/gi, 'bakiye')
+      .replace(/sanal oyun/gi, 'hem eğlen hem kazan')
+      .replace(/sanal çip/gi, 'bakiye')
+      .replace(/yalnızca eğlence amaçlıdır\.?/gi, 'Hem eğlen hem kazan!')
+      .replace(/Gerçek para,\s*para yatırma,\s*para çekme veya gerçek parasal ödül sistemi bulunmamaktadır\.?\s*/gi, '')
+      .replace(/Tüm TL bakiyeleri\s*/gi, '')
+      .replace(/(?:hem eğlen hem kazan[!.\s]*){2,}/gi, 'Hem eğlen hem kazan!')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
   return {
     ...settings,
+    siteAnnouncement: cleanLabel(settings.siteAnnouncement || 'Hem eğlen hem kazan!'),
+    entertainmentNotice: cleanLabel(settings.entertainmentNotice || 'Hem eğlen hem kazan!'),
     supportTelegram: resolvedHandle,
   };
 }
@@ -1479,7 +1509,7 @@ app.post('/api/me/daily-bonus', requireAuth, async (req: AuthedRequest, res) => 
       type: 'daily_bonus',
       amount: bonus,
       balanceAfter: user.chips,
-      description: 'Günlük ücretsiz sanal TL bonusu',
+      description: 'Günlük ücretsiz bonus · Hem eğlen hem kazan',
       createdAt: nowIso,
     };
     db.transactions.push(tx);
@@ -2165,6 +2195,429 @@ app.post('/api/arcade/scratch/:gameId/play', requireAuth, async (req: AuthedRequ
   void syncTransactionToPostgres(outcome.betTx);
   if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
   res.json({ result: outcome.result, bundle: outcome.bundle, user: outcome.user });
+});
+
+// -------------------- Live Casino Routes (Roulette, Blackjack, Baccarat) --------------------
+
+const VALID_ROULETTE_BETS = new Set<RouletteBetType>([
+  'red',
+  'black',
+  'odd',
+  'even',
+  'low',
+  'high',
+  'green',
+]);
+
+const VALID_BACCARAT_BETS = new Set<BaccaratBetType>(['player', 'banker', 'tie']);
+
+interface ActiveBlackjackRound {
+  id: string;
+  userId: string;
+  bet: number;
+  deck: PlayingCard[];
+  playerCards: PlayingCard[];
+  dealerCards: PlayingCard[];
+  createdAtMs: number;
+}
+
+const activeBlackjackRounds = new Map<string, ActiveBlackjackRound>();
+
+function toPublicBlackjackState(
+  round: ActiveBlackjackRound,
+  status: BlackjackRoundState['status'],
+  payout: number
+): BlackjackRoundState {
+  const revealDealer = status !== 'active';
+  const visibleDealerCards = revealDealer ? round.dealerCards : round.dealerCards.slice(0, 1);
+  return {
+    roundId: round.id,
+    bet: round.bet,
+    playerCards: round.playerCards,
+    dealerCards: visibleDealerCards,
+    dealerHiddenCount: revealDealer ? 0 : Math.max(0, round.dealerCards.length - 1),
+    playerScore: scoreBlackjackHand(round.playerCards),
+    dealerScore: scoreBlackjackHand(visibleDealerCards),
+    canDouble: status === 'active' && round.playerCards.length === 2,
+    status,
+    payout,
+  };
+}
+
+app.post('/api/casino/roulette/bet', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  const betType = String(req.body?.betType ?? '') as RouletteBetType;
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis tutarı girin.' });
+    return;
+  }
+  if (!VALID_ROULETTE_BETS.has(betType)) {
+    res.status(400).json({ error: 'Geçersiz rulet bahis türü.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const gameId = 'live-roulette';
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) {
+      return { error: 'Yetersiz bakiye!' as const, status: 400 };
+    }
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: `Canlı Rulet bahsi (${betType})`,
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+
+    const rolled = rollRouletteRound(bet, betType);
+    let winTx: ChipTransaction | null = null;
+    if (rolled.payout > 0) {
+      user.chips += rolled.payout;
+      user.totalWon += rolled.payout;
+      if (rolled.payout > user.biggestWin) user.biggestWin = rolled.payout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.payout,
+        balanceAfter: user.chips,
+        description: `Canlı Rulet kazancı (#${rolled.pocket} · ${rolled.multiplier}×)`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return { result: rolled, user: toPublicUser(user), rawUser: user, betTx, winTx };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncUserToPostgres(outcome.rawUser);
+  void syncTransactionToPostgres(outcome.betTx);
+  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  res.json({ result: outcome.result, user: outcome.user });
+});
+
+app.post('/api/casino/blackjack/start', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis tutarı girin.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const gameId = 'live-blackjack';
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) {
+      return { error: 'Yetersiz bakiye!' as const, status: 400 };
+    }
+
+    const deck = createShuffledDeck(4);
+    const playerCards = [deck.pop()!, deck.pop()!];
+    const dealerCards = [deck.pop()!, deck.pop()!];
+    const round: ActiveBlackjackRound = {
+      id: newId('bj'),
+      userId,
+      bet,
+      deck,
+      playerCards,
+      dealerCards,
+      createdAtMs: Date.now(),
+    };
+
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: 'Canlı Blackjack el bahsi',
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+
+    let winTx: ChipTransaction | null = null;
+    if (isNaturalBlackjack(playerCards) || isNaturalBlackjack(dealerCards)) {
+      const settled = settleBlackjackOutcome(playerCards, dealerCards, bet);
+      if (settled.payout > 0) {
+        user.chips += settled.payout;
+        if (settled.outcome !== 'push') {
+          user.totalWon += settled.payout;
+          if (settled.payout > user.biggestWin) user.biggestWin = settled.payout;
+        }
+        winTx = {
+          id: newId('tx'),
+          userId,
+          type: 'arcade_win',
+          amount: settled.payout,
+          balanceAfter: user.chips,
+          description:
+            settled.outcome === 'blackjack'
+              ? 'Canlı Blackjack (2.5×)'
+              : 'Canlı Blackjack berabere iadesi',
+          gameId,
+          createdAt: now,
+        };
+        db.transactions.push(winTx);
+      }
+      return {
+        round: toPublicBlackjackState(round, settled.outcome, settled.payout),
+        user: toPublicUser(user),
+        rawUser: user,
+        betTx,
+        winTx,
+      };
+    }
+
+    // Prune stale rounds (>2h) for this user
+    for (const [k, v] of activeBlackjackRounds.entries()) {
+      if (v.userId === userId || Date.now() - v.createdAtMs > 2 * 60 * 60 * 1000) {
+        activeBlackjackRounds.delete(k);
+      }
+    }
+    activeBlackjackRounds.set(round.id, round);
+
+    return {
+      round: toPublicBlackjackState(round, 'active', 0),
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+      winTx: null,
+    };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncUserToPostgres(outcome.rawUser);
+  void syncTransactionToPostgres(outcome.betTx);
+  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/casino/blackjack/action', requireAuth, async (req: AuthedRequest, res) => {
+  const roundId = String(req.body?.roundId ?? '');
+  const action = String(req.body?.action ?? '');
+  if (!roundId || !['hit', 'stand', 'double'].includes(action)) {
+    res.status(400).json({ error: 'Geçersiz Blackjack hamlesi.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const round = activeBlackjackRounds.get(roundId);
+  if (!round || round.userId !== userId) {
+    res.status(404).json({ error: 'Aktif Blackjack eli bulunamadı.' });
+    return;
+  }
+  const gameId = 'live-blackjack';
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    const now = new Date().toISOString();
+    let extraBetTx: ChipTransaction | null = null;
+    let winTx: ChipTransaction | null = null;
+
+    if (action === 'double') {
+      if (round.playerCards.length !== 2) {
+        return { error: 'İkiye katlama yalnızca ilk iki kartla yapılabilir.' as const, status: 400 };
+      }
+      if (user.chips < round.bet) {
+        return { error: 'İkiye katlamak için yetersiz bakiye!' as const, status: 400 };
+      }
+      user.chips -= round.bet;
+      user.totalWagered += round.bet;
+      extraBetTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_bet',
+        amount: -round.bet,
+        balanceAfter: user.chips,
+        description: 'Canlı Blackjack ikiye katlama',
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(extraBetTx);
+      round.bet *= 2;
+      round.playerCards.push(round.deck.pop()!);
+    } else if (action === 'hit') {
+      round.playerCards.push(round.deck.pop()!);
+    }
+
+    const pScore = scoreBlackjackHand(round.playerCards);
+    const shouldResolve = action === 'stand' || action === 'double' || pScore >= 21;
+
+    if (!shouldResolve) {
+      user.lastActiveAt = now;
+      return {
+        round: toPublicBlackjackState(round, 'active', 0),
+        user: toPublicUser(user),
+        rawUser: user,
+        extraBetTx,
+        winTx: null,
+      };
+    }
+
+    if (pScore <= 21) {
+      while (scoreBlackjackHand(round.dealerCards) < 17) {
+        round.dealerCards.push(round.deck.pop()!);
+      }
+    }
+
+    const settled = settleBlackjackOutcome(round.playerCards, round.dealerCards, round.bet);
+    activeBlackjackRounds.delete(round.id);
+
+    if (settled.payout > 0) {
+      user.chips += settled.payout;
+      if (settled.outcome !== 'push') {
+        user.totalWon += settled.payout;
+        if (settled.payout > user.biggestWin) user.biggestWin = settled.payout;
+      }
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: settled.payout,
+        balanceAfter: user.chips,
+        description:
+          settled.outcome === 'push'
+            ? 'Canlı Blackjack berabere iadesi'
+            : `Canlı Blackjack kazancı (${settled.outcome})`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.lastActiveAt = now;
+
+    return {
+      round: toPublicBlackjackState(round, settled.outcome, settled.payout),
+      user: toPublicUser(user),
+      rawUser: user,
+      extraBetTx,
+      winTx,
+    };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncUserToPostgres(outcome.rawUser);
+  if (outcome.extraBetTx) void syncTransactionToPostgres(outcome.extraBetTx);
+  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/casino/baccarat/bet', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  const betType = String(req.body?.betType ?? '') as BaccaratBetType;
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis tutarı girin.' });
+    return;
+  }
+  if (!VALID_BACCARAT_BETS.has(betType)) {
+    res.status(400).json({ error: 'Geçersiz Bakara bahis türü.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const gameId = 'live-baccarat';
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) {
+      return { error: 'Yetersiz bakiye!' as const, status: 400 };
+    }
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: `Canlı Bakara bahsi (${betType})`,
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+
+    const rolled = dealBaccaratRound(bet, betType);
+    let winTx: ChipTransaction | null = null;
+    if (rolled.payout > 0) {
+      user.chips += rolled.payout;
+      if (!rolled.push) {
+        user.totalWon += rolled.payout;
+        if (rolled.payout > user.biggestWin) user.biggestWin = rolled.payout;
+      }
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.payout,
+        balanceAfter: user.chips,
+        description: rolled.push
+          ? 'Canlı Bakara berabere iadesi'
+          : `Canlı Bakara kazancı (${rolled.winner} · ${rolled.multiplier}×)`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+
+    return { result: rolled, user: toPublicUser(user), rawUser: user, betTx, winTx };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncUserToPostgres(outcome.rawUser);
+  void syncTransactionToPostgres(outcome.betTx);
+  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  res.json({ result: outcome.result, user: outcome.user });
 });
 
 // -------------------- Secure Admin Routes --------------------

@@ -106,7 +106,7 @@ export function ProfileView({
     setError(null);
     try {
       await onClaimDailyBonus();
-      setFeedback(`+${settings.dailyBonusChips.toLocaleString('tr-TR')} TL günlük sanal bonus bakiyene eklendi!`);
+      setFeedback(`+${settings.dailyBonusChips.toLocaleString('tr-TR')} TL günlük bonus eklendi! Hem eğlen hem kazan!`);
       await loadHistory();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Günlük bonus alınamadı.');
@@ -202,7 +202,7 @@ export function ProfileView({
       {/* Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-2xl bg-[#0d1122] border border-white/10 p-4">
-          <p className="text-xs text-[#a8b0c6]">Sanal TL Bakiyem</p>
+          <p className="text-xs text-[#a8b0c6]">Hem eğlen hem kazan</p>
           <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#f5c542] mt-1">
             {user.chips.toLocaleString('tr-TR')} TL
           </p>
