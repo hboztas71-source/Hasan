@@ -1,18 +1,49 @@
 import type {
+  AccountAppeal,
+  AccountStatus,
+  AdminAuditLog,
   AdminOverview,
+  AdminSecurityOverview,
   AdminSetupState,
+  ArrowShotResult,
+  ChickenRoundState,
   ChipTransaction,
+  DatabaseStatus,
   DepositOrder,
+  EmailStatus,
+  FishingShotResult,
   PaymentGatewayStatus,
   PublicGameStatus,
   PublicSellerDirectoryItem,
+  ScratchBundleResult,
+  ScratchCardResult,
   SellerOverview,
   SellerTransactionRecord,
+  SmsStatus,
   SpinRecord,
   SystemSettings,
+  TwistSpinResult,
   UserPublic,
+  WelcomeBonusGrant,
   WithdrawalRequest,
 } from '../shared/types.ts';
+
+const DEVICE_ID_STORAGE_KEY = 'baronbet_device_id_v1';
+
+export function getOrCreateConsentedDeviceId(): string {
+  try {
+    const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{16,80}$/.test(existing)) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `dev_${Date.now()}_${Math.random().toString(36).slice(2, 14)}`;
+    window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return `dev_${Date.now()}_${Math.random().toString(36).slice(2, 14)}`;
+  }
+}
 
 export function createIdempotencyKey(prefix = 'op'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -47,6 +78,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
     ...((options.headers as Record<string, string>) ?? {}),
   };
   if (memoryToken) {
@@ -56,13 +88,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeoutId =
     controller && !options.signal
-      ? window.setTimeout(() => controller.abort(), 10000)
+      ? window.setTimeout(() => controller.abort(), 12000)
       : undefined;
 
   let res: Response;
   try {
     res = await fetch(path, {
       ...options,
+      credentials: 'include',
       headers,
       signal: options.signal ?? controller?.signal,
     });
@@ -126,12 +159,127 @@ export const api = {
       settings: SystemSettings;
       gameStatuses: Record<string, PublicGameStatus>;
       adminSetup: AdminSetupState;
+      smsStatus?: SmsStatus;
+      emailStatus?: EmailStatus;
+      dbStatus?: DatabaseStatus;
+      sessionSecretPersistent?: boolean;
+      token?: string | null;
       user: UserPublic | null;
     }>('/api/bootstrap');
   },
 
-  register(payload: { username: string; email: string; password: string; avatarUrl: string }) {
+  getSmsStatus() {
+    return request<SmsStatus>('/api/auth/sms-status');
+  },
+
+  getEmailStatus() {
+    return request<EmailStatus>('/api/auth/email-status');
+  },
+
+  sendEmailOtp(email: string, purpose: 'register' | 'password_reset') {
+    return request<{
+      challengeId: string;
+      provider: string;
+      expiresInSec: number;
+      message: string;
+    }>('/api/auth/email/send-code', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose }),
+    });
+  },
+
+  verifyEmailRegister(payload: {
+    challengeId: string;
+    code: string;
+    username: string;
+    password: string;
+    phone?: string;
+    avatarUrl: string;
+    consentDeviceId?: boolean;
+    deviceId?: string;
+  }) {
+    return request<{
+      token: string | null;
+      user: UserPublic;
+      underReview?: boolean;
+      restrictionReason?: string;
+      welcomeBonusGranted?: boolean;
+      message?: string;
+    }>('/api/auth/email/verify-register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  confirmPasswordReset(payload: { email: string; code: string; newPassword: string }) {
+    return request<{ ok: boolean; message: string }>('/api/auth/password-reset/confirm', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  submitPublicAppeal(payload: { identifier: string; password: string; message: string }) {
+    return request<{ appeal: AccountAppeal; message: string }>('/api/auth/appeals/submit', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getMySecurityStatus() {
+    return request<{
+      emailVerified: boolean;
+      phoneVerified: boolean;
+      welcomeBonusGranted: boolean;
+      welcomeBonusTxId: string | null;
+      status: AccountStatus;
+      reviewStatus: string;
+      restrictionReason: string | null;
+      appeals: AccountAppeal[];
+    }>('/api/me/security-status');
+  },
+
+  claimWelcomeBonus() {
+    return request<{ user: UserPublic; grant: WelcomeBonusGrant }>('/api/me/welcome-bonus/claim', {
+      method: 'POST',
+    });
+  },
+
+  submitAppeal(message: string) {
+    return request<{ appeal: AccountAppeal }>('/api/me/appeals', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  register(payload: { username: string; email: string; phone?: string; password: string; avatarUrl: string }) {
     return request<{ token: string; user: UserPublic }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  sendPhoneOtp(phone: string) {
+    return request<{
+      challengeId: string;
+      maskedPhone: string;
+      provider: string;
+      expiresInSec: number;
+      message: string;
+    }>('/api/auth/phone/send-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  },
+
+  verifyPhoneRegister(payload: {
+    challengeId: string;
+    code: string;
+    username: string;
+    password: string;
+    email?: string;
+    avatarUrl: string;
+  }) {
+    return request<{ token: string; user: UserPublic }>('/api/auth/phone/verify-register', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -141,6 +289,18 @@ export const api = {
     return request<{ token: string; user: UserPublic }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  refreshSession() {
+    return request<{ token: string; user: UserPublic }>('/api/auth/refresh', {
+      method: 'POST',
+    });
+  },
+
+  logout() {
+    return request<{ ok: boolean }>('/api/auth/logout', {
+      method: 'POST',
     });
   },
 
@@ -183,6 +343,59 @@ export const api = {
     });
   },
 
+  // -------------------- Fishing, Arcade & Scratch Cards --------------------
+  fishingShoot(
+    gameId: string,
+    payload: { bet: number; weapon: 'normal' | 'triple' | 'bomb'; targetKind: string }
+  ) {
+    return request<{ result: FishingShotResult; user: UserPublic }>(
+      `/api/arcade/fishing/${encodeURIComponent(gameId)}/shoot`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    );
+  },
+
+  chickenStart(bet: number, difficulty: 'easy' | 'medium' | 'hard') {
+    return request<{ round: ChickenRoundState; user: UserPublic }>('/api/arcade/chicken/start', {
+      method: 'POST',
+      body: JSON.stringify({ bet, difficulty }),
+    });
+  },
+
+  chickenStep(roundId: string) {
+    return request<{ round: ChickenRoundState; safe: boolean; user: UserPublic }>(
+      '/api/arcade/chicken/step',
+      { method: 'POST', body: JSON.stringify({ roundId }) }
+    );
+  },
+
+  chickenCashout(roundId: string) {
+    return request<{ round: ChickenRoundState; user: UserPublic }>('/api/arcade/chicken/cashout', {
+      method: 'POST',
+      body: JSON.stringify({ roundId }),
+    });
+  },
+
+  arrowShoot(bet: number) {
+    return request<{ result: ArrowShotResult; user: UserPublic }>('/api/arcade/arrow/shoot', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
+    });
+  },
+
+  twistSpin(bet: number) {
+    return request<{ result: TwistSpinResult; user: UserPublic }>('/api/arcade/twist/spin', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
+    });
+  },
+
+  scratchPlay(gameId: string, bet: number, quantity = 1) {
+    return request<{ result: ScratchCardResult; bundle?: ScratchBundleResult; user: UserPublic }>(
+      `/api/arcade/scratch/${encodeURIComponent(gameId)}/play`,
+      { method: 'POST', body: JSON.stringify({ bet, quantity }) }
+    );
+  },
+
   getAdminStatus() {
     return request<AdminSetupState>('/api/admin/status');
   },
@@ -215,11 +428,32 @@ export const api = {
     );
   },
 
-  setUserStatus(userId: string, status: 'active' | 'suspended') {
+  setUserStatus(userId: string, status: 'active' | 'suspended', reason?: string) {
     return request<{ user: UserPublic }>(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, reason }),
     });
+  },
+
+  getAdminSecurity() {
+    return request<AdminSecurityOverview>('/api/admin/security');
+  },
+
+  adminReviewUser(
+    userId: string,
+    payload: { status: 'active' | 'under_review' | 'suspended' | 'banned'; reason?: string; confirmPermanentBan?: boolean }
+  ) {
+    return request<{ user: UserPublic; auditLog: AdminAuditLog }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/review`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    );
+  },
+
+  adminResolveAppeal(appealId: string, decision: 'approved' | 'rejected', adminNote: string) {
+    return request<{ appeal: AccountAppeal; user: UserPublic | null }>(
+      `/api/admin/appeals/${encodeURIComponent(appealId)}/resolve`,
+      { method: 'POST', body: JSON.stringify({ decision, adminNote }) }
+    );
   },
 
   setGameActive(gameId: string, active: boolean) {

@@ -1,0 +1,249 @@
+-- BARONBET Durable PostgreSQL / Supabase Migration Schema
+-- Run this SQL in your Supabase SQL Editor (or PostgreSQL database) when deploying to Vercel / production.
+-- All identifiers are strictly unique so duplicate email, username, or phone accounts are blocked at DB level.
+
+CREATE TABLE IF NOT EXISTS users (
+  id                  TEXT PRIMARY KEY,
+  username            VARCHAR(24) NOT NULL,
+  username_lower      VARCHAR(24) NOT NULL UNIQUE,
+  email               VARCHAR(120),
+  email_lower         VARCHAR(120) UNIQUE,
+  email_verified      BOOLEAN NOT NULL DEFAULT FALSE,
+  phone_e164          VARCHAR(20) UNIQUE,
+  phone_verified      BOOLEAN NOT NULL DEFAULT FALSE,
+  password_hash       TEXT NOT NULL,
+  password_salt       TEXT NOT NULL,
+  password_reset_at   TIMESTAMPTZ,
+  avatar_url          TEXT NOT NULL DEFAULT 'preset:crown-gold',
+  role                VARCHAR(16) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'seller', 'admin')),
+  status              VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('pending_verification', 'active', 'under_review', 'suspended', 'banned')),
+  review_status       VARCHAR(24) NOT NULL DEFAULT 'clear' CHECK (review_status IN ('clear', 'under_review', 'cleared', 'restricted')),
+  risk_score          INTEGER NOT NULL DEFAULT 0 CHECK (risk_score >= 0 AND risk_score <= 100),
+  risk_level          VARCHAR(16) NOT NULL DEFAULT 'low' CHECK (risk_level IN ('low', 'medium', 'high')),
+  risk_reasons        JSONB NOT NULL DEFAULT '[]'::jsonb,
+  restriction_reason  TEXT,
+  device_id_hash      TEXT,
+  signup_ip_hash      TEXT,
+  welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE,
+  welcome_bonus_tx_id TEXT,
+  chips               BIGINT NOT NULL DEFAULT 0 CHECK (chips >= 0),
+  withdrawable_balance BIGINT NOT NULL DEFAULT 0 CHECK (withdrawable_balance >= 0),
+  chip_stock          BIGINT CHECK (chip_stock IS NULL OR chip_stock >= 0),
+  seller_label        VARCHAR(60),
+  payout_full_name    VARCHAR(80),
+  payout_masked_iban  VARCHAR(40),
+  payout_updated_at   TIMESTAMPTZ,
+  favorites           JSONB NOT NULL DEFAULT '[]'::jsonb,
+  free_spins_by_game  JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_active_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_daily_bonus_at TIMESTAMPTZ,
+  total_spins         INTEGER NOT NULL DEFAULT 0,
+  total_won           BIGINT NOT NULL DEFAULT 0,
+  total_wagered       BIGINT NOT NULL DEFAULT 0,
+  biggest_win         BIGINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, status);
+CREATE INDEX IF NOT EXISTS idx_users_risk_level ON users(risk_level, status);
+CREATE INDEX IF NOT EXISTS idx_users_device_hash ON users(device_id_hash);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  jti         TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  revoked     BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS phone_otp_challenges (
+  id          TEXT PRIMARY KEY,
+  phone_e164  VARCHAR(20) NOT NULL,
+  code_hash   TEXT NOT NULL,
+  code_salt   TEXT NOT NULL,
+  purpose     VARCHAR(24) NOT NULL DEFAULT 'register',
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  used        BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_phone_otp_phone ON phone_otp_challenges(phone_e164, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS chip_transactions (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type          VARCHAR(40) NOT NULL,
+  amount        BIGINT NOT NULL,
+  balance_after BIGINT NOT NULL,
+  description   TEXT NOT NULL,
+  game_id       TEXT,
+  actor_id      TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_chip_tx_user_created ON chip_transactions(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS game_statuses (
+  id          TEXT PRIMARY KEY,
+  active      BOOLEAN NOT NULL DEFAULT TRUE,
+  total_spins INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS spin_records (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game_id     TEXT NOT NULL,
+  game_name   TEXT NOT NULL,
+  bet         INTEGER NOT NULL,
+  total_win   INTEGER NOT NULL,
+  net_delta   INTEGER NOT NULL,
+  win_tier    VARCHAR(16) NOT NULL,
+  payload     JSONB NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_spin_records_user ON spin_records(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  id                    INTEGER PRIMARY KEY CHECK (id = 1),
+  site_announcement     TEXT NOT NULL,
+  welcome_chips         INTEGER NOT NULL DEFAULT 50,
+  daily_bonus_chips     INTEGER NOT NULL DEFAULT 50,
+  min_bet               INTEGER NOT NULL DEFAULT 1,
+  max_bet               INTEGER NOT NULL DEFAULT 2500,
+  maintenance_mode      BOOLEAN NOT NULL DEFAULT FALSE,
+  entertainment_notice  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deposit_orders (
+  id                TEXT PRIMARY KEY,
+  order_code        TEXT NOT NULL UNIQUE,
+  idempotency_key   TEXT NOT NULL UNIQUE,
+  user_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount            INTEGER NOT NULL CHECK (amount > 0),
+  currency          VARCHAR(8) NOT NULL DEFAULT 'TRY',
+  note              TEXT,
+  status            VARCHAR(24) NOT NULL DEFAULT 'pending_payment',
+  gateway_provider  TEXT,
+  checkout_url      TEXT,
+  gateway_ref       TEXT,
+  failure_reason    TEXT,
+  credited          BOOLEAN NOT NULL DEFAULT FALSE,
+  expires_at        TIMESTAMPTZ NOT NULL,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  paid_at           TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id                   TEXT PRIMARY KEY,
+  idempotency_key      TEXT NOT NULL UNIQUE,
+  user_id              TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount               INTEGER NOT NULL CHECK (amount > 0),
+  full_name            VARCHAR(80) NOT NULL,
+  masked_iban          VARCHAR(40) NOT NULL,
+  status               VARCHAR(16) NOT NULL DEFAULT 'pending',
+  handled_by_seller_id TEXT,
+  note                 TEXT,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key        TEXT PRIMARY KEY,
+  actor_id   TEXT NOT NULL,
+  action     TEXT NOT NULL,
+  response   JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Email 6-digit OTP verification codes (register + password_reset)
+CREATE TABLE IF NOT EXISTS email_verification_codes (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+  email_lower VARCHAR(120) NOT NULL,
+  code_hash   TEXT NOT NULL,
+  code_salt   TEXT NOT NULL,
+  purpose     VARCHAR(24) NOT NULL CHECK (purpose IN ('register', 'password_reset')),
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5,
+  used        BOOLEAN NOT NULL DEFAULT FALSE,
+  ip_hash     TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_verification_codes(email_lower, purpose, created_at DESC);
+
+-- Atomic single-use Welcome Bonus Ledger (blocks duplicate grant per user, email, or verified phone)
+CREATE TABLE IF NOT EXISTS welcome_bonus_grants (
+  id                   TEXT PRIMARY KEY,
+  user_id              TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+  verified_email_lower VARCHAR(120) NOT NULL UNIQUE,
+  verified_phone_e164  VARCHAR(20) UNIQUE,
+  amount               INTEGER NOT NULL CHECK (amount > 0),
+  tx_id                TEXT NOT NULL UNIQUE,
+  granted_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Account restriction appeals (accessible to suspended/under_review users)
+CREATE TABLE IF NOT EXISTS account_appeals (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  username      VARCHAR(24) NOT NULL,
+  reason_shown  TEXT NOT NULL,
+  message       TEXT NOT NULL,
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  admin_note    TEXT,
+  resolved_by   TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at   TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_appeals_status ON account_appeals(status, created_at DESC);
+
+-- Privacy-safe risk signals (hashed IP + explicit consented device ID, NO invasive fingerprinting)
+CREATE TABLE IF NOT EXISTS risk_signals (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+  signal_type VARCHAR(40) NOT NULL,
+  severity    VARCHAR(16) NOT NULL CHECK (severity IN ('info', 'low', 'medium', 'high')),
+  score_delta INTEGER NOT NULL DEFAULT 0,
+  detail      TEXT NOT NULL,
+  meta        JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_risk_signals_user ON risk_signals(user_id, created_at DESC);
+
+-- Admin audit log (every review, suspend, restore, ban, appeal resolution)
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+  id           TEXT PRIMARY KEY,
+  admin_id     TEXT NOT NULL,
+  admin_name   VARCHAR(40) NOT NULL,
+  action       VARCHAR(48) NOT NULL,
+  target_id    TEXT,
+  target_name  VARCHAR(60),
+  note         TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
+
+-- Backward-compatible ALTERs for existing deployments (safe to re-run)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS review_status VARCHAR(24) NOT NULL DEFAULT 'clear';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_score INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_level VARCHAR(16) NOT NULL DEFAULT 'low';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_reasons JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS restriction_reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_tx_id TEXT;
+

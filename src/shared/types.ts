@@ -249,13 +249,33 @@ export interface PaymentGatewayStatus {
   maxAmount: number;
 }
 
+export type AccountStatus =
+  | 'pending_verification'
+  | 'active'
+  | 'under_review'
+  | 'suspended'
+  | 'banned';
+
+export type ReviewStatus = 'clear' | 'under_review' | 'cleared' | 'restricted';
+export type RiskLevel = 'low' | 'medium' | 'high';
+
 export interface UserPublic {
   id: string;
   username: string;
   email: string;
+  emailVerified?: boolean;
+  phone?: string | null;
+  phoneVerified?: boolean;
   avatarUrl: string;
   role: UserRole;
-  status: 'active' | 'suspended';
+  status: AccountStatus;
+  reviewStatus?: ReviewStatus;
+  riskScore?: number;
+  riskLevel?: RiskLevel;
+  riskReasons?: string[];
+  restrictionReason?: string | null;
+  welcomeBonusGranted?: boolean;
+  welcomeBonusTxId?: string | null;
   chips: number;
   withdrawableBalance: number;
   chipStock?: number;
@@ -290,7 +310,9 @@ export interface ChipTransaction {
     | 'deposit_card_verified'
     | 'withdraw_request'
     | 'withdraw_refund'
-    | 'withdrawable_bonus';
+    | 'withdrawable_bonus'
+    | 'arcade_bet'
+    | 'arcade_win';
   amount: number;
   balanceAfter: number;
   description: string;
@@ -326,7 +348,7 @@ export interface SellerMemberItem {
   id: string;
   username: string;
   avatarUrl: string;
-  status: 'active' | 'suspended';
+  status: AccountStatus;
   chips: number;
   withdrawableBalance: number;
 }
@@ -451,4 +473,183 @@ export interface AdminOverview {
   paymentGateway: PaymentGatewayStatus;
   gameStatuses: Record<string, PublicGameStatus>;
   recentTransactions: Array<ChipTransaction & { username: string }>;
+}
+
+// -------------------- Lobby Categories, SMS OTP & Arcade/Fishing/Scratch Types --------------------
+
+export type LobbyCategory = 'for-u' | 'scratch' | 'slots' | 'fishing' | 'arcade';
+
+export type SpecialGameKind = 'fishing' | 'chicken' | 'arrow' | 'twist' | 'scratch';
+
+export interface SpecialGameDef {
+  id: string;
+  name: string;
+  shortTitle: string;
+  kind: SpecialGameKind;
+  category: 'fishing' | 'arcade' | 'scratch';
+  tagline: string;
+  description: string;
+  coverImage: string;
+  heatCount: number;
+  accentColor: string;
+  badge?: string;
+  highlighted?: boolean;
+}
+
+export interface SmsStatus {
+  configured: boolean;
+  provider: string;
+  missingMessage?: string;
+}
+
+export interface FishingShotResult {
+  gameId: string;
+  targetKind: string;
+  targetLabel: string;
+  weapon: 'normal' | 'triple' | 'bomb';
+  cost: number;
+  caught: boolean;
+  payout: number;
+  multiplierApplied: number;
+  bonusTriggered: boolean;
+  jackpotHit: boolean;
+}
+
+export interface ChickenRoundState {
+  roundId: string;
+  bet: number;
+  difficulty: 'easy' | 'medium' | 'hard';
+  step: number;
+  maxSteps: number;
+  currentMultiplier: number;
+  potentialPayout: number;
+  multipliers: number[];
+  status: 'active' | 'crashed' | 'cashed_out';
+  payout: number;
+}
+
+export interface ArrowShotResult {
+  bet: number;
+  ring: string;
+  label: string;
+  multiplier: number;
+  payout: number;
+}
+
+export interface TwistSpinResult {
+  bet: number;
+  segmentIndex: number;
+  label: string;
+  multiplier: number;
+  payout: number;
+}
+
+export interface ScratchCardResult {
+  gameId: string;
+  bet: number;
+  cells: Array<{ symbol: string; label: string; multiplier: number; matched: boolean }>;
+  won: boolean;
+  matchedSymbol: string | null;
+  multiplier: number;
+  payout: number;
+}
+
+export interface ScratchBundlePricing {
+  unitPrice: number;
+  quantity: number;
+  grossTotal: number;
+  discountRate: number;
+  discountAmount: number;
+  totalCost: number;
+}
+
+export interface ScratchBundleResult {
+  gameId: string;
+  pricing: ScratchBundlePricing;
+  cards: ScratchCardResult[];
+  totalWin: number;
+  winningCount: number;
+  netDelta: number;
+}
+
+// -------------------- Email Verification, Database, Fraud Review & Audit Types --------------------
+
+export interface EmailStatus {
+  configured: boolean;
+  provider: string;
+  fromConfigured: boolean;
+  missingMessage?: string;
+}
+
+export interface DatabaseStatus {
+  mode: 'local_file' | 'postgres';
+  configured: boolean;
+  connected: boolean;
+  error?: string;
+  persistentWarning?: string;
+}
+
+export interface WelcomeBonusGrant {
+  id: string;
+  userId: string;
+  username?: string;
+  verifiedEmailLower: string;
+  verifiedPhoneE164?: string | null;
+  amount: number;
+  txId: string;
+  grantedAt: string;
+}
+
+export interface AccountAppeal {
+  id: string;
+  userId: string;
+  username: string;
+  reasonShown: string;
+  message: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string | null;
+  resolvedBy?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface RiskSignal {
+  id: string;
+  userId?: string | null;
+  signalType: string;
+  severity: 'info' | 'low' | 'medium' | 'high';
+  scoreDelta: number;
+  detail: string;
+  meta?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAuditLog {
+  id: string;
+  adminId: string;
+  adminName: string;
+  action: string;
+  targetId?: string | null;
+  targetName?: string | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface AdminSecurityOverview {
+  dbStatus: DatabaseStatus;
+  emailStatus: EmailStatus;
+  sessionSecretPersistent: boolean;
+  flaggedUsers: UserPublic[];
+  welcomeBonusGrants: WelcomeBonusGrant[];
+  appeals: AccountAppeal[];
+  riskSignals: RiskSignal[];
+  auditLogs: AdminAuditLog[];
+  stats: {
+    pendingVerification: number;
+    underReview: number;
+    suspended: number;
+    banned: number;
+    pendingAppeals: number;
+    totalBonusGrants: number;
+  };
 }

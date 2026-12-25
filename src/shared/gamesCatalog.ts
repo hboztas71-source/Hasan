@@ -608,6 +608,7 @@ export const SLOT_GAMES: SlotGameConfig[] = [
     "isPopular": true,
     "isNew": true,
     "volatility": "Orta",
+    "coverImage": "/assets/games/fruit-party.jpg",
     "grid": {
       "cols": 7,
       "rows": 7
@@ -3441,6 +3442,123 @@ export const SLOT_GAMES: SlotGameConfig[] = [
           "5": 7
         }
       }
+    ]
+  },
+  {
+    "id": "gates-of-olympus",
+    "number": 21,
+    "name": "Gates of Olympus",
+    "tagline": "Zeus’un yıldırımları ve çarpan küreleri",
+    "description": "Olimpos tapınağında 6×5 küme patlatma sistemi! Zeus rastgele x2–x50 çarpan yıldırımı indirir ve ücretsiz dönüş kazandırır.",
+    "category": "popular",
+    "isPopular": true,
+    "isNew": true,
+    "volatility": "Yüksek",
+    "coverImage": "/assets/games/gates-of-olympus.jpg",
+    "grid": {
+      "cols": 6,
+      "rows": 5
+    },
+    "mechanic": "cluster-cascade",
+    "mechanicLabel": "6×5 · Zeus Cascade",
+    "paylinesCount": 0,
+    "bonusFeature": "cluster-multipliers",
+    "bonusTitle": "Zeus Yıldırım Çarpanı",
+    "bonusDescription": "Ardışık düşüşlerde altın çarpan küreleri toplam kazancı katlar; 4+ Zeus SCAT ücretsiz dönüş açar.",
+    "cabinetStyle": "royal-palace",
+    "spinAnimation": "cascade-drop",
+    "theme": {
+      "bgFrom": "#3b2304",
+      "bgVia": "#1c130b",
+      "bgTo": "#09080f",
+      "primary": "#f59e0b",
+      "secondary": "#38bdf8",
+      "accent": "#fef08a",
+      "cabinetFrame": "linear-gradient(145deg, #fde68a 0%, #92400e 42%, #f5c542 78%, #1e293b 100%)",
+      "reelBg": "#140e08",
+      "reelBorder": "rgba(245, 197, 66, 0.78)",
+      "cellBg": "#21180d",
+      "glow": "rgba(245, 158, 11, 0.48)"
+    },
+    "winEffect": "lightning",
+    "audio": {
+      "style": "royal",
+      "scale": [261.6, 329.6, 392, 493.9, 523.3],
+      "tempoBpm": 124,
+      "wave": "triangle",
+      "winAccent": 587.3
+    },
+    "symbols": [
+      { "id": "goo-zeus", "label": "Zeus SCAT", "glyph": "crown", "color": "#f5c542", "accent": "#38bdf8", "role": "scatter", "weight": 6, "payouts": { "3": 10, "4": 30, "5": 100 } },
+      { "id": "goo-crown", "label": "Altın Taç", "glyph": "crown", "color": "#fbbf24", "accent": "#fef9c3", "role": "normal", "weight": 9, "payouts": { "3": 8, "4": 24, "5": 65 } },
+      { "id": "goo-hourglass", "label": "Kum Saati", "glyph": "trophy", "color": "#f59e0b", "accent": "#fde68a", "role": "normal", "weight": 11, "payouts": { "3": 5.5, "4": 15, "5": 42 } },
+      { "id": "goo-ring", "label": "Olimpos Yüzük", "glyph": "ring", "color": "#eab308", "accent": "#ffffff", "role": "normal", "weight": 13, "payouts": { "3": 4, "4": 11, "5": 30 } },
+      { "id": "goo-chalice", "label": "Kadeh", "glyph": "chalice", "color": "#38bdf8", "accent": "#e0f2fe", "role": "normal", "weight": 15, "payouts": { "3": 2.8, "4": 7.5, "5": 20 } },
+      { "id": "goo-ruby", "label": "Kırmızı Taş", "glyph": "ruby", "color": "#ef4444", "accent": "#fecaca", "role": "normal", "weight": 17, "payouts": { "3": 1.8, "4": 4.8, "5": 13 } },
+      { "id": "goo-emerald", "label": "Yeşil Taş", "glyph": "emerald", "color": "#10b981", "accent": "#d1fae5", "role": "normal", "weight": 19, "payouts": { "3": 1.4, "4": 3.5, "5": 9 } },
+      { "id": "goo-gem", "label": "Mavi Taş", "glyph": "gem", "color": "#3b82f6", "accent": "#dbeafe", "role": "normal", "weight": 21, "payouts": { "3": 1.1, "4": 2.6, "5": 7 } }
+    ]
+  },
+  {
+    "id": "gates-of-olympus-super-scatter",
+    "number": 22,
+    "name": "Gates of Olympus Super Scatter",
+    "tagline": "Mor fırtına ve Süper Scatter çarpan patlaması",
+    "description": "Güçlendirilmiş Zeus fırtınası! 6×5 mor kozmik kabinde ardışık patlamalar, süper çarpanlar ve 4 kademeli jackpot şansı.",
+    "category": "new",
+    "isPopular": true,
+    "isNew": true,
+    "volatility": "Yüksek",
+    "coverImage": "/assets/games/gates-super-scatter.jpg",
+    "grid": {
+      "cols": 6,
+      "rows": 5
+    },
+    "mechanic": "cluster-cascade",
+    "mechanicLabel": "6×5 · Super Scatter",
+    "paylinesCount": 0,
+    "bonusFeature": "cluster-multipliers",
+    "bonusTitle": "Süper Scatter Fırtınası",
+    "bonusDescription": "Kozmik mor şimşeklerle yüksek çarpanlı cascade düşüşleri ve anlık jackpot sürprizi.",
+    "cabinetStyle": "arcane-circle",
+    "spinAnimation": "energy-flip",
+    "hasJackpot": true,
+    "jackpotTiers": [
+      { "id": "mini", "label": "MINI", "multiplier": 20, "color": "#38bdf8" },
+      { "id": "minor", "label": "MINOR", "multiplier": 50, "color": "#c084fc" },
+      { "id": "major", "label": "MAJOR", "multiplier": 120, "color": "#f43f5e" },
+      { "id": "grand", "label": "GRAND", "multiplier": 300, "color": "#f5c542" }
+    ],
+    "theme": {
+      "bgFrom": "#3b0764",
+      "bgVia": "#1d0a34",
+      "bgTo": "#080512",
+      "primary": "#c084fc",
+      "secondary": "#ec4899",
+      "accent": "#fae8ff",
+      "cabinetFrame": "linear-gradient(145deg, #e879f9 0%, #581c87 42%, #38bdf8 80%, #1e1b4b 100%)",
+      "reelBg": "#120624",
+      "reelBorder": "rgba(216, 180, 254, 0.78)",
+      "cellBg": "#1f0c3b",
+      "glow": "rgba(192, 132, 252, 0.55)"
+    },
+    "winEffect": "lightning",
+    "audio": {
+      "style": "arcane",
+      "scale": [293.7, 349.2, 440, 523.3, 659.3],
+      "tempoBpm": 130,
+      "wave": "sawtooth",
+      "winAccent": 659.3
+    },
+    "symbols": [
+      { "id": "goos-zeus", "label": "Super Scatter", "glyph": "star", "color": "#e879f9", "accent": "#38bdf8", "role": "scatter", "weight": 6, "payouts": { "3": 12, "4": 36, "5": 120 } },
+      { "id": "goos-crown", "label": "Kozmik Taç", "glyph": "crown", "color": "#f5c542", "accent": "#f5d0fe", "role": "normal", "weight": 9, "payouts": { "3": 8.5, "4": 26, "5": 70 } },
+      { "id": "goos-orb", "label": "Şimşek Küresi", "glyph": "orb", "color": "#a855f7", "accent": "#67e8f9", "role": "normal", "weight": 11, "payouts": { "3": 6, "4": 17, "5": 46 } },
+      { "id": "goos-ring", "label": "Mor Yüzük", "glyph": "ring", "color": "#ec4899", "accent": "#fdf2f8", "role": "normal", "weight": 13, "payouts": { "3": 4.2, "4": 12, "5": 32 } },
+      { "id": "goos-chalice", "label": "Yıldırım Kadehi", "glyph": "chalice", "color": "#38bdf8", "accent": "#e0f2fe", "role": "normal", "weight": 15, "payouts": { "3": 3, "4": 8, "5": 22 } },
+      { "id": "goos-ruby", "label": "Fırtına Yakutu", "glyph": "ruby", "color": "#f43f5e", "accent": "#ffe4e6", "role": "normal", "weight": 17, "payouts": { "3": 1.9, "4": 5, "5": 14 } },
+      { "id": "goos-emerald", "label": "Enerji Taşı", "glyph": "emerald", "color": "#2dd4bf", "accent": "#ccfbf1", "role": "normal", "weight": 19, "payouts": { "3": 1.5, "4": 3.8, "5": 10 } },
+      { "id": "goos-gem", "label": "Ametist", "glyph": "gem", "color": "#818cf8", "accent": "#e0e7ff", "role": "normal", "weight": 21, "payouts": { "3": 1.2, "4": 2.8, "5": 7.5 } }
     ]
   }
 ] as SlotGameConfig[];

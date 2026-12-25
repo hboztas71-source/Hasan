@@ -2,16 +2,25 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SLOT_GAMES } from '../src/shared/gamesCatalog.ts';
+import { ALL_SPECIAL_GAMES } from '../src/shared/arcadeCatalog.ts';
 import type {
+  AccountAppeal,
+  AccountStatus,
+  AdminAuditLog,
+  ChickenRoundState,
   ChipTransaction,
   DepositOrder,
   PayoutProfilePublic,
   PublicGameStatus,
+  ReviewStatus,
+  RiskLevel,
+  RiskSignal,
   SellerTransactionRecord,
   SpinRecord,
   SystemSettings,
   UserPublic,
   UserRole,
+  WelcomeBonusGrant,
   WithdrawalRequest,
 } from '../src/shared/types.ts';
 
@@ -39,17 +48,57 @@ export interface IdempotencyRecord {
   createdAt: string;
 }
 
+export interface PhoneOtpChallenge {
+  id: string;
+  phoneE164: string;
+  codeHash: string;
+  codeSalt: string;
+  attempts: number;
+  used: boolean;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface EmailOtpChallenge {
+  id: string;
+  userId?: string | null;
+  emailLower: string;
+  codeHash: string;
+  codeSalt: string;
+  purpose: 'register' | 'password_reset';
+  attempts: number;
+  maxAttempts: number;
+  used: boolean;
+  ipHash?: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface StoredUser {
   id: string;
   username: string;
   usernameLower: string;
   email: string;
   emailLower: string;
+  emailVerified?: boolean;
+  phone?: string | null;
+  phoneE164?: string | null;
+  phoneVerified?: boolean;
   passwordHash: string;
   passwordSalt: string;
+  passwordResetAt?: string | null;
   avatarUrl: string;
   role: UserRole;
-  status: 'active' | 'suspended';
+  status: AccountStatus;
+  reviewStatus?: ReviewStatus;
+  riskScore?: number;
+  riskLevel?: RiskLevel;
+  riskReasons?: string[];
+  restrictionReason?: string | null;
+  deviceIdHash?: string | null;
+  signupIpHash?: string | null;
+  welcomeBonusGranted?: boolean;
+  welcomeBonusTxId?: string | null;
   chips: number;
   withdrawableBalance?: number;
   chipStock?: number;
@@ -73,6 +122,14 @@ export interface DatabaseSchema {
   withdrawals: WithdrawalRequest[];
   depositOrders: DepositOrder[];
   depositChallenges: Record<string, DepositChallenge>;
+  otpChallenges: Record<string, PhoneOtpChallenge>;
+  emailCodes: Record<string, EmailOtpChallenge>;
+  welcomeBonusGrants: WelcomeBonusGrant[];
+  accountAppeals: AccountAppeal[];
+  riskSignals: RiskSignal[];
+  adminAuditLogs: AdminAuditLog[];
+  revokedSessions: Record<string, number>;
+  chickenRounds: Record<string, ChickenRoundState & { userId: string }>;
   idempotencyKeys: Record<string, IdempotencyRecord>;
   spins: SpinRecord[];
   gameStatuses: Record<string, PublicGameStatus>;
@@ -86,12 +143,19 @@ export interface DatabaseSchema {
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'baronbet-db.json');
+const DB_FILE = process.env.BARONBET_DB_FILE
+  ? path.resolve(process.env.BARONBET_DB_FILE)
+  : path.join(DATA_DIR, 'baronbet-db.json');
+const DB_BACKUP_FILE = `${DB_FILE}.bak`;
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
     ? process.env.SESSION_SECRET.trim()
     : crypto.randomBytes(32).toString('hex');
+
+export function isSessionSecretPersistent(): boolean {
+  return Boolean(process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16);
+}
 
 const DEFAULT_SETTINGS: SystemSettings = {
   siteAnnouncement: 'Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.',
@@ -109,6 +173,9 @@ function buildInitialGameStatuses(): Record<string, PublicGameStatus> {
   for (const game of SLOT_GAMES) {
     map[game.id] = { id: game.id, active: true, totalSpins: 0 };
   }
+  for (const sp of ALL_SPECIAL_GAMES) {
+    map[sp.id] = { id: sp.id, active: true, totalSpins: 0 };
+  }
   return map;
 }
 
@@ -120,6 +187,14 @@ function createEmptyDb(): DatabaseSchema {
     withdrawals: [],
     depositOrders: [],
     depositChallenges: {},
+    otpChallenges: {},
+    emailCodes: {},
+    welcomeBonusGrants: [],
+    accountAppeals: [],
+    riskSignals: [],
+    adminAuditLogs: [],
+    revokedSessions: {},
+    chickenRounds: {},
     idempotencyKeys: {},
     spins: [],
     gameStatuses: buildInitialGameStatuses(),
@@ -137,88 +212,154 @@ function ensureDir() {
   }
 }
 
+function parseDbJson(raw: string): DatabaseSchema {
+  const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
+  const statuses = buildInitialGameStatuses();
+  if (parsed.gameStatuses) {
+    for (const [key, val] of Object.entries(parsed.gameStatuses)) {
+      if (statuses[key] && val && typeof val.active === 'boolean') {
+        statuses[key] = {
+          id: key,
+          active: val.active,
+          totalSpins: typeof val.totalSpins === 'number' ? val.totalSpins : 0,
+        };
+      }
+    }
+  }
+  const mergedSettings: SystemSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+  if (parsed.settings && parsed.settings.welcomeChips === 10000 && !parsed.sellerTransactions) {
+    mergedSettings.welcomeChips = 50;
+    mergedSettings.dailyBonusChips = 50;
+    mergedSettings.minBet = 1;
+    mergedSettings.siteAnnouncement = DEFAULT_SETTINGS.siteAnnouncement;
+    mergedSettings.entertainmentNotice = DEFAULT_SETTINGS.entertainmentNotice;
+  }
+
+  const users = Array.isArray(parsed.users)
+    ? parsed.users.map((u) => {
+        const withdrawableBalance =
+          typeof u.withdrawableBalance === 'number' && Number.isFinite(u.withdrawableBalance)
+            ? Math.max(0, Math.round(u.withdrawableBalance))
+            : 0;
+        const chipStock =
+          u.role === 'seller'
+            ? typeof u.chipStock === 'number' && Number.isFinite(u.chipStock)
+              ? Math.max(0, Math.round(u.chipStock))
+              : Math.max(0, Math.round(u.chips ?? 0))
+            : undefined;
+        return {
+          ...u,
+          emailVerified: Boolean(u.emailVerified),
+          phone: typeof u.phone === 'string' ? u.phone : u.phone ?? null,
+          phoneE164: typeof u.phoneE164 === 'string' ? u.phoneE164 : u.phoneE164 ?? null,
+          phoneVerified: Boolean(u.phoneVerified),
+          reviewStatus: u.reviewStatus ?? 'clear',
+          riskScore: typeof u.riskScore === 'number' ? u.riskScore : 0,
+          riskLevel: u.riskLevel ?? 'low',
+          riskReasons: Array.isArray(u.riskReasons) ? u.riskReasons : [],
+          restrictionReason: u.restrictionReason ?? null,
+          deviceIdHash: u.deviceIdHash ?? null,
+          signupIpHash: u.signupIpHash ?? null,
+          welcomeBonusGranted: Boolean(u.welcomeBonusGranted),
+          welcomeBonusTxId: u.welcomeBonusTxId ?? null,
+          passwordResetAt: u.passwordResetAt ?? null,
+          withdrawableBalance,
+          ...(u.role === 'seller' ? { chipStock, chips: chipStock ?? 0 } : {}),
+          payoutProfile: u.payoutProfile ?? null,
+        };
+      })
+    : [];
+
+  return {
+    users,
+    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+    sellerTransactions: Array.isArray(parsed.sellerTransactions) ? parsed.sellerTransactions : [],
+    withdrawals: Array.isArray(parsed.withdrawals) ? parsed.withdrawals : [],
+    depositOrders: Array.isArray(parsed.depositOrders) ? parsed.depositOrders : [],
+    depositChallenges:
+      parsed.depositChallenges && typeof parsed.depositChallenges === 'object'
+        ? parsed.depositChallenges
+        : {},
+    otpChallenges:
+      parsed.otpChallenges && typeof parsed.otpChallenges === 'object'
+        ? parsed.otpChallenges
+        : {},
+    emailCodes:
+      parsed.emailCodes && typeof parsed.emailCodes === 'object'
+        ? parsed.emailCodes
+        : {},
+    welcomeBonusGrants: Array.isArray(parsed.welcomeBonusGrants) ? parsed.welcomeBonusGrants : [],
+    accountAppeals: Array.isArray(parsed.accountAppeals) ? parsed.accountAppeals : [],
+    riskSignals: Array.isArray(parsed.riskSignals) ? parsed.riskSignals : [],
+    adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
+    revokedSessions:
+      parsed.revokedSessions && typeof parsed.revokedSessions === 'object'
+        ? parsed.revokedSessions
+        : {},
+    chickenRounds:
+      parsed.chickenRounds && typeof parsed.chickenRounds === 'object'
+        ? parsed.chickenRounds
+        : {},
+    idempotencyKeys:
+      parsed.idempotencyKeys && typeof parsed.idempotencyKeys === 'object'
+        ? parsed.idempotencyKeys
+        : {},
+    spins: Array.isArray(parsed.spins) ? parsed.spins : [],
+    gameStatuses: statuses,
+    settings: mergedSettings,
+    adminCredential: parsed.adminCredential ?? null,
+  };
+}
+
 export function loadDb(): DatabaseSchema {
   if (dbCache) return dbCache;
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
+    if (fs.existsSync(DB_BACKUP_FILE)) {
+      try {
+        dbCache = parseDbJson(fs.readFileSync(DB_BACKUP_FILE, 'utf-8'));
+        persistDbSync(dbCache);
+        return dbCache;
+      } catch {
+        // fall through to empty DB only if backup is also unreadable
+      }
+    }
     dbCache = createEmptyDb();
     persistDbSync(dbCache);
     return dbCache;
   }
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
-    const statuses = buildInitialGameStatuses();
-    if (parsed.gameStatuses) {
-      for (const [key, val] of Object.entries(parsed.gameStatuses)) {
-        if (statuses[key] && val && typeof val.active === 'boolean') {
-          statuses[key] = {
-            id: key,
-            active: val.active,
-            totalSpins: typeof val.totalSpins === 'number' ? val.totalSpins : 0,
-          };
-        }
+    dbCache = parseDbJson(raw);
+    return dbCache;
+  } catch (err) {
+    console.error('[BARONBET DB] Primary database read failed, attempting backup recovery:', err);
+    if (fs.existsSync(DB_BACKUP_FILE)) {
+      try {
+        dbCache = parseDbJson(fs.readFileSync(DB_BACKUP_FILE, 'utf-8'));
+        return dbCache;
+      } catch (backupErr) {
+        console.error('[BARONBET DB] Backup recovery also failed:', backupErr);
       }
     }
-    const mergedSettings: SystemSettings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
-    // Migrate legacy 10000 default welcome balance / 10 minBet to requested 50 TL defaults once
-    if (parsed.settings && parsed.settings.welcomeChips === 10000 && !parsed.sellerTransactions) {
-      mergedSettings.welcomeChips = 50;
-      mergedSettings.dailyBonusChips = 50;
-      mergedSettings.minBet = 1;
-      mergedSettings.siteAnnouncement = DEFAULT_SETTINGS.siteAnnouncement;
-      mergedSettings.entertainmentNotice = DEFAULT_SETTINGS.entertainmentNotice;
-    }
-
-    const users = Array.isArray(parsed.users)
-      ? parsed.users.map((u) => {
-          const withdrawableBalance =
-            typeof u.withdrawableBalance === 'number' && Number.isFinite(u.withdrawableBalance)
-              ? Math.max(0, Math.round(u.withdrawableBalance))
-              : 0;
-          const chipStock =
-            u.role === 'seller'
-              ? typeof u.chipStock === 'number' && Number.isFinite(u.chipStock)
-                ? Math.max(0, Math.round(u.chipStock))
-                : Math.max(0, Math.round(u.chips ?? 0))
-              : undefined;
-          return {
-            ...u,
-            withdrawableBalance,
-            ...(u.role === 'seller' ? { chipStock, chips: chipStock ?? 0 } : {}),
-            payoutProfile: u.payoutProfile ?? null,
-          };
-        })
-      : [];
-
-    dbCache = {
-      users,
-      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-      sellerTransactions: Array.isArray(parsed.sellerTransactions) ? parsed.sellerTransactions : [],
-      withdrawals: Array.isArray(parsed.withdrawals) ? parsed.withdrawals : [],
-      depositOrders: Array.isArray(parsed.depositOrders) ? parsed.depositOrders : [],
-      depositChallenges:
-        parsed.depositChallenges && typeof parsed.depositChallenges === 'object'
-          ? parsed.depositChallenges
-          : {},
-      idempotencyKeys:
-        parsed.idempotencyKeys && typeof parsed.idempotencyKeys === 'object'
-          ? parsed.idempotencyKeys
-          : {},
-      spins: Array.isArray(parsed.spins) ? parsed.spins : [],
-      gameStatuses: statuses,
-      settings: mergedSettings,
-      adminCredential: parsed.adminCredential ?? null,
-    };
-  } catch {
-    dbCache = createEmptyDb();
-    persistDbSync(dbCache);
+    // Never silently overwrite an existing corrupted DB file with an empty DB
+    throw new Error('Veritabanı dosyası okunamadı. Mevcut hesaplar korunmak için üzerine yazılmadı.');
   }
-  return dbCache;
 }
 
 function persistDbSync(db: DatabaseSchema) {
   ensureDir();
+  const parentDir = path.dirname(DB_FILE);
+  if (!fs.existsSync(parentDir)) {
+    fs.mkdirSync(parentDir, { recursive: true });
+  }
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      fs.copyFileSync(DB_FILE, DB_BACKUP_FILE);
+    } catch {
+      // ignore backup copy error if disk permissions block it
+    }
+  }
   const tempFile = `${DB_FILE}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tempFile, JSON.stringify(db, null, 2), 'utf-8');
   fs.renameSync(tempFile, DB_FILE);
@@ -229,7 +370,7 @@ export async function withDbWrite<T>(fn: (db: DatabaseSchema) => T): Promise<T> 
   let result!: T;
   const task = writeQueue.then(() => {
     result = fn(db);
-    // Bound stored histories so the JSON database stays fast and lean
+    // Bound stored histories so the JSON database stays fast and lean (NEVER trims users!)
     if (db.transactions.length > 5000) {
       db.transactions = db.transactions.slice(-5000);
     }
@@ -242,11 +383,37 @@ export async function withDbWrite<T>(fn: (db: DatabaseSchema) => T): Promise<T> 
     if (db.depositOrders.length > 3000) {
       db.depositOrders = db.depositOrders.slice(-3000);
     }
+    const nowMs = Date.now();
     const chEntries = Object.entries(db.depositChallenges);
     if (chEntries.length > 500) {
-      const nowMs = Date.now();
       const active = chEntries.filter(([, c]) => !c.used && new Date(c.expiresAt).getTime() > nowMs);
       db.depositChallenges = Object.fromEntries(active.slice(-500));
+    }
+    const otpEntries = Object.entries(db.otpChallenges);
+    if (otpEntries.length > 500) {
+      const active = otpEntries.filter(([, c]) => !c.used && new Date(c.expiresAt).getTime() > nowMs);
+      db.otpChallenges = Object.fromEntries(active.slice(-500));
+    }
+    const emailEntries = Object.entries(db.emailCodes);
+    if (emailEntries.length > 1000) {
+      const active = emailEntries.filter(([, c]) => !c.used && new Date(c.expiresAt).getTime() > nowMs);
+      db.emailCodes = Object.fromEntries(active.slice(-1000));
+    }
+    if (db.riskSignals.length > 5000) {
+      db.riskSignals = db.riskSignals.slice(-5000);
+    }
+    if (db.adminAuditLogs.length > 5000) {
+      db.adminAuditLogs = db.adminAuditLogs.slice(-5000);
+    }
+    const revEntries = Object.entries(db.revokedSessions);
+    if (revEntries.length > 1000) {
+      const active = revEntries.filter(([, exp]) => exp > nowMs);
+      db.revokedSessions = Object.fromEntries(active.slice(-1000));
+    }
+    const crEntries = Object.entries(db.chickenRounds);
+    if (crEntries.length > 500) {
+      const active = crEntries.filter(([, r]) => r.status === 'active');
+      db.chickenRounds = Object.fromEntries(active.slice(-500));
     }
     if (db.spins.length > 5000) {
       db.spins = db.spins.slice(-5000);
@@ -283,18 +450,20 @@ export function constantTimeStringEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-// Signed stateless Bearer tokens
-interface TokenPayload {
+// Signed stateless session tokens with revocation ID (jti) and 30-day rolling TTL
+export interface TokenPayload {
+  jti: string;
   sub: string;
   role: UserRole;
   iat: number;
   exp: number;
 }
 
-const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+export const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 export function signSessionToken(user: StoredUser): string {
   const payload: TokenPayload = {
+    jti: crypto.randomBytes(12).toString('hex'),
     sub: user.id,
     role: user.role,
     iat: Date.now(),
@@ -316,6 +485,19 @@ export function verifySessionToken(token: string): TokenPayload | null {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as TokenPayload;
     if (!payload.sub || typeof payload.exp !== 'number' || payload.exp < Date.now()) {
       return null;
+    }
+    if (payload.jti) {
+      const db = loadDb();
+      if (db.revokedSessions[payload.jti]) {
+        return null;
+      }
+      const user = db.users.find((u) => u.id === payload.sub);
+      if (user?.passwordResetAt) {
+        const resetMs = new Date(user.passwordResetAt).getTime();
+        if (Number.isFinite(resetMs) && payload.iat < resetMs) {
+          return null;
+        }
+      }
     }
     return payload;
   } catch {
@@ -355,9 +537,19 @@ export function toPublicUser(user: StoredUser): UserPublic {
     id: user.id,
     username: user.username,
     email: user.email,
+    emailVerified: Boolean(user.emailVerified),
+    phone: user.phone ?? null,
+    phoneVerified: Boolean(user.phoneVerified),
     avatarUrl: user.avatarUrl,
     role: user.role,
     status: user.status,
+    reviewStatus: user.reviewStatus ?? 'clear',
+    riskScore: user.riskScore ?? 0,
+    riskLevel: user.riskLevel ?? 'low',
+    riskReasons: [...(user.riskReasons ?? [])],
+    restrictionReason: user.restrictionReason ?? null,
+    welcomeBonusGranted: Boolean(user.welcomeBonusGranted),
+    welcomeBonusTxId: user.welcomeBonusTxId ?? null,
     chips: user.role === 'seller' ? getSellerStock(user) : user.chips,
     withdrawableBalance,
     ...(user.role === 'seller' ? { chipStock: getSellerStock(user) } : {}),

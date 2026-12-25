@@ -33,6 +33,8 @@ const TX_LABELS: Record<ChipTransaction['type'], string> = {
   withdraw_request: 'Çekim Talebi',
   withdraw_refund: 'Çekim İadesi',
   withdrawable_bonus: '%20 Çekilebilir TL',
+  arcade_bet: 'Arcade / Balık Avı Bahsi',
+  arcade_win: 'Arcade / Balık Avı Kazancı',
 };
 
 export function ProfileView({
@@ -134,6 +136,17 @@ export function ProfileView({
               </span>
             </div>
             <p className="text-sm text-[#94a3b8] truncate">{user.email}</p>
+            <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
+              <span className={user.emailVerified ? 'text-[#4ade80]' : 'text-[#fbbf24]'}>
+                {user.emailVerified ? '✓ E-posta Doğrulandı' : '• E-posta Doğrulanmadı'}
+              </span>
+              <span className={user.phoneVerified ? 'text-[#4ade80]' : 'text-[#94a3b8]'}>
+                {user.phoneVerified ? '✓ Telefon Doğrulandı' : '• Telefon Doğrulanmadı'}
+              </span>
+              {user.welcomeBonusGranted && (
+                <span className="text-[#f5c542]">✓ Hoş Geldin Bonusu Alındı</span>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-[#cbd5e1] font-mono-num">
               <span>Bakiye: <strong className="text-[#f5c542]">{user.chips.toLocaleString('tr-TR')} TL</strong></span>
               <span>Favori: <strong>{user.favorites.length}</strong></span>

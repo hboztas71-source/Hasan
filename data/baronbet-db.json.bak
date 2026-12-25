@@ -1,0 +1,304 @@
+{
+  "users": [
+    {
+      "id": "usr_1588e7dfd973e120",
+      "username": "TestOyuncu1",
+      "usernameLower": "testoyuncu1",
+      "email": "testoyuncu1@example.com",
+      "emailLower": "testoyuncu1@example.com",
+      "phone": "+9053***4567",
+      "phoneE164": "+905321234567",
+      "phoneVerified": false,
+      "passwordHash": "e2b4ae04e56e61ff2eb6d1f502cf406b34385d8d7d57ccf2d2926f4fd006ced5155318405354cea11c307420fba882c570b2c08db358bd409a688f9ae9ce5481",
+      "passwordSalt": "38855258e22288524decfb53e3153701",
+      "avatarUrl": "preset:crown-gold",
+      "role": "user",
+      "status": "active",
+      "chips": 74,
+      "withdrawableBalance": 0,
+      "payoutProfile": null,
+      "favorites": [],
+      "createdAt": "2026-12-25T09:58:54.494Z",
+      "lastActiveAt": "2026-12-25T10:02:00.962Z",
+      "lastDailyBonusAt": null,
+      "totalSpins": 4,
+      "totalWon": 51,
+      "totalWagered": 27,
+      "biggestWin": 50
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx_497b23348550b642",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "welcome",
+      "amount": 50,
+      "balanceAfter": 50,
+      "description": "Yeni üye hoş geldin bakiyesi (+50 TL)",
+      "createdAt": "2026-12-25T09:58:54.494Z"
+    },
+    {
+      "id": "tx_936d3d1c27105a93",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_bet",
+      "amount": -15,
+      "balanceAfter": 35,
+      "description": "Bombing Fishing (Bomba Topu)",
+      "gameId": "bombing-fishing",
+      "createdAt": "2026-12-25T09:59:27.337Z"
+    },
+    {
+      "id": "tx_1526402b5876be74",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 25,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-25T10:00:59.554Z"
+    },
+    {
+      "id": "tx_d6c867dd3d998d5f",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_bet",
+      "amount": -1,
+      "balanceAfter": 24,
+      "description": "Forest Arrow atışı",
+      "gameId": "forest-arrow",
+      "createdAt": "2026-12-25T10:02:00.939Z"
+    },
+    {
+      "id": "tx_817c337ba8a9f589",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_win",
+      "amount": 50,
+      "balanceAfter": 74,
+      "description": "Forest Arrow isabet (x50)",
+      "gameId": "forest-arrow",
+      "createdAt": "2026-12-25T10:02:00.939Z"
+    },
+    {
+      "id": "tx_61659ed30d4c7c17",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_bet",
+      "amount": -1,
+      "balanceAfter": 73,
+      "description": "Twist çark dönüşü",
+      "gameId": "twist",
+      "createdAt": "2026-12-25T10:02:00.962Z"
+    },
+    {
+      "id": "tx_604a944731e9fc06",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "arcade_win",
+      "amount": 1,
+      "balanceAfter": 74,
+      "description": "Twist çarpan kazancı (0.5x)",
+      "gameId": "twist",
+      "createdAt": "2026-12-25T10:02:00.962Z"
+    }
+  ],
+  "sellerTransactions": [],
+  "withdrawals": [],
+  "depositOrders": [],
+  "depositChallenges": {},
+  "otpChallenges": {},
+  "revokedSessions": {
+    "37a076c83174fc397d81f06a": 1800784734604
+  },
+  "chickenRounds": {
+    "chk_2500c2c09288beed": {
+      "roundId": "chk_2500c2c09288beed",
+      "userId": "usr_1588e7dfd973e120",
+      "bet": 10,
+      "difficulty": "medium",
+      "step": 0,
+      "maxSteps": 10,
+      "currentMultiplier": 1,
+      "potentialPayout": 10,
+      "multipliers": [
+        1.45,
+        2.1,
+        3.05,
+        4.45,
+        6.6,
+        9.8,
+        15,
+        23,
+        35,
+        55
+      ],
+      "status": "active",
+      "payout": 0
+    }
+  },
+  "idempotencyKeys": {},
+  "spins": [],
+  "gameStatuses": {
+    "royal-777": {
+      "id": "royal-777",
+      "active": true,
+      "totalSpins": 0
+    },
+    "golden-pharaoh": {
+      "id": "golden-pharaoh",
+      "active": true,
+      "totalSpins": 0
+    },
+    "diamond-jackpot": {
+      "id": "diamond-jackpot",
+      "active": true,
+      "totalSpins": 0
+    },
+    "fruit-party": {
+      "id": "fruit-party",
+      "active": true,
+      "totalSpins": 0
+    },
+    "lucky-tiger": {
+      "id": "lucky-tiger",
+      "active": true,
+      "totalSpins": 0
+    },
+    "book-of-treasure": {
+      "id": "book-of-treasure",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mega-fortune": {
+      "id": "mega-fortune",
+      "active": true,
+      "totalSpins": 0
+    },
+    "dragon-gold": {
+      "id": "dragon-gold",
+      "active": true,
+      "totalSpins": 0
+    },
+    "aztec-adventure": {
+      "id": "aztec-adventure",
+      "active": true,
+      "totalSpins": 0
+    },
+    "wild-buffalo": {
+      "id": "wild-buffalo",
+      "active": true,
+      "totalSpins": 0
+    },
+    "crown-jewels": {
+      "id": "crown-jewels",
+      "active": true,
+      "totalSpins": 0
+    },
+    "neon-vegas": {
+      "id": "neon-vegas",
+      "active": true,
+      "totalSpins": 0
+    },
+    "fire-joker": {
+      "id": "fire-joker",
+      "active": true,
+      "totalSpins": 0
+    },
+    "magic-gems": {
+      "id": "magic-gems",
+      "active": true,
+      "totalSpins": 0
+    },
+    "pirate-treasure": {
+      "id": "pirate-treasure",
+      "active": true,
+      "totalSpins": 0
+    },
+    "golden-lion": {
+      "id": "golden-lion",
+      "active": true,
+      "totalSpins": 0
+    },
+    "lucky-bells": {
+      "id": "lucky-bells",
+      "active": true,
+      "totalSpins": 0
+    },
+    "space-adventure": {
+      "id": "space-adventure",
+      "active": true,
+      "totalSpins": 0
+    },
+    "royal-diamonds": {
+      "id": "royal-diamonds",
+      "active": true,
+      "totalSpins": 0
+    },
+    "baron-mega-spin": {
+      "id": "baron-mega-spin",
+      "active": true,
+      "totalSpins": 0
+    },
+    "gates-of-olympus": {
+      "id": "gates-of-olympus",
+      "active": true,
+      "totalSpins": 0
+    },
+    "gates-of-olympus-super-scatter": {
+      "id": "gates-of-olympus-super-scatter",
+      "active": true,
+      "totalSpins": 0
+    },
+    "bombing-fishing": {
+      "id": "bombing-fishing",
+      "active": true,
+      "totalSpins": 1
+    },
+    "one-shot-fishing": {
+      "id": "one-shot-fishing",
+      "active": true,
+      "totalSpins": 0
+    },
+    "jackpot-fishing": {
+      "id": "jackpot-fishing",
+      "active": true,
+      "totalSpins": 0
+    },
+    "chicken-road": {
+      "id": "chicken-road",
+      "active": true,
+      "totalSpins": 1
+    },
+    "forest-arrow": {
+      "id": "forest-arrow",
+      "active": true,
+      "totalSpins": 1
+    },
+    "twist": {
+      "id": "twist",
+      "active": true,
+      "totalSpins": 1
+    },
+    "scratch-gold": {
+      "id": "scratch-gold",
+      "active": true,
+      "totalSpins": 0
+    },
+    "scratch-emerald": {
+      "id": "scratch-emerald",
+      "active": true,
+      "totalSpins": 0
+    },
+    "scratch-diamond": {
+      "id": "scratch-diamond",
+      "active": true,
+      "totalSpins": 0
+    }
+  },
+  "settings": {
+    "siteAnnouncement": "Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.",
+    "welcomeChips": 50,
+    "dailyBonusChips": 50,
+    "minBet": 1,
+    "maxBet": 2500,
+    "maintenanceMode": false,
+    "entertainmentNotice": "BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir."
+  },
+  "adminCredential": null
+}

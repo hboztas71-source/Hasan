@@ -16,10 +16,14 @@ import {
   X,
   CreditCard,
   Check,
+  ShieldAlert,
+  Database,
+  Mail,
 } from 'lucide-react';
 import { SLOT_GAMES } from '../shared/gamesCatalog.ts';
 import type {
   AdminOverview,
+  AdminSecurityOverview,
   AdminSetupState,
   DepositOrder,
   PublicGameStatus,
@@ -47,8 +51,12 @@ export function AdminPanel({
   onSettingsUpdated,
   onRequireAuth,
 }: AdminPanelProps) {
-  const [tab, setTab] = useState<'overview' | 'deposits' | 'users' | 'sellers' | 'games' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'security' | 'deposits' | 'users' | 'sellers' | 'games' | 'settings'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [securityData, setSecurityData] = useState<AdminSecurityOverview | null>(null);
+  const [appealNotes, setAppealNotes] = useState<Record<string, string>>({});
+  const [banConfirmId, setBanConfirmId] = useState<string | null>(null);
+  const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -90,8 +98,12 @@ export function AdminPanel({
     setLoading(true);
     setError(null);
     try {
-      const data = await api.getAdminOverview();
+      const [data, sec] = await Promise.all([
+        api.getAdminOverview(),
+        api.getAdminSecurity().catch(() => null),
+      ]);
       setOverview(data);
+      if (sec) setSecurityData(sec);
       setSettingsForm(data.settings);
       onStatusesUpdated(data.gameStatuses);
       onSettingsUpdated(data.settings);
@@ -101,6 +113,37 @@ export function AdminPanel({
       setLoading(false);
     }
   }, [user, onStatusesUpdated, onSettingsUpdated]);
+
+  const handleReviewUser = async (
+    targetId: string,
+    status: 'active' | 'under_review' | 'suspended' | 'banned',
+    confirmPermanentBan = false
+  ) => {
+    setError(null);
+    setNotice(null);
+    try {
+      const reason = reviewReasons[targetId]?.trim() || undefined;
+      const res = await api.adminReviewUser(targetId, { status, reason, confirmPermanentBan });
+      setBanConfirmId(null);
+      setNotice(`${res.user.username} güvenlik durumu "${status}" olarak güncellendi.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Güvenlik işlemi uygulanamadı.');
+    }
+  };
+
+  const handleResolveAppeal = async (appealId: string, decision: 'approved' | 'rejected') => {
+    setError(null);
+    setNotice(null);
+    try {
+      const note = appealNotes[appealId]?.trim() || '';
+      await api.adminResolveAppeal(appealId, decision, note);
+      setNotice(decision === 'approved' ? 'İtiraz onaylandı ve hesap açıldı.' : 'İtiraz reddedildi.');
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'İtiraz sonuçlandırılamadı.');
+    }
+  };
 
   useEffect(() => {
     void loadOverview();
@@ -483,6 +526,11 @@ export function AdminPanel({
       <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0c1020] border border-white/10 mb-6 overflow-x-auto no-scrollbar">
         {[
           { id: 'overview', label: 'Genel Bakış', icon: ShieldCheck },
+          {
+            id: 'security',
+            label: `Güvenlik (${securityData?.stats.pendingAppeals ?? 0})`,
+            icon: ShieldAlert,
+          },
           {
             id: 'deposits',
             label: `Ödemeler (${(overview?.depositOrders ?? []).filter((o) => o.status === 'pending_payment').length})`,
@@ -1250,6 +1298,249 @@ export function AdminPanel({
             Ayarları Kaydet
           </button>
         </form>
+      )}
+
+      {/* Güvenlik, Bonus Koruma, İtiraz & Denetim Kayıtları Sekmesi */}
+      {tab === 'security' && (
+        <div className="space-y-6">
+          {/* Honest Infra Status Banner */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            <div className="rounded-2xl bg-[#101529] border border-white/10 p-4">
+              <div className="flex items-center gap-2 text-xs text-[#94a3b8] mb-1">
+                <Database className="w-4 h-4 text-[#38bdf8]" />
+                Veritabanı Durumu
+              </div>
+              <p className={`text-sm font-bold ${securityData?.dbStatus.connected ? 'text-[#4ade80]' : 'text-[#fbbf24]'}`}>
+                {securityData?.dbStatus.mode === 'postgres'
+                  ? securityData.dbStatus.connected
+                    ? 'Supabase PostgreSQL Bağlı'
+                    : 'PostgreSQL Bağlantı Hatası'
+                  : 'Yerel Dosya (Canlı için Supabase gerekli)'}
+              </p>
+              {securityData?.dbStatus.persistentWarning && (
+                <p className="text-[11px] text-[#cbd5e1] mt-1">{securityData.dbStatus.persistentWarning}</p>
+              )}
+            </div>
+            <div className="rounded-2xl bg-[#101529] border border-white/10 p-4">
+              <div className="flex items-center gap-2 text-xs text-[#94a3b8] mb-1">
+                <Mail className="w-4 h-4 text-[#f5c542]" />
+                E-posta Doğrulama Servisi
+              </div>
+              <p className={`text-sm font-bold ${securityData?.emailStatus.configured ? 'text-[#4ade80]' : 'text-[#fbbf24]'}`}>
+                {securityData?.emailStatus.configured
+                  ? `Aktif (${securityData.emailStatus.provider.toUpperCase()})`
+                  : 'Yapılandırılmadı (HTTP 503 döner)'}
+              </p>
+              {securityData?.emailStatus.missingMessage && (
+                <p className="text-[11px] text-[#cbd5e1] mt-1">{securityData.emailStatus.missingMessage}</p>
+              )}
+            </div>
+            <div className="rounded-2xl bg-[#101529] border border-white/10 p-4">
+              <div className="flex items-center gap-2 text-xs text-[#94a3b8] mb-1">
+                <ShieldCheck className="w-4 h-4 text-[#c084fc]" />
+                Oturum Güvenliği
+              </div>
+              <p className={`text-sm font-bold ${securityData?.sessionSecretPersistent ? 'text-[#4ade80]' : 'text-[#fbbf24]'}`}>
+                {securityData?.sessionSecretPersistent
+                  ? 'SESSION_SECRET Sabit & Güvenli'
+                  : 'Geçici Anahtar (Vercel ortam ayarı ekleyin)'}
+              </p>
+              <p className="text-[11px] text-[#94a3b8] mt-1">
+                HttpOnly · SameSite=None · 30 Gün · Çıkışta İptal
+              </p>
+            </div>
+          </div>
+
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-[#0d1224] border border-white/10 p-3.5">
+              <p className="text-[11px] text-[#94a3b8]">İncelemede</p>
+              <p className="font-mono-num text-xl font-bold text-[#fbbf24]">{securityData?.stats.underReview ?? 0}</p>
+            </div>
+            <div className="rounded-xl bg-[#0d1224] border border-white/10 p-3.5">
+              <p className="text-[11px] text-[#94a3b8]">Askıda / Kapalı</p>
+              <p className="font-mono-num text-xl font-bold text-[#fb7185]">
+                {(securityData?.stats.suspended ?? 0) + (securityData?.stats.banned ?? 0)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#0d1224] border border-white/10 p-3.5">
+              <p className="text-[11px] text-[#94a3b8]">Bekleyen İtiraz</p>
+              <p className="font-mono-num text-xl font-bold text-[#38bdf8]">{securityData?.stats.pendingAppeals ?? 0}</p>
+            </div>
+            <div className="rounded-xl bg-[#0d1224] border border-white/10 p-3.5">
+              <p className="text-[11px] text-[#94a3b8]">Hoş Geldin Bonus Kaydı</p>
+              <p className="font-mono-num text-xl font-bold text-[#4ade80]">{securityData?.stats.totalBonusGrants ?? 0}</p>
+            </div>
+          </div>
+
+          {/* Appeals Queue */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4] mb-3">İtiraz Talepleri</h2>
+            {!securityData || securityData.appeals.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Henüz itiraz kaydı bulunmuyor.</p>
+            ) : (
+              <div className="space-y-3">
+                {securityData.appeals.map((apl) => (
+                  <div key={apl.id} className="rounded-xl bg-[#080b16] border border-white/10 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-white">{apl.username}</span>
+                      <span className={apl.status === 'pending' ? 'text-[#fbbf24]' : apl.status === 'approved' ? 'text-[#4ade80]' : 'text-[#fb7185]'}>
+                        {apl.status === 'pending' ? 'Bekliyor' : apl.status === 'approved' ? 'Onaylandı' : 'Reddedildi'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#94a3b8]">Gösterilen sebep: {apl.reasonShown}</p>
+                    <p className="text-xs text-[#e2e8f0]">{apl.message}</p>
+                    {apl.status === 'pending' ? (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={appealNotes[apl.id] ?? ''}
+                          onChange={(e) => setAppealNotes((p) => ({ ...p, [apl.id]: e.target.value }))}
+                          placeholder="Yönetici notu (isteğe bağlı)"
+                          className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#101529] border border-white/15 text-xs text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveAppeal(apl.id, 'approved')}
+                          className="min-h-[38px] px-3.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Onayla ve Aç
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveAppeal(apl.id, 'rejected')}
+                          className="min-h-[38px] px-3.5 rounded-lg bg-[#ef4444]/80 hover:bg-[#dc2626] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Reddet
+                        </button>
+                      </div>
+                    ) : (
+                      apl.adminNote && <p className="text-[11px] text-[#94a3b8]">Karar notu: {apl.adminNote}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Flagged Users & Actions */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4] mb-3">Şüpheli / Kısıtlı Üyeler</h2>
+            {!securityData || securityData.flaggedUsers.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Şu anda inceleme veya risk kaydı olan üye bulunmuyor.</p>
+            ) : (
+              <div className="space-y-3">
+                {securityData.flaggedUsers.map((u) => (
+                  <div key={u.id} className="rounded-xl bg-[#080b16] border border-white/10 p-3.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-white">{u.username} <span className="font-normal text-[#94a3b8]">({u.email})</span></span>
+                      <span className="font-mono-num text-[#fbbf24]">
+                        Risk: {u.riskScore ?? 0}/100 · Durum: {u.status}
+                      </span>
+                    </div>
+                    {(u.riskReasons ?? []).length > 0 && (
+                      <ul className="list-disc list-inside text-[11px] text-[#fde68a]">
+                        {u.riskReasons?.map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <input
+                      type="text"
+                      value={reviewReasons[u.id] ?? ''}
+                      onChange={(e) => setReviewReasons((p) => ({ ...p, [u.id]: e.target.value }))}
+                      placeholder="İşlem gerekçesi (kullanıcıya gösterilir)"
+                      className="w-full min-h-[38px] px-3 rounded-lg bg-[#101529] border border-white/15 text-xs text-white"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewUser(u.id, 'under_review')}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#f59e0b]/20 border border-[#f59e0b]/50 text-[#fde68a] text-xs font-semibold cursor-pointer"
+                      >
+                        İncelemeye Al
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewUser(u.id, 'suspended')}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#ef4444]/20 border border-[#ef4444]/50 text-[#fecaca] text-xs font-semibold cursor-pointer"
+                      >
+                        Geçici Askıya Al
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewUser(u.id, 'active')}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#16a34a]/20 border border-[#22c55e]/50 text-[#bbf7d0] text-xs font-semibold cursor-pointer"
+                      >
+                        Hesabı Aç
+                      </button>
+                      {banConfirmId === u.id ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewUser(u.id, 'banned', true)}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#dc2626] text-white text-xs font-bold cursor-pointer"
+                        >
+                          Evet, Kalıcı Kapat
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setBanConfirmId(u.id)}
+                          className="min-h-[36px] px-3 rounded-lg bg-white/5 border border-white/15 text-[#fb7185] text-xs font-semibold cursor-pointer"
+                        >
+                          Kalıcı Kapat
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Bonus Grant Ledger + Audit Logs */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl bg-[#101529] border border-white/10 p-5">
+              <h2 className="font-display text-lg font-bold text-[#fff3c4] mb-3">Hoş Geldin Bonusu Geçmişi</h2>
+              {!securityData || securityData.welcomeBonusGrants.length === 0 ? (
+                <p className="text-xs text-[#94a3b8]">Henüz bonus kaydı yok.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {securityData.welcomeBonusGrants.map((g) => (
+                    <div key={g.id} className="rounded-lg bg-[#080b16] border border-white/5 px-3 py-2 flex items-center justify-between text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white truncate">{g.username || g.verifiedEmailLower}</p>
+                        <p className="text-[10px] text-[#94a3b8] font-mono-num truncate">{g.txId}</p>
+                      </div>
+                      <span className="font-mono-num font-bold text-[#4ade80]">+{g.amount} TL</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl bg-[#101529] border border-white/10 p-5">
+              <h2 className="font-display text-lg font-bold text-[#fff3c4] mb-3">Yönetici Denetim Kaydı</h2>
+              {!securityData || securityData.auditLogs.length === 0 ? (
+                <p className="text-xs text-[#94a3b8]">Henüz denetim kaydı yok.</p>
+              ) : (
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {securityData.auditLogs.map((log) => (
+                    <div key={log.id} className="rounded-lg bg-[#080b16] border border-white/5 px-3 py-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-[#fde68a]">{log.action}</span>
+                        <span className="text-[10px] text-[#64748b]">{new Date(log.createdAt).toLocaleString('tr-TR')}</span>
+                      </div>
+                      <p className="text-[11px] text-[#cbd5e1] mt-0.5">
+                        {log.adminName} → {log.targetName || '-'} {log.note ? `· ${log.note}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -12,13 +12,27 @@ import {
   Store,
   Wallet,
   AlertCircle,
+  Flame,
+  Fish,
+  Ticket,
+  Sparkles,
+  ChevronRight,
 } from 'lucide-react';
 import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
+import {
+  ARCADE_GAMES,
+  FISHING_GAMES,
+  SCRATCH_GAMES,
+  SPECIAL_GAME_MAP,
+} from './shared/arcadeCatalog.ts';
 import type {
   AdminSetupState,
+  LobbyCategory,
   PublicGameStatus,
   SlotCategory,
   SlotGameConfig,
+  SmsStatus,
+  SpecialGameDef,
   SystemSettings,
   UserPublic,
 } from './shared/types.ts';
@@ -30,6 +44,15 @@ import { AuthModal } from './components/AuthModal.tsx';
 
 const SlotMachineView = lazy(() =>
   import('./components/SlotMachineView.tsx').then((m) => ({ default: m.SlotMachineView }))
+);
+const FishingGameView = lazy(() =>
+  import('./components/FishingGameView.tsx').then((m) => ({ default: m.FishingGameView }))
+);
+const ArcadeGameView = lazy(() =>
+  import('./components/ArcadeGameView.tsx').then((m) => ({ default: m.ArcadeGameView }))
+);
+const ScratchGameView = lazy(() =>
+  import('./components/ScratchGameView.tsx').then((m) => ({ default: m.ScratchGameView }))
 );
 const ProfileView = lazy(() =>
   import('./components/ProfileView.tsx').then((m) => ({ default: m.ProfileView }))
@@ -53,7 +76,7 @@ function ViewLoader() {
   );
 }
 
-type ViewMode = 'home' | 'games' | 'favorites' | 'profile' | 'wallet' | 'game' | 'admin' | 'seller';
+type ViewMode = 'home' | 'games' | 'favorites' | 'profile' | 'wallet' | 'game' | 'special' | 'admin' | 'seller';
 
 const DEFAULT_SETTINGS: SystemSettings = {
   siteAnnouncement: 'Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.',
@@ -76,12 +99,23 @@ const CATEGORY_TABS: Array<{ id: 'all' | SlotCategory; label: string }> = [
   { id: 'luxury', label: 'Lüks' },
 ];
 
+const LOBBY_TABS: Array<{ id: LobbyCategory; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'for-u', label: 'For U', icon: Sparkles },
+  { id: 'scratch', label: 'Kazı Kazan', icon: Ticket },
+  { id: 'slots', label: 'Slotlar', icon: Gamepad2 },
+  { id: 'fishing', label: 'Balık Avı', icon: Fish },
+  { id: 'arcade', label: 'Arcade', icon: Flame },
+];
+
 export default function App() {
   const [view, setView] = useState<ViewMode>('home');
   const [activeGameId, setActiveGameId] = useState<string>('royal-777');
+  const [activeSpecialId, setActiveSpecialId] = useState<string>('bombing-fishing');
+  const [lobbyCategory, setLobbyCategory] = useState<LobbyCategory>('for-u');
   const [user, setUser] = useState<UserPublic | null>(null);
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [gameStatuses, setGameStatuses] = useState<Record<string, PublicGameStatus>>({});
+  const [smsStatus, setSmsStatus] = useState<SmsStatus>({ configured: false, provider: 'Yapılandırılmadı' });
   const [adminSetup, setAdminSetup] = useState<AdminSetupState>({
     envPasscodeConfigured: false,
     adminClaimed: false,
@@ -125,6 +159,12 @@ export default function App() {
             requiresBootstrap: Boolean(res.adminSetup.requiresBootstrap),
           });
         }
+        if (res.smsStatus && typeof res.smsStatus === 'object') {
+          setSmsStatus(res.smsStatus);
+        }
+        if (typeof res.token === 'string' && res.token) {
+          setAuthToken(res.token);
+        }
         if (res.user) setUser(res.user);
         setBackendUnavailable(false);
       })
@@ -142,6 +182,21 @@ export default function App() {
     };
   }, []);
 
+  // Periodic silent session refresh while user is signed in so active sessions never unexpectedly expire
+  useEffect(() => {
+    if (!user) return;
+    const interval = window.setInterval(() => {
+      api
+        .refreshSession()
+        .then((res) => {
+          setAuthToken(res.token);
+          setUser(res.user);
+        })
+        .catch(() => undefined);
+    }, 30 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [user?.id]);
+
   const openAuth = useCallback((mode: 'login' | 'register' = 'login') => {
     setAuthMode(mode);
     setAuthModalOpen(true);
@@ -151,6 +206,13 @@ export default function App() {
     audioEngine.playClick();
     setActiveGameId(gameId);
     setView('game');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openSpecialGame = useCallback((specialId: string) => {
+    audioEngine.playClick();
+    setActiveSpecialId(specialId);
+    setView('special');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -188,12 +250,17 @@ export default function App() {
     showToast(`Günlük bonus: +${res.bonus.toLocaleString('tr-TR')} TL!`);
   }, [openAuth, showToast, user]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     audioEngine.playClick();
+    try {
+      await api.logout();
+    } catch {
+      // clear local state even if backend unreachable
+    }
     setAuthToken(null);
     setUser(null);
     setView('home');
-    showToast('Oturumun kapatıldı.');
+    showToast('Oturumun güvenli şekilde kapatıldı.');
   };
 
   const toggleSfx = () => {
@@ -241,7 +308,54 @@ export default function App() {
     });
   }, [categoryFilter, search]);
 
+  const featuredSlotTriplet = useMemo(() => {
+    const ids = ['gates-of-olympus', 'gates-of-olympus-super-scatter', 'fruit-party'];
+    return ids.map((id) => GAME_MAP[id]).filter(Boolean);
+  }, []);
+
   const activeGame = GAME_MAP[activeGameId] ?? SLOT_GAMES[0];
+  const activeSpecialGame = SPECIAL_GAME_MAP[activeSpecialId] ?? FISHING_GAMES[0];
+
+  const renderSpecialCard = (sp: SpecialGameDef) => (
+    <button
+      key={sp.id}
+      type="button"
+      onClick={() => openSpecialGame(sp.id)}
+      className={`group relative aspect-[3/4] sm:aspect-[4/3] rounded-2xl overflow-hidden text-left border-2 transition cursor-pointer shadow-xl ${
+        sp.highlighted
+          ? 'border-[#38bdf8] ring-2 ring-[#f43f5e]/60'
+          : 'border-white/12 hover:border-[#f5c542]/75'
+      }`}
+    >
+      <img
+        src={sp.coverImage}
+        alt={sp.name}
+        loading="lazy"
+        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'linear-gradient(to top, rgba(7,8,15,0.97) 0%, rgba(7,8,15,0.52) 42%, rgba(7,8,15,0.08) 100%)',
+        }}
+      />
+      {sp.badge && (
+        <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide bg-[#ef4444] text-white shadow">
+          {sp.badge}
+        </span>
+      )}
+      <div className="absolute bottom-0 inset-x-0 p-2.5 sm:p-3.5 z-10">
+        <h3 lang="en" className="font-display text-xs sm:text-base font-extrabold text-white leading-tight uppercase">
+          {sp.shortTitle}
+        </h3>
+        <div className="mt-1 flex items-center gap-1 text-[11px] font-mono-num text-[#fde68a]">
+          <Flame className="w-3 h-3 text-[#fb923c] fill-[#fb923c]" />
+          <span>{sp.heatCount}</span>
+        </div>
+      </div>
+    </button>
+  );
 
   const renderGameCard = (game: SlotGameConfig) => {
     const isFav = user?.favorites.includes(game.id) ?? false;
@@ -452,7 +566,41 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1">
-        {view === 'game' ? (
+        {view === 'special' ? (
+          <Suspense fallback={<ViewLoader />}>
+            {activeSpecialGame.kind === 'fishing' ? (
+              <FishingGameView
+                game={activeSpecialGame}
+                user={user}
+                onBack={() => navigate('home')}
+                onUserUpdated={setUser}
+                onRequireAuth={() => openAuth('register')}
+                sfxMuted={sfxMuted}
+                onToggleSfx={toggleSfx}
+              />
+            ) : activeSpecialGame.kind === 'scratch' ? (
+              <ScratchGameView
+                game={activeSpecialGame}
+                user={user}
+                onBack={() => navigate('home')}
+                onUserUpdated={setUser}
+                onRequireAuth={() => openAuth('register')}
+                sfxMuted={sfxMuted}
+                onToggleSfx={toggleSfx}
+              />
+            ) : (
+              <ArcadeGameView
+                game={activeSpecialGame}
+                user={user}
+                onBack={() => navigate('home')}
+                onUserUpdated={setUser}
+                onRequireAuth={() => openAuth('register')}
+                sfxMuted={sfxMuted}
+                onToggleSfx={toggleSfx}
+              />
+            )}
+          </Suspense>
+        ) : view === 'game' ? (
           <Suspense fallback={<ViewLoader />}>
             <SlotMachineView
               game={activeGame}
@@ -625,7 +773,7 @@ export default function App() {
                         👑 BARONBET SLOT DÜNYASINA HOŞ GELDİN!
                       </h1>
                       <p className="text-base sm:text-lg text-[#cbd5e1] mt-4 max-w-xl leading-relaxed">
-                        20 farklı slot oyunu, eğlence ve heyecan seni bekliyor.
+                        22 slot oyunu, Balık Avı, Arcade ve Kazı Kazan seni bekliyor.
                       </p>
                       <div className="mt-7 flex flex-wrap items-center gap-3">
                         <button
@@ -663,7 +811,7 @@ export default function App() {
 
                     {/* Featured 2x2 Cabinet Showcase */}
                     <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-                      {['royal-777', 'golden-pharaoh', 'diamond-jackpot', 'dragon-gold'].map((id) => {
+                      {['gates-of-olympus', 'gates-of-olympus-super-scatter', 'royal-777', 'fruit-party'].map((id) => {
                         const g = GAME_MAP[id];
                         if (!g) return null;
                         return (
@@ -674,7 +822,7 @@ export default function App() {
                           >
                             <GameCardArtwork game={g} compact />
                             <div className="absolute bottom-0 inset-x-0 p-2.5 z-10">
-                              <div className="font-display text-xs sm:text-sm font-bold text-[#fff3c4] truncate">
+                              <div lang="en" className="font-display text-xs sm:text-sm font-bold text-[#fff3c4] leading-tight line-clamp-2">
                                 {g.name}
                               </div>
                             </div>
@@ -687,14 +835,159 @@ export default function App() {
               </section>
             )}
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 space-y-12">
-              {/* Popular Games (Home) */}
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 space-y-8 sm:space-y-12">
+              {/* Screenshot-Matched Category Navigation Strip */}
               {view === 'home' && (
+                <section aria-label="Oyun Kategorileri" className="space-y-7">
+                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 bg-[#0b1021] border border-white/10 p-1.5 rounded-2xl">
+                    {LOBBY_TABS.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = lobbyCategory === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setLobbyCategory(tab.id)}
+                          className={`min-h-[54px] sm:min-h-[58px] px-1 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] sm:text-xs font-bold transition border cursor-pointer ${
+                            active
+                              ? 'bg-[#1a2240] text-[#f5c542] border-[#f5c542]/65 shadow-inner'
+                              : 'bg-transparent text-[#9aa3b8] border-transparent hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                          <span className="truncate max-w-full">{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Slotlar Featured Row (Gates of Olympus, Super Scatter, Fruit Party) */}
+                  {(lobbyCategory === 'for-u' || lobbyCategory === 'slots') && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Gamepad2 className="w-5 h-5 text-[#f5c542]" />
+                          Slotlar
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => navigate('games')}
+                          className="text-xs font-semibold text-[#fde68a] hover:text-[#f5c542] flex items-center gap-0.5 cursor-pointer"
+                        >
+                          daha fazla <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        {featuredSlotTriplet.map((g, idx) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => openGame(g.id)}
+                            className="group relative aspect-[3/4] sm:aspect-[4/3] rounded-2xl overflow-hidden text-left border border-white/15 hover:border-[#f5c542] transition cursor-pointer shadow-xl"
+                          >
+                            <img
+                              src={g.coverImage}
+                              alt={g.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                background:
+                                  'linear-gradient(to top, rgba(7,8,15,0.97) 0%, rgba(7,8,15,0.52) 42%, transparent 100%)',
+                              }}
+                            />
+                            <div className="absolute bottom-0 inset-x-0 p-2.5 sm:p-3.5 z-10">
+                              <h3 lang="en" className="font-display text-xs sm:text-base font-extrabold text-white leading-tight uppercase">
+                                {g.name}
+                              </h3>
+                              <div className="mt-1 flex items-center gap-1 text-[11px] font-mono-num text-[#fde68a]">
+                                <Flame className="w-3 h-3 text-[#fb923c] fill-[#fb923c]" />
+                                <span>{[108, 218, 522][idx] ?? 150}</span>
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Balık Avı Row (Bombing Fishing highlighted!) */}
+                  {(lobbyCategory === 'for-u' || lobbyCategory === 'fishing') && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Fish className="w-5 h-5 text-[#38bdf8]" />
+                          Balık Avı
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => openSpecialGame('bombing-fishing')}
+                          className="text-xs font-semibold text-[#7dd3fc] hover:text-white flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Bombing Fishing Oyna <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        {FISHING_GAMES.map(renderSpecialCard)}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Arcade Row (Chicken Road, Forest Arrow, Twist) */}
+                  {(lobbyCategory === 'for-u' || lobbyCategory === 'arcade') && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Flame className="w-5 h-5 text-[#f43f5e]" />
+                          Arcade
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => openSpecialGame('chicken-road')}
+                          className="text-xs font-semibold text-[#fda4af] hover:text-white flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Hemen Oyna <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        {ARCADE_GAMES.map(renderSpecialCard)}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Kazı Kazan Row */}
+                  {(lobbyCategory === 'for-u' || lobbyCategory === 'scratch') && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Ticket className="w-5 h-5 text-[#10b981]" />
+                          Kazı Kazan
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => openSpecialGame('scratch-gold')}
+                          className="text-xs font-semibold text-[#6ee7b7] hover:text-white flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Kart Seç <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                        {SCRATCH_GAMES.map(renderSpecialCard)}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Popular Games (Home) */}
+              {view === 'home' && lobbyCategory === 'for-u' && (
                 <section>
                   <div className="flex items-end justify-between gap-4 mb-5">
                     <div>
                       <h2 className="font-display text-xl sm:text-2xl font-bold text-[#fff3c4]">
-                        Popüler Oyunlar
+                        Popüler Klasik Slotlar
                       </h2>
                       <p className="text-xs sm:text-sm text-[#9aa3b8] mt-0.5">
                         En çok tercih edilen 3D slot kabinleri
@@ -716,43 +1009,15 @@ export default function App() {
                 </section>
               )}
 
-              {/* New Games (Home) */}
-              {view === 'home' && (
-                <section>
-                  <div className="flex items-end justify-between gap-4 mb-5">
-                    <div>
-                      <h2 className="font-display text-xl sm:text-2xl font-bold text-[#fff3c4]">
-                        Yeni Oyunlar
-                      </h2>
-                      <p className="text-xs sm:text-sm text-[#9aa3b8] mt-0.5">
-                        Farklı temalar, özel efektler ve müziklerle yeni eklenen slotlar
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setCategoryFilter('new');
-                        navigate('games');
-                      }}
-                      className="text-xs sm:text-sm font-medium text-[#c084fc] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Yenileri Keşfet
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {newGames.slice(0, 4).map(renderGameCard)}
-                  </div>
-                </section>
-              )}
-
-              {/* All 20 Games Section */}
+              {/* All Slot Games Section (20 Original + 2 New Zeus Slots = 22) */}
               <section id="all-games">
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
                   <div>
                     <h2 className="font-display text-xl sm:text-2xl font-bold text-[#fff3c4]">
-                      Tüm Oyunlar ({SLOT_GAMES.length})
+                      Tüm Slot Oyunları ({SLOT_GAMES.length})
                     </h2>
                     <p className="text-xs sm:text-sm text-[#9aa3b8] mt-0.5">
-                      Her biri özgün sembollere, animasyona ve sese sahip 20 çalışan slot makinesi
+                      Orijinal 20 slot makinesi + Gates of Olympus & Super Scatter dahil {SLOT_GAMES.length} çalışan kabin
                     </p>
                   </div>
                   <div className="relative w-full md:w-72">
@@ -800,7 +1065,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      {view !== 'game' && (
+      {view !== 'game' && view !== 'special' && (
         <footer className="border-t border-white/10 bg-[#06070d] pb-20 lg:pb-6 pt-8">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
@@ -818,6 +1083,9 @@ export default function App() {
               </button>
               <button onClick={() => navigate('games')} className="hover:text-[#f5c542] cursor-pointer">
                 Slot Oyunları
+              </button>
+              <button onClick={() => openSpecialGame('bombing-fishing')} className="hover:text-[#38bdf8] cursor-pointer">
+                Balık Avı
               </button>
               <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
                 <Store className="w-3.5 h-3.5" />
@@ -843,7 +1111,7 @@ export default function App() {
             { id: 'admin', label: 'Yönetici', icon: ShieldCheck },
           ].map((item) => {
             const Icon = item.icon;
-            const active = view === item.id || (item.id === 'games' && view === 'game');
+            const active = view === item.id || (item.id === 'games' && (view === 'game' || view === 'special'));
             return (
               <button
                 key={item.id}
@@ -868,6 +1136,7 @@ export default function App() {
         <AuthModal
           initialMode={authMode}
           welcomeChips={settings.welcomeChips}
+          smsStatus={smsStatus}
           onClose={() => setAuthModalOpen(false)}
           onSuccess={(u) => {
             setUser(u);

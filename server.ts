@@ -4,23 +4,96 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { GAME_MAP, SLOT_GAMES } from './src/shared/gamesCatalog.ts';
+import { SPECIAL_GAME_MAP } from './src/shared/arcadeCatalog.ts';
 import crypto from 'node:crypto';
 import {
   MIN_MEMBER_CHIP_SELL,
   WITHDRAWAL_LIMITS,
   WITHDRAWABLE_WIN_RATE,
+  type AccountAppeal,
+  type AccountStatus,
+  type AdminAuditLog,
   type AdminOverview,
+  type AdminSecurityOverview,
   type AdminSetupState,
   type ChipTransaction,
   type DepositOrder,
   type PaymentGatewayStatus,
   type PublicSellerDirectoryItem,
+  type RiskSignal,
+  type ScratchBundleResult,
   type SellerOverview,
   type SellerTransactionRecord,
   type SpinRecord,
+  type WelcomeBonusGrant,
   type WithdrawalRequest,
 } from './src/shared/types.ts';
 import { runSlotSpin } from './server/slotEngine.ts';
+import {
+  CHICKEN_MULTIPLIERS,
+  FISHING_TARGETS,
+  computeScratchBundlePricing,
+  rollChickenStep,
+  rollFishingShot,
+  rollForestArrow,
+  rollScratchBundle,
+  rollScratchCard,
+  rollTwistSpin,
+  type FishingTargetKind,
+} from './server/arcadeEngine.ts';
+import {
+  SESSION_COOKIE_NAME,
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  generateOtpCode,
+  hashOtpCode,
+  isTrustedCookieMutationOrigin,
+  isValidEmail,
+  isValidUsername,
+  maskPhoneE164,
+  normalizePhoneE164,
+  parseCookies,
+  verifyOtpCode,
+} from './server/authUtils.ts';
+import {
+  SmsNotConfiguredError,
+  getSmsStatus,
+  sendVerificationSms,
+} from './server/smsProvider.ts';
+import {
+  EmailDeliveryError,
+  EmailNotConfiguredError,
+  getEmailStatus,
+  sendEmailOtp,
+  type EmailOtpPurpose,
+} from './server/emailProvider.ts';
+import {
+  EMAIL_OTP_COOLDOWN_MS,
+  EMAIL_OTP_MAX_ATTEMPTS,
+  EMAIL_OTP_MAX_PER_HOUR,
+  EMAIL_OTP_TTL_MS,
+  EMAIL_OTP_WINDOW_MS,
+  checkWelcomeBonusEligibility,
+  evaluateSignupRisk,
+  generateSixDigitCode,
+  hashOtpCode as hashEmailOtp,
+  hashSignal,
+  verifyOtpCodeHash as verifyEmailOtpHash,
+} from './server/securityEngine.ts';
+import {
+  atomicWelcomeBonusInPostgres,
+  getDatabaseStatus,
+  initPostgres,
+  revokeSessionInPostgres,
+  syncAppealToPostgres,
+  syncAuditLogToPostgres,
+  syncEmailCodeToPostgres,
+  syncRiskSignalToPostgres,
+  syncSessionToPostgres,
+  syncTransactionToPostgres,
+  syncUserToPostgres,
+  syncWelcomeBonusGrantToPostgres,
+} from './server/postgres.ts';
 import {
   DEPOSIT_ORDER_TTL_MS,
   MAX_DEPOSIT_ORDER_AMOUNT,
@@ -35,6 +108,7 @@ import {
   constantTimeStringEqual,
   getSellerStock,
   hashPassword,
+  isSessionSecretPersistent,
   loadDb,
   maskIban,
   newId,
@@ -96,20 +170,52 @@ function extractBearer(req: Request): string | null {
   return header.slice(7).trim() || null;
 }
 
+function extractSessionToken(req: Request): { token: string | null; viaCookie: boolean } {
+  const bearer = extractBearer(req);
+  if (bearer) return { token: bearer, viaCookie: false };
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (cookieToken) return { token: cookieToken, viaCookie: true };
+  return { token: null, viaCookie: false };
+}
+
+function setSessionCookie(res: Response, token: string): void {
+  res.setHeader('Set-Cookie', buildSessionCookieHeader(token));
+}
+
+function clearSessionCookie(res: Response): void {
+  res.setHeader('Set-Cookie', buildClearSessionCookieHeader());
+}
+
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const token = extractBearer(req);
+  const { token, viaCookie } = extractSessionToken(req);
   if (!token) {
     res.status(401).json({ error: 'Devam etmek için giriş yapmalısınız.' });
     return;
   }
+  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+  if (viaCookie && isMutation) {
+    const trusted = isTrustedCookieMutationOrigin({
+      origin: typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+      host: typeof req.headers.host === 'string' ? req.headers.host : undefined,
+      forwardedHost: typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined,
+      xRequestedWith: typeof req.headers['x-requested-with'] === 'string' ? req.headers['x-requested-with'] : undefined,
+    });
+    if (!trusted) {
+      res.status(403).json({ error: 'Geçersiz istek kaynağı doğrulaması.' });
+      return;
+    }
+  }
   const payload = verifySessionToken(token);
   if (!payload) {
+    clearSessionCookie(res);
     res.status(401).json({ error: 'Oturum süresi doldu. Lütfen tekrar giriş yapın.' });
     return;
   }
   const db = loadDb();
   const user = db.users.find((u) => u.id === payload.sub);
   if (!user) {
+    clearSessionCookie(res);
     res.status(401).json({ error: 'Kullanıcı hesabı bulunamadı.' });
     return;
   }
@@ -210,14 +316,35 @@ const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 // -------------------- Public Config & Game Catalog --------------------
 
+function getRequestIpHash(req: Request): string | null {
+  const fwd = req.headers['x-forwarded-for'];
+  const first = typeof fwd === 'string' ? fwd.split(',')[0]?.trim() : '';
+  const raw = first || req.ip || req.socket.remoteAddress || '';
+  return hashSignal(raw);
+}
+
+function getConsentedDeviceHash(rawDeviceId: unknown): string | null {
+  if (typeof rawDeviceId !== 'string') return null;
+  const clean = rawDeviceId.trim();
+  // Only accept random UUID / alphanumeric tokens explicitly created by client with consent
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(clean)) return null;
+  return hashSignal(`dev:${clean}`);
+}
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true });
+  res.json({
+    ok: true,
+    dbStatus: getDatabaseStatus(),
+    emailStatus: getEmailStatus(),
+    sessionSecretPersistent: isSessionSecretPersistent(),
+  });
 });
 
 app.get('/api/bootstrap', (req, res) => {
   const db = loadDb();
-  const token = extractBearer(req);
+  const { token } = extractSessionToken(req);
   let user = null;
+  let refreshedToken: string | null = null;
   if (token) {
     const payload = verifySessionToken(token);
     if (payload) {
@@ -225,13 +352,25 @@ app.get('/api/bootstrap', (req, res) => {
       if (found && found.status === 'active') {
         found.lastActiveAt = new Date().toISOString();
         user = toPublicUser(found);
+        // Rolling session refresh if token is older than 1 day
+        if (Date.now() - payload.iat > 24 * 60 * 60 * 1000) {
+          refreshedToken = signSessionToken(found);
+          setSessionCookie(res, refreshedToken);
+        }
       }
+    } else {
+      clearSessionCookie(res);
     }
   }
   res.json({
     settings: db.settings,
     gameStatuses: db.gameStatuses,
     adminSetup: getAdminSetupState(),
+    smsStatus: getSmsStatus(),
+    emailStatus: getEmailStatus(),
+    dbStatus: getDatabaseStatus(),
+    sessionSecretPersistent: isSessionSecretPersistent(),
+    token: refreshedToken,
     user,
   });
 });
@@ -243,36 +382,571 @@ app.get('/api/games/statuses', (_req, res) => {
 
 // -------------------- Auth Routes --------------------
 
-app.post('/api/auth/register', rateLimit('register', 20, 15 * 60 * 1000), async (req, res) => {
-  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
-  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-  const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
-  const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
+app.get('/api/auth/sms-status', (_req, res) => {
+  res.json(getSmsStatus());
+});
 
-  if (!/^[a-zA-Z0-9_ğüşöçıİĞÜŞÖÇ]{3,24}$/.test(rawUsername)) {
-    res.status(400).json({ error: 'Kullanıcı adı 3-24 karakter olmalı ve yalnızca harf, rakam veya alt çizgi içermelidir.' });
+app.get('/api/auth/email-status', (_req, res) => {
+  res.json(getEmailStatus());
+});
+
+// Legacy direct register endpoint enforces email verification policy honestly
+app.post('/api/auth/register', rateLimit('register', 20, 15 * 60 * 1000), async (_req, res) => {
+  const emailStatus = getEmailStatus();
+  if (!emailStatus.configured) {
+    res.status(503).json({
+      error:
+        emailStatus.missingMessage ??
+        'Ücretsiz e-posta doğrulama servisi henüz yapılandırılmadığı için yeni üyelik açılamıyor. EMAIL_PROVIDER, API anahtarı ve EMAIL_FROM ayarlayın.',
+      code: 'EMAIL_NOT_CONFIGURED',
+    });
     return;
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEmail) || rawEmail.length > 120) {
+  res.status(400).json({
+    error: 'Üyelik oluşturmak için önce e-posta doğrulama kodu alın ve 6 haneli kodu onaylayın.',
+    code: 'EMAIL_VERIFICATION_REQUIRED',
+  });
+});
+
+// Email OTP Step 1: Send real 6-digit verification code for registration or password reset
+app.post('/api/auth/email/send-code', rateLimit('email-otp', 12, 15 * 60 * 1000), async (req, res) => {
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const purposeRaw = typeof req.body?.purpose === 'string' ? req.body.purpose.trim() : 'register';
+  const purpose: EmailOtpPurpose = purposeRaw === 'password_reset' ? 'password_reset' : 'register';
+
+  if (!isValidEmail(rawEmail)) {
     res.status(400).json({ error: 'Geçerli bir e-posta adresi girin.' });
+    return;
+  }
+  const emailLower = rawEmail.toLowerCase();
+  const db = loadDb();
+
+  if (purpose === 'register' && db.users.some((u) => u.emailLower === emailLower)) {
+    res.status(409).json({ error: 'Bu e-posta adresi zaten başka bir hesapta kayıtlı.' });
+    return;
+  }
+
+  const emailStatus = getEmailStatus();
+  if (!emailStatus.configured) {
+    res.status(503).json({
+      error:
+        emailStatus.missingMessage ??
+        'Ücretsiz e-posta doğrulama servisi yapılandırılmadığı için doğrulama kodu gönderilemiyor.',
+      code: 'EMAIL_NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  const nowMs = Date.now();
+  const ipHash = getRequestIpHash(req);
+  const matchingCodes = Object.values(db.emailCodes).filter(
+    (c) => c.emailLower === emailLower && c.purpose === purpose
+  );
+  const inCooldown = matchingCodes.find(
+    (c) => nowMs - new Date(c.createdAt).getTime() < EMAIL_OTP_COOLDOWN_MS
+  );
+  if (inCooldown) {
+    const waitSec = Math.max(
+      1,
+      Math.ceil((EMAIL_OTP_COOLDOWN_MS - (nowMs - new Date(inCooldown.createdAt).getTime())) / 1000)
+    );
+    res.status(429).json({ error: `Yeni kod istemeden önce ${waitSec} saniye bekleyin.` });
+    return;
+  }
+  const sentLastHour = matchingCodes.filter(
+    (c) => nowMs - new Date(c.createdAt).getTime() < EMAIL_OTP_WINDOW_MS
+  ).length;
+  if (sentLastHour >= EMAIL_OTP_MAX_PER_HOUR) {
+    res.status(429).json({ error: 'Bu e-posta için saatlik kod limiti doldu. Daha sonra tekrar deneyin.' });
+    return;
+  }
+
+  // For password_reset, avoid disclosing whether an account exists while only sending if it does
+  const existingUser = db.users.find((u) => u.emailLower === emailLower);
+  if (purpose === 'password_reset' && !existingUser) {
+    res.json({
+      challengeId: '',
+      provider: emailStatus.provider,
+      expiresInSec: Math.round(EMAIL_OTP_TTL_MS / 1000),
+      message: 'Eğer bu e-posta adresine kayıtlı bir hesap varsa 6 haneli sıfırlama kodu gönderildi.',
+    });
+    return;
+  }
+
+  const code = generateSixDigitCode();
+  const { hash, salt } = hashEmailOtp(code);
+
+  try {
+    const sent = await sendEmailOtp(rawEmail, code, purpose);
+    const challengeId = newId('ec');
+    const record = {
+      id: challengeId,
+      userId: existingUser?.id ?? null,
+      emailLower,
+      codeHash: hash,
+      codeSalt: salt,
+      purpose,
+      attempts: 0,
+      maxAttempts: EMAIL_OTP_MAX_ATTEMPTS,
+      used: false,
+      ipHash,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + EMAIL_OTP_TTL_MS).toISOString(),
+    };
+
+    await withDbWrite((d) => {
+      d.emailCodes[challengeId] = record;
+    });
+    void syncEmailCodeToPostgres(record);
+
+    res.json({
+      challengeId,
+      provider: sent.provider,
+      expiresInSec: Math.round(EMAIL_OTP_TTL_MS / 1000),
+      message:
+        purpose === 'password_reset'
+          ? `${rawEmail} adresine şifre sıfırlama kodu gönderildi.`
+          : `${rawEmail} adresine 6 haneli doğrulama kodu gönderildi.`,
+    });
+  } catch (err) {
+    if (err instanceof EmailNotConfiguredError) {
+      res.status(503).json({ error: err.message, code: 'EMAIL_NOT_CONFIGURED' });
+      return;
+    }
+    if (err instanceof EmailDeliveryError) {
+      res.status(502).json({ error: err.message });
+      return;
+    }
+    res.status(502).json({ error: err instanceof Error ? err.message : 'E-posta gönderimi başarısız oldu.' });
+  }
+});
+
+// Email OTP Step 2: Verify 6-digit code, evaluate privacy-safe risk, create active user + atomic 50 TL bonus
+app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 60 * 1000), async (req, res) => {
+  const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const rawDeviceId = req.body?.deviceId;
+  const consentDeviceId = Boolean(req.body?.consentDeviceId);
+  const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
+
+  if (!challengeId || !/^\d{6}$/.test(code)) {
+    res.status(400).json({ error: 'Geçerli bir 6 haneli doğrulama kodu girin.' });
+    return;
+  }
+  if (!isValidUsername(rawUsername)) {
+    res.status(400).json({ error: 'Kullanıcı adı 3-24 karakter olmalı ve yalnızca harf, rakam veya alt çizgi içermelidir.' });
     return;
   }
   if (rawPassword.length < 6 || rawPassword.length > 100) {
     res.status(400).json({ error: 'Şifre en az 6 karakter olmalıdır.' });
     return;
   }
+  let phoneE164: string | null = null;
+  if (rawPhone) {
+    phoneE164 = normalizePhoneE164(rawPhone);
+    if (!phoneE164) {
+      res.status(400).json({ error: 'Geçerli bir telefon numarası girin (ör. 05XX XXX XX XX).' });
+      return;
+    }
+  }
+
+  const ipHash = getRequestIpHash(req);
+  const deviceIdHash = consentDeviceId ? getConsentedDeviceHash(rawDeviceId) : null;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
 
   try {
     const result = await withDbWrite((db) => {
-      const usernameLower = rawUsername.toLowerCase();
-      const emailLower = rawEmail.toLowerCase();
-      if (db.users.some((u) => u.usernameLower === usernameLower)) {
-        return { error: 'Bu kullanıcı adı zaten kullanılıyor.' as const };
+      const challenge = db.emailCodes[challengeId];
+      if (!challenge || challenge.purpose !== 'register' || challenge.used) {
+        return { error: 'Doğrulama kodu geçersiz veya daha önce kullanılmış.' as const, status: 400 };
       }
-      if (db.users.some((u) => u.emailLower === emailLower)) {
-        return { error: 'Bu e-posta adresi zaten kayıtlı.' as const };
+      if (new Date(challenge.expiresAt).getTime() < nowMs) {
+        return { error: 'Doğrulama kodunun süresi dolmuş. Yeni kod isteyin.' as const, status: 400 };
+      }
+      if (challenge.attempts >= challenge.maxAttempts) {
+        return { error: 'Çok fazla hatalı deneme yapıldı. Yeni doğrulama kodu isteyin.' as const, status: 429 };
+      }
+      if (!verifyEmailOtpHash(code, challenge.codeHash, challenge.codeSalt)) {
+        challenge.attempts += 1;
+        return { error: 'E-posta doğrulama kodu hatalı.' as const, status: 400 };
       }
 
+      const usernameLower = rawUsername.toLowerCase();
+      if (db.users.some((u) => u.usernameLower === usernameLower)) {
+        return { error: 'Bu kullanıcı adı zaten kullanılıyor.' as const, status: 409 };
+      }
+      if (db.users.some((u) => u.emailLower === challenge.emailLower)) {
+        return { error: 'Bu e-posta adresi zaten kayıtlı.' as const, status: 409 };
+      }
+      if (phoneE164 && db.users.some((u) => u.phoneE164 === phoneE164 && u.phoneVerified)) {
+        return { error: 'Bu doğrulanmış telefon numarası zaten başka bir hesapta kayıtlı.' as const, status: 409 };
+      }
+
+      // Privacy-safe multi-account risk analysis (shared Wi-Fi/IP alone NEVER bans!)
+      const risk = evaluateSignupRisk({
+        deviceIdHash,
+        ipHash,
+        emailLower: challenge.emailLower,
+        nowMs,
+        existingUsers: db.users,
+      });
+
+      const initialStatus: AccountStatus = risk.requiresTemporaryReview ? 'under_review' : 'active';
+      const restrictionReason = risk.requiresTemporaryReview
+        ? 'Otomatik güvenlik kontrolünde olağan dışı kayıt yoğunluğu tespit edildi. Hesabınız geçici incelemeye alındı; itiraz oluşturabilirsiniz.'
+        : null;
+
+      challenge.used = true;
+      const { hash, salt } = hashPassword(rawPassword);
+      const userId = newId('usr');
+      const user: StoredUser = {
+        id: userId,
+        username: rawUsername,
+        usernameLower,
+        email: challenge.emailLower,
+        emailLower: challenge.emailLower,
+        emailVerified: true,
+        phone: phoneE164 ? maskPhoneE164(phoneE164) : null,
+        phoneE164,
+        phoneVerified: false, // NEVER fake phone verification
+        passwordHash: hash,
+        passwordSalt: salt,
+        passwordResetAt: null,
+        avatarUrl,
+        role: 'user',
+        status: initialStatus,
+        reviewStatus: risk.requiresTemporaryReview ? 'under_review' : 'clear',
+        riskScore: risk.score,
+        riskLevel: risk.level,
+        riskReasons: risk.reasons,
+        restrictionReason,
+        deviceIdHash,
+        signupIpHash: ipHash,
+        welcomeBonusGranted: false,
+        welcomeBonusTxId: null,
+        chips: 0,
+        withdrawableBalance: 0,
+        payoutProfile: null,
+        favorites: [],
+        createdAt: nowIso,
+        lastActiveAt: nowIso,
+        lastDailyBonusAt: null,
+        totalSpins: 0,
+        totalWon: 0,
+        totalWagered: 0,
+        biggestWin: 0,
+      };
+      db.users.push(user);
+
+      // Save risk signals
+      const savedSignals: RiskSignal[] = [];
+      for (const sig of risk.signals) {
+        const rec: RiskSignal = {
+          id: newId('rs'),
+          userId: user.id,
+          signalType: sig.signalType,
+          severity: sig.severity,
+          scoreDelta: sig.scoreDelta,
+          detail: sig.detail,
+          createdAt: nowIso,
+        };
+        db.riskSignals.push(rec);
+        savedSignals.push(rec);
+      }
+
+      // Atomic single-use welcome bonus ONLY when email is verified AND account is active
+      let bonusGrant: WelcomeBonusGrant | null = null;
+      let bonusTx: ChipTransaction | null = null;
+      const welcomeAmount = Math.max(0, Math.round(db.settings.welcomeChips));
+      const bonusCheck = checkWelcomeBonusEligibility({
+        userId: user.id,
+        emailLower: user.emailLower,
+        emailVerified: Boolean(user.emailVerified),
+        phoneE164: user.phoneE164 ?? null,
+        phoneVerified: Boolean(user.phoneVerified),
+        status: user.status,
+        userAlreadyGranted: false,
+        existingGrants: db.welcomeBonusGrants,
+      });
+      if (welcomeAmount > 0 && bonusCheck.eligible) {
+        const txId = `wb_${crypto.randomBytes(8).toString('hex')}`;
+        bonusGrant = {
+          id: newId('wbg'),
+          userId: user.id,
+          username: user.username,
+          verifiedEmailLower: user.emailLower,
+          verifiedPhoneE164: user.phoneVerified ? user.phoneE164 ?? null : null,
+          amount: welcomeAmount,
+          txId,
+          grantedAt: nowIso,
+        };
+        db.welcomeBonusGrants.push(bonusGrant);
+        user.chips += welcomeAmount;
+        user.welcomeBonusGranted = true;
+        user.welcomeBonusTxId = txId;
+        bonusTx = {
+          id: txId,
+          userId: user.id,
+          type: 'welcome',
+          amount: welcomeAmount,
+          balanceAfter: user.chips,
+          description: `E-posta doğrulamalı hoş geldin bonusu (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
+          createdAt: nowIso,
+        };
+        db.transactions.push(bonusTx);
+      }
+
+      const token = user.status === 'active' ? signSessionToken(user) : null;
+      return { user, token, challenge, savedSignals, bonusGrant, bonusTx };
+    });
+
+    if ('error' in result) {
+      res.status(result.status ?? 400).json({ error: result.error });
+      return;
+    }
+
+    void syncUserToPostgres(result.user);
+    void syncEmailCodeToPostgres(result.challenge);
+    for (const sig of result.savedSignals) void syncRiskSignalToPostgres(sig);
+    if (result.bonusGrant) {
+      void atomicWelcomeBonusInPostgres(result.bonusGrant);
+    }
+    if (result.bonusTx) void syncTransactionToPostgres(result.bonusTx);
+
+    if (result.user.status === 'under_review') {
+      res.status(201).json({
+        user: toPublicUser(result.user),
+        token: null,
+        underReview: true,
+        restrictionReason: result.user.restrictionReason,
+        message: result.user.restrictionReason,
+      });
+      return;
+    }
+
+    if (result.token) {
+      setSessionCookie(res, result.token);
+      const parsed = verifySessionToken(result.token);
+      if (parsed?.jti) void syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+    }
+    res.status(201).json({
+      token: result.token,
+      user: toPublicUser(result.user),
+      welcomeBonusGranted: Boolean(result.bonusGrant),
+    });
+  } catch {
+    res.status(500).json({ error: 'Kayıt işlemi sırasında veritabanı hatası oluştu. Hesap oluşturulmadı.' });
+  }
+});
+
+// Password Reset Confirm: verifies 6-digit reset OTP, updates password hash, invalidates all old sessions
+app.post('/api/auth/password-reset/confirm', rateLimit('pw-reset', 15, 15 * 60 * 1000), async (req, res) => {
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+  if (!isValidEmail(rawEmail) || !/^\d{6}$/.test(code)) {
+    res.status(400).json({ error: 'E-posta adresi ve 6 haneli doğrulama kodu gereklidir.' });
+    return;
+  }
+  if (newPassword.length < 6 || newPassword.length > 100) {
+    res.status(400).json({ error: 'Yeni şifre en az 6 karakter olmalıdır.' });
+    return;
+  }
+
+  const emailLower = rawEmail.toLowerCase();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+
+  const result = await withDbWrite((db) => {
+    const candidates = Object.values(db.emailCodes)
+      .filter((c) => c.emailLower === emailLower && c.purpose === 'password_reset' && !c.used)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const challenge = candidates[0];
+    if (!challenge) {
+      return { error: 'Geçerli bir şifre sıfırlama kodu bulunamadı.' as const, status: 400 };
+    }
+    if (new Date(challenge.expiresAt).getTime() < nowMs) {
+      return { error: 'Kodun süresi dolmuş. Lütfen yeni kod isteyin.' as const, status: 400 };
+    }
+    if (challenge.attempts >= challenge.maxAttempts) {
+      return { error: 'Çok fazla hatalı deneme yapıldı. Yeni kod isteyin.' as const, status: 429 };
+    }
+    if (!verifyEmailOtpHash(code, challenge.codeHash, challenge.codeSalt)) {
+      challenge.attempts += 1;
+      return { error: 'Doğrulama kodu hatalı.' as const, status: 400 };
+    }
+    const user = db.users.find((u) => u.emailLower === emailLower);
+    if (!user) {
+      return { error: 'Hesap bulunamadı.' as const, status: 404 };
+    }
+
+    challenge.used = true;
+    const { hash, salt } = hashPassword(newPassword);
+    user.passwordHash = hash;
+    user.passwordSalt = salt;
+    user.passwordResetAt = nowIso; // Immediately invalidates all previously signed tokens!
+    user.lastActiveAt = nowIso;
+
+    const sig: RiskSignal = {
+      id: newId('rs'),
+      userId: user.id,
+      signalType: 'password_reset',
+      severity: 'info',
+      scoreDelta: 0,
+      detail: 'Şifre e-posta doğrulama koduyla sıfırlandı ve önceki oturumlar iptal edildi.',
+      createdAt: nowIso,
+    };
+    db.riskSignals.push(sig);
+    return { user, challenge, sig };
+  });
+
+  if ('error' in result) {
+    res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+
+  void syncUserToPostgres(result.user);
+  void syncEmailCodeToPostgres(result.challenge);
+  void syncRiskSignalToPostgres(result.sig);
+  clearSessionCookie(res);
+  res.json({
+    ok: true,
+    message: 'Şifreniz güncellendi ve eski oturumlar güvenlik amacıyla sonlandırıldı. Yeni şifrenizle giriş yapabilirsiniz.',
+  });
+});
+
+// Phone SMS OTP Step 1: send real verification SMS (returns honest 503 if SMS provider env vars are unset)
+app.post('/api/auth/phone/send-otp', rateLimit('sms-otp', 8, 15 * 60 * 1000), async (req, res) => {
+  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const phoneE164 = normalizePhoneE164(rawPhone);
+  if (!phoneE164) {
+    res.status(400).json({ error: 'Geçerli bir telefon numarası girin (ör. 0555 123 45 67).' });
+    return;
+  }
+
+  const db = loadDb();
+  if (db.users.some((u) => u.phoneE164 === phoneE164)) {
+    res.status(409).json({ error: 'Bu telefon numarası ile zaten kayıtlı bir hesap bulunuyor.' });
+    return;
+  }
+
+  // Honest check: never pretend SMS was sent if provider isn't configured
+  const smsStatus = getSmsStatus();
+  if (!smsStatus.configured) {
+    res.status(503).json({
+      error: smsStatus.missingMessage || 'SMS servisi henüz yapılandırılmadığı için telefona doğrulama kodu gönderilemiyor.',
+      code: 'SMS_NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  // 60-second resend cooldown per phone number
+  const nowMs = Date.now();
+  const recent = Object.values(db.otpChallenges).find(
+    (c) => c.phoneE164 === phoneE164 && !c.used && nowMs - new Date(c.createdAt).getTime() < 60 * 1000
+  );
+  if (recent) {
+    res.status(429).json({ error: 'Yeni kod istemeden önce lütfen 60 saniye bekleyin.' });
+    return;
+  }
+
+  const code = generateOtpCode();
+  const { hash, salt } = hashOtpCode(code);
+
+  try {
+    const sent = await sendVerificationSms(phoneE164, code);
+    const challengeId = newId('otp');
+    await withDbWrite((d) => {
+      d.otpChallenges[challengeId] = {
+        id: challengeId,
+        phoneE164,
+        codeHash: hash,
+        codeSalt: salt,
+        attempts: 0,
+        used: false,
+        createdAt: new Date(nowMs).toISOString(),
+        expiresAt: new Date(nowMs + 5 * 60 * 1000).toISOString(),
+      };
+    });
+
+    res.json({
+      challengeId,
+      maskedPhone: maskPhoneE164(phoneE164),
+      provider: sent.provider,
+      expiresInSec: 300,
+      message: `${maskPhoneE164(phoneE164)} numarasına SMS doğrulama kodu gönderildi.`,
+    });
+  } catch (err) {
+    if (err instanceof SmsNotConfiguredError) {
+      res.status(503).json({ error: err.message, code: 'SMS_NOT_CONFIGURED' });
+      return;
+    }
+    res.status(502).json({ error: err instanceof Error ? err.message : 'SMS gönderimi başarısız oldu.' });
+  }
+});
+
+// Phone SMS OTP Step 2: verify code and create verified persistent user account
+app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 * 1000), async (req, res) => {
+  const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
+
+  if (!challengeId || !/^\d{6}$/.test(code)) {
+    res.status(400).json({ error: 'Geçerli bir 6 haneli SMS doğrulama kodu girin.' });
+    return;
+  }
+  if (!isValidUsername(rawUsername)) {
+    res.status(400).json({ error: 'Kullanıcı adı 3-24 karakter olmalı ve yalnızca harf, rakam veya alt çizgi içermelidir.' });
+    return;
+  }
+  if (rawPassword.length < 6 || rawPassword.length > 100) {
+    res.status(400).json({ error: 'Şifre en az 6 karakter olmalıdır.' });
+    return;
+  }
+  if (rawEmail && !isValidEmail(rawEmail)) {
+    res.status(400).json({ error: 'Geçerli bir e-posta adresi girin veya boş bırakın.' });
+    return;
+  }
+
+  try {
+    const result = await withDbWrite((db) => {
+      const challenge = db.otpChallenges[challengeId];
+      if (!challenge || challenge.used) {
+        return { error: 'Doğrulama kodu geçersiz veya daha önce kullanılmış.' as const, status: 400 };
+      }
+      if (new Date(challenge.expiresAt).getTime() < Date.now()) {
+        return { error: 'Doğrulama kodunun süresi dolmuş. Yeni kod isteyin.' as const, status: 400 };
+      }
+      if (challenge.attempts >= 5) {
+        return { error: 'Çok fazla hatalı deneme yapıldı. Yeni SMS kodu isteyin.' as const, status: 429 };
+      }
+      if (!verifyOtpCode(code, challenge.codeHash, challenge.codeSalt)) {
+        challenge.attempts += 1;
+        return { error: 'SMS doğrulama kodu hatalı.' as const, status: 400 };
+      }
+
+      const usernameLower = rawUsername.toLowerCase();
+      if (db.users.some((u) => u.usernameLower === usernameLower)) {
+        return { error: 'Bu kullanıcı adı zaten kullanılıyor.' as const, status: 409 };
+      }
+      if (db.users.some((u) => u.phoneE164 === challenge.phoneE164)) {
+        return { error: 'Bu telefon numarası zaten kayıtlı.' as const, status: 409 };
+      }
+      const syntheticEmail = rawEmail || `${challenge.phoneE164.replace(/\+/g, '')}@phone.baronbet.local`;
+      const emailLower = syntheticEmail.toLowerCase();
+      if (db.users.some((u) => u.emailLower === emailLower)) {
+        return { error: 'Bu e-posta adresi zaten kayıtlı.' as const, status: 409 };
+      }
+
+      challenge.used = true;
       const now = new Date().toISOString();
       const { hash, salt } = hashPassword(rawPassword);
       const welcomeAmount = Math.max(0, Math.round(db.settings.welcomeChips));
@@ -280,8 +954,11 @@ app.post('/api/auth/register', rateLimit('register', 20, 15 * 60 * 1000), async 
         id: newId('usr'),
         username: rawUsername,
         usernameLower,
-        email: rawEmail,
+        email: rawEmail || maskPhoneE164(challenge.phoneE164),
         emailLower,
+        phone: maskPhoneE164(challenge.phoneE164),
+        phoneE164: challenge.phoneE164,
+        phoneVerified: true,
         passwordHash: hash,
         passwordSalt: salt,
         avatarUrl,
@@ -301,51 +978,77 @@ app.post('/api/auth/register', rateLimit('register', 20, 15 * 60 * 1000), async 
       };
       db.users.push(user);
 
-      const tx: ChipTransaction = {
+      db.transactions.push({
         id: newId('tx'),
         userId: user.id,
         type: 'welcome',
         amount: welcomeAmount,
         balanceAfter: user.chips,
-        description: `Yeni üye hoş geldin bakiyesi (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
+        description: `Telefon doğrulamalı yeni üye bonusu (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
         createdAt: now,
-      };
-      db.transactions.push(tx);
+      });
 
       return { user, token: signSessionToken(user) };
     });
 
     if ('error' in result) {
-      res.status(409).json({ error: result.error });
+      res.status(result.status ?? 400).json({ error: result.error });
       return;
     }
 
+    setSessionCookie(res, result.token);
     res.status(201).json({
       token: result.token,
       user: toPublicUser(result.user),
     });
   } catch {
-    res.status(500).json({ error: 'Kayıt işlemi sırasında bir hata oluştu.' });
+    res.status(500).json({ error: 'Kayıt işlemi sırasında veritabanı hatası oluştu.' });
   }
 });
 
 app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, res) => {
-  const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim().toLowerCase() : '';
+  const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
+  const identifierLower = rawIdentifier.toLowerCase();
+  const phoneLookup = normalizePhoneE164(rawIdentifier);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (!identifier || !password) {
-    res.status(400).json({ error: 'Kullanıcı adı/e-posta ve şifre gereklidir.' });
+  if (!rawIdentifier || !password) {
+    res.status(400).json({ error: 'Kullanıcı adı, e-posta veya telefon numarası ve şifre gereklidir.' });
     return;
   }
 
   const db = loadDb();
-  const user = db.users.find((u) => u.emailLower === identifier || u.usernameLower === identifier);
+  const user = db.users.find(
+    (u) =>
+      u.emailLower === identifierLower ||
+      u.usernameLower === identifierLower ||
+      (phoneLookup && u.phoneE164 === phoneLookup)
+  );
   if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
     res.status(401).json({ error: 'Kullanıcı bilgileri veya şifre hatalı.' });
     return;
   }
-  if (user.status === 'suspended') {
-    res.status(403).json({ error: 'Hesabınız yönetici tarafından askıya alınmıştır.' });
+  if (user.status === 'pending_verification') {
+    res.status(403).json({
+      error: 'E-posta adresiniz henüz doğrulanmadı. Lütfen doğrulama kodunu onaylayın.',
+      status: user.status,
+      canAppeal: false,
+    });
+    return;
+  }
+  if (user.status === 'under_review' || user.status === 'suspended' || user.status === 'banned') {
+    const fallbackReason =
+      user.status === 'under_review'
+        ? 'Hesabınız geçici güvenlik incelemesindedir. İtiraz oluşturabilirsiniz.'
+        : user.status === 'banned'
+          ? 'Hesabınız yönetici kararıyla kalıcı olarak kapatılmıştır.'
+          : 'Hesabınız geçici olarak askıya alınmıştır. İtiraz oluşturabilirsiniz.';
+    res.status(403).json({
+      error: user.restrictionReason || fallbackReason,
+      restrictionReason: user.restrictionReason || fallbackReason,
+      status: user.status,
+      canAppeal: true,
+    });
     return;
   }
 
@@ -354,16 +1057,219 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
     if (found) found.lastActiveAt = new Date().toISOString();
   });
 
+  const token = signSessionToken(user);
+  const parsed = verifySessionToken(token);
+  if (parsed?.jti) void syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
+  setSessionCookie(res, token);
   res.json({
-    token: signSessionToken(user),
+    token,
     user: toPublicUser(user),
   });
+});
+
+app.post('/api/auth/refresh', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.user!;
+  const token = signSessionToken(user);
+  const parsed = verifySessionToken(token);
+  if (parsed?.jti) void syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
+  setSessionCookie(res, token);
+  res.json({ token, user: toPublicUser(user) });
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  const { token } = extractSessionToken(req);
+  if (token) {
+    const payload = verifySessionToken(token);
+    if (payload?.jti) {
+      try {
+        await withDbWrite((db) => {
+          db.revokedSessions[payload.jti] = payload.exp;
+        });
+        void revokeSessionInPostgres(payload.jti);
+      } catch {
+        // still clear cookie even if write fails
+      }
+    }
+  }
+  clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// Credential-verified appeal submission for under_review / suspended / banned users
+app.post('/api/auth/appeals/submit', rateLimit('appeal-submit', 10, 15 * 60 * 1000), async (req, res) => {
+  const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 600) : '';
+
+  if (!rawIdentifier || !password || message.length < 10) {
+    res.status(400).json({ error: 'Kullanıcı bilgisi, şifre ve en az 10 karakterlik itiraz açıklaması gereklidir.' });
+    return;
+  }
+
+  const identifierLower = rawIdentifier.toLowerCase();
+  const phoneLookup = normalizePhoneE164(rawIdentifier);
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find(
+      (u) =>
+        u.emailLower === identifierLower ||
+        u.usernameLower === identifierLower ||
+        (phoneLookup && u.phoneE164 === phoneLookup)
+    );
+    if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
+      return { error: 'Hesap bilgileri doğrulanamadı.' as const, status: 401 };
+    }
+    if (db.accountAppeals.some((a) => a.userId === user.id && a.status === 'pending')) {
+      return { error: 'Zaten incelemede olan bir itiraz talebiniz bulunuyor.' as const, status: 409 };
+    }
+    const appeal: AccountAppeal = {
+      id: newId('apl'),
+      userId: user.id,
+      username: user.username,
+      reasonShown: user.restrictionReason || `Hesap durumu: ${user.status}`,
+      message,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    db.accountAppeals.push(appeal);
+    return { appeal };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncAppealToPostgres(outcome.appeal);
+  res.status(201).json({ appeal: outcome.appeal, message: 'İtirazınız alındı ve yönetici incelemesine iletildi.' });
 });
 
 // -------------------- Authenticated User Routes (Strict Isolation) --------------------
 
 app.get('/api/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ user: toPublicUser(req.user!) });
+});
+
+app.get('/api/me/security-status', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const user = db.users.find((u) => u.id === req.user!.id)!;
+  const appeals = db.accountAppeals
+    .filter((a) => a.userId === user.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  res.json({
+    emailVerified: Boolean(user.emailVerified),
+    phoneVerified: Boolean(user.phoneVerified),
+    welcomeBonusGranted: Boolean(user.welcomeBonusGranted),
+    welcomeBonusTxId: user.welcomeBonusTxId ?? null,
+    status: user.status,
+    reviewStatus: user.reviewStatus ?? 'clear',
+    restrictionReason: user.restrictionReason ?? null,
+    appeals,
+  });
+});
+
+app.post('/api/me/welcome-bonus/claim', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const nowIso = new Date().toISOString();
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    const check = checkWelcomeBonusEligibility({
+      userId: user.id,
+      emailLower: user.emailLower,
+      emailVerified: Boolean(user.emailVerified),
+      phoneE164: user.phoneE164 ?? null,
+      phoneVerified: Boolean(user.phoneVerified),
+      status: user.status,
+      userAlreadyGranted: Boolean(user.welcomeBonusGranted),
+      existingGrants: db.welcomeBonusGrants,
+    });
+
+    if (!check.eligible) {
+      return {
+        error: check.reason || 'Hoş geldin bonusu alınamıyor.' as const,
+        code: check.code,
+        status: check.code === 'EMAIL_NOT_VERIFIED' || check.code === 'ACCOUNT_NOT_ACTIVE' ? 403 : 409,
+      };
+    }
+
+    // Server strictly determines bonus amount; any client-supplied amount is ignored
+    const welcomeAmount = Math.max(1, Math.round(db.settings.welcomeChips));
+    const txId = `wb_${crypto.randomBytes(8).toString('hex')}`;
+    const grant: WelcomeBonusGrant = {
+      id: newId('wbg'),
+      userId: user.id,
+      username: user.username,
+      verifiedEmailLower: user.emailLower,
+      verifiedPhoneE164: user.phoneVerified ? user.phoneE164 ?? null : null,
+      amount: welcomeAmount,
+      txId,
+      grantedAt: nowIso,
+    };
+    db.welcomeBonusGrants.push(grant);
+    user.chips += welcomeAmount;
+    user.welcomeBonusGranted = true;
+    user.welcomeBonusTxId = txId;
+    user.lastActiveAt = nowIso;
+
+    const tx: ChipTransaction = {
+      id: txId,
+      userId: user.id,
+      type: 'welcome',
+      amount: welcomeAmount,
+      balanceAfter: user.chips,
+      description: `Hoş geldin bonusu (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
+      createdAt: nowIso,
+    };
+    db.transactions.push(tx);
+    return { user, grant, tx };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 409).json({ error: outcome.error, code: outcome.code });
+    return;
+  }
+
+  const pgOk = await atomicWelcomeBonusInPostgres(outcome.grant);
+  if (pgOk) {
+    void syncTransactionToPostgres(outcome.tx);
+    void syncWelcomeBonusGrantToPostgres(outcome.grant);
+  }
+  res.json({ user: toPublicUser(outcome.user), grant: outcome.grant });
+});
+
+app.post('/api/me/appeals', requireAuth, async (req: AuthedRequest, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim().slice(0, 600) : '';
+  if (message.length < 10) {
+    res.status(400).json({ error: 'Lütfen en az 10 karakterlik bir açıklama yazın.' });
+    return;
+  }
+  const userId = req.user!.id;
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (db.accountAppeals.some((a) => a.userId === user.id && a.status === 'pending')) {
+      return { error: 'Bekleyen bir itiraz talebiniz zaten mevcut.' as const, status: 409 };
+    }
+    const appeal: AccountAppeal = {
+      id: newId('apl'),
+      userId: user.id,
+      username: user.username,
+      reasonShown: user.restrictionReason || `Hesap durumu: ${user.status}`,
+      message,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    db.accountAppeals.push(appeal);
+    return { appeal };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncAppealToPostgres(outcome.appeal);
+  res.status(201).json({ appeal: outcome.appeal });
 });
 
 app.patch('/api/me/profile', requireAuth, async (req: AuthedRequest, res) => {
@@ -652,6 +1558,496 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
   res.json(outcome);
 });
 
+// -------------------- Server-Authoritative Fishing, Arcade & Scratch Card Routes --------------------
+
+app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedRequest, res) => {
+  const gameId = req.params.gameId;
+  const special = SPECIAL_GAME_MAP[gameId];
+  if (!special || special.kind !== 'fishing') {
+    res.status(404).json({ error: 'Balık avı oyunu bulunamadı.' });
+    return;
+  }
+
+  const bet = Number(req.body?.bet);
+  const rawWeapon = req.body?.weapon;
+  const weapon: 'normal' | 'triple' | 'bomb' =
+    rawWeapon === 'bomb' || rawWeapon === 'triple' ? rawWeapon : 'normal';
+  const rawTarget = typeof req.body?.targetKind === 'string' ? req.body.targetKind : 'clownfish';
+  const targetKind: FishingTargetKind = (rawTarget in FISHING_TARGETS ? rawTarget : 'clownfish') as FishingTargetKind;
+
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir atış bahsi seçin.' });
+    return;
+  }
+
+  const costMult = weapon === 'bomb' ? 3 : weapon === 'triple' ? 2 : 1;
+  const totalCost = Math.round(bet * costMult);
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (totalCost < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < totalCost) {
+      return { error: 'Yetersiz bakiye! Silahı veya bahsi düşürün.' as const, status: 400 };
+    }
+
+    const now = new Date().toISOString();
+    user.chips -= totalCost;
+    db.transactions.push({
+      id: newId('tx'),
+      userId: user.id,
+      type: 'arcade_bet',
+      amount: -totalCost,
+      balanceAfter: user.chips,
+      description: `${special.name} (${weapon === 'bomb' ? 'Bomba Topu' : weapon === 'triple' ? 'Üçlü Atış' : 'Top Atışı'})`,
+      gameId,
+      createdAt: now,
+    });
+
+    const result = rollFishingShot(gameId, bet, targetKind, weapon);
+    if (result.payout > 0) {
+      user.chips += result.payout;
+      user.totalWon += result.payout;
+      if (result.payout > user.biggestWin) user.biggestWin = result.payout;
+      db.transactions.push({
+        id: newId('tx'),
+        userId: user.id,
+        type: 'arcade_win',
+        amount: result.payout,
+        balanceAfter: user.chips,
+        description: `${special.name} — ${result.targetLabel} yakalandı`,
+        gameId,
+        createdAt: now,
+      });
+    }
+
+    user.totalSpins += 1;
+    user.totalWagered += totalCost;
+    user.lastActiveAt = now;
+    if (db.gameStatuses[gameId]) db.gameStatuses[gameId].totalSpins += 1;
+
+    return { result, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  const difficulty: 'easy' | 'medium' | 'hard' =
+    req.body?.difficulty === 'easy' || req.body?.difficulty === 'hard' ? req.body.difficulty : 'medium';
+
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis miktarı girin.' });
+    return;
+  }
+
+  const userId = req.user!.id;
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) {
+      return { error: 'Yetersiz bakiye!' as const, status: 400 };
+    }
+
+    // Cancel/close any previous unfinished round for same user (already paid)
+    for (const [id, r] of Object.entries(db.chickenRounds)) {
+      if (r.userId === userId && r.status === 'active') {
+        delete db.chickenRounds[id];
+      }
+    }
+
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    user.totalWagered += bet;
+    user.totalSpins += 1;
+    user.lastActiveAt = now;
+    db.transactions.push({
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: 'Chicken Road oyun başlangıcı',
+      gameId: 'chicken-road',
+      createdAt: now,
+    });
+    if (db.gameStatuses['chicken-road']) db.gameStatuses['chicken-road'].totalSpins += 1;
+
+    const multipliers = CHICKEN_MULTIPLIERS[difficulty];
+    const roundId = newId('chk');
+    const round = {
+      roundId,
+      userId,
+      bet,
+      difficulty,
+      step: 0,
+      maxSteps: multipliers.length,
+      currentMultiplier: 1,
+      potentialPayout: bet,
+      multipliers,
+      status: 'active' as const,
+      payout: 0,
+    };
+    db.chickenRounds[roundId] = round;
+    const { userId: _hidden, ...publicRound } = round;
+    return { round: publicRound, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/chicken/step', requireAuth, async (req: AuthedRequest, res) => {
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId.trim() : '';
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const round = db.chickenRounds[roundId];
+    if (!round || round.userId !== userId || round.status !== 'active') {
+      return { error: 'Aktif Chicken Road turu bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    const safe = rollChickenStep(round.difficulty);
+    const now = new Date().toISOString();
+    if (!safe) {
+      round.status = 'crashed';
+      round.payout = 0;
+      round.potentialPayout = 0;
+      const { userId: _hidden, ...publicRound } = round;
+      return { round: publicRound, safe: false, user: toPublicUser(user) };
+    }
+
+    round.step += 1;
+    round.currentMultiplier = round.multipliers[round.step - 1] ?? round.currentMultiplier;
+    round.potentialPayout = Math.round(round.bet * round.currentMultiplier);
+
+    if (round.step >= round.maxSteps) {
+      round.status = 'cashed_out';
+      round.payout = round.potentialPayout;
+      user.chips += round.payout;
+      user.totalWon += round.payout;
+      if (round.payout > user.biggestWin) user.biggestWin = round.payout;
+      user.lastActiveAt = now;
+      db.transactions.push({
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: round.payout,
+        balanceAfter: user.chips,
+        description: `Chicken Road tam geçiş (${round.currentMultiplier}×)`,
+        gameId: 'chicken-road',
+        createdAt: now,
+      });
+    }
+
+    const { userId: _hidden, ...publicRound } = round;
+    return { round: publicRound, safe: true, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/chicken/cashout', requireAuth, async (req: AuthedRequest, res) => {
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId.trim() : '';
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const round = db.chickenRounds[roundId];
+    if (!round || round.userId !== userId || round.status !== 'active' || round.step < 1) {
+      return { error: 'Bozdurulabilecek aktif adım bulunmuyor.' as const, status: 400 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    const now = new Date().toISOString();
+    round.status = 'cashed_out';
+    round.payout = round.potentialPayout;
+    user.chips += round.payout;
+    user.totalWon += round.payout;
+    if (round.payout > user.biggestWin) user.biggestWin = round.payout;
+    user.lastActiveAt = now;
+    db.transactions.push({
+      id: newId('tx'),
+      userId,
+      type: 'arcade_win',
+      amount: round.payout,
+      balanceAfter: user.chips,
+      description: `Chicken Road kazanç alındı (${round.currentMultiplier}×)`,
+      gameId: 'chicken-road',
+      createdAt: now,
+    });
+
+    const { userId: _hidden, ...publicRound } = round;
+    return { round: publicRound, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis miktarı girin.' });
+    return;
+  }
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) return { error: 'Yetersiz bakiye!' as const, status: 400 };
+
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    db.transactions.push({
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: 'Forest Arrow atışı',
+      gameId: 'forest-arrow',
+      createdAt: now,
+    });
+
+    const result = rollForestArrow(bet);
+    if (result.payout > 0) {
+      user.chips += result.payout;
+      user.totalWon += result.payout;
+      if (result.payout > user.biggestWin) user.biggestWin = result.payout;
+      db.transactions.push({
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: result.payout,
+        balanceAfter: user.chips,
+        description: `Forest Arrow isabet (${result.label})`,
+        gameId: 'forest-arrow',
+        createdAt: now,
+      });
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (db.gameStatuses['forest-arrow']) db.gameStatuses['forest-arrow'].totalSpins += 1;
+
+    return { result, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) => {
+  const bet = Number(req.body?.bet);
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir bahis miktarı girin.' });
+    return;
+  }
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < bet) return { error: 'Yetersiz bakiye!' as const, status: 400 };
+
+    const now = new Date().toISOString();
+    user.chips -= bet;
+    db.transactions.push({
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: 'Twist çark dönüşü',
+      gameId: 'twist',
+      createdAt: now,
+    });
+
+    const result = rollTwistSpin(bet);
+    if (result.payout > 0) {
+      user.chips += result.payout;
+      user.totalWon += result.payout;
+      if (result.payout > user.biggestWin) user.biggestWin = result.payout;
+      db.transactions.push({
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: result.payout,
+        balanceAfter: user.chips,
+        description: `Twist çarpan kazancı (${result.label})`,
+        gameId: 'twist',
+        createdAt: now,
+      });
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (db.gameStatuses.twist) db.gameStatuses.twist.totalSpins += 1;
+
+    return { result, user: toPublicUser(user) };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+app.post('/api/arcade/scratch/:gameId/play', requireAuth, async (req: AuthedRequest, res) => {
+  const gameId = req.params.gameId;
+  const special = SPECIAL_GAME_MAP[gameId];
+  if (!special || special.kind !== 'scratch') {
+    res.status(404).json({ error: 'Kazı kazan oyunu bulunamadı.' });
+    return;
+  }
+  const bet = Number(req.body?.bet);
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet <= 0) {
+    res.status(400).json({ error: 'Geçerli bir kart tutarı girin.' });
+    return;
+  }
+  const rawQty = req.body?.quantity === undefined ? 1 : Number(req.body.quantity);
+  if (!Number.isFinite(rawQty) || !Number.isInteger(rawQty) || rawQty < 1 || rawQty > 100) {
+    res.status(400).json({ error: 'Kart adedi 1 ile 100 arasında tam sayı olmalıdır.' });
+    return;
+  }
+  const pricing = computeScratchBundlePricing(bet, rawQty);
+  const userId = req.user!.id;
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user || user.status !== 'active') return { error: 'Aktif kullanıcı bulunamadı.' as const, status: 403 };
+    if (bet < db.settings.minBet || bet > db.settings.maxBet) {
+      return { error: `Kart tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
+    }
+    if (user.chips < pricing.totalCost) {
+      return {
+        error: `Yetersiz bakiye! ${pricing.quantity} adet kart için ${pricing.totalCost.toLocaleString('tr-TR')} TL gerekli.` as const,
+        status: 400,
+      };
+    }
+
+    const now = new Date().toISOString();
+    user.chips -= pricing.totalCost;
+    const betDesc =
+      pricing.quantity > 1
+        ? pricing.discountAmount > 0
+          ? `${special.name} ${pricing.quantity}× toplu alım (%10 indirim: -${pricing.discountAmount} TL)`
+          : `${special.name} ${pricing.quantity}× toplu alım`
+        : `${special.name} kart alımı`;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -pricing.totalCost,
+      balanceAfter: user.chips,
+      description: betDesc,
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+
+    const rolled =
+      pricing.quantity === 1
+        ? (() => {
+            const single = rollScratchCard(gameId, bet);
+            return {
+              pricing,
+              cards: [single],
+              totalWin: single.payout,
+              winningCount: single.won ? 1 : 0,
+            };
+          })()
+        : rollScratchBundle(gameId, bet, pricing.quantity);
+
+    let winTx: ChipTransaction | null = null;
+    if (rolled.totalWin > 0) {
+      user.chips += rolled.totalWin;
+      user.totalWon += rolled.totalWin;
+      if (rolled.totalWin > user.biggestWin) user.biggestWin = rolled.totalWin;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.totalWin,
+        balanceAfter: user.chips,
+        description:
+          pricing.quantity > 1
+            ? `${special.name} toplu kazanç (${rolled.winningCount}/${pricing.quantity} kazanan kart)`
+            : `${special.name} ikramiyesi (${rolled.cards[0].multiplier}×)`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += pricing.quantity;
+    user.totalWagered += pricing.totalCost;
+    user.lastActiveAt = now;
+    if (db.gameStatuses[gameId]) db.gameStatuses[gameId].totalSpins += pricing.quantity;
+
+    const bundle: ScratchBundleResult = {
+      gameId,
+      pricing: rolled.pricing,
+      cards: rolled.cards,
+      totalWin: rolled.totalWin,
+      winningCount: rolled.winningCount,
+      netDelta: rolled.totalWin - rolled.pricing.totalCost,
+    };
+
+    return {
+      result: rolled.cards[0],
+      bundle,
+      user: toPublicUser(user),
+      betTx,
+      winTx,
+      rawUser: user,
+    };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  void syncUserToPostgres(outcome.rawUser);
+  void syncTransactionToPostgres(outcome.betTx);
+  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  res.json({ result: outcome.result, bundle: outcome.bundle, user: outcome.user });
+});
+
 // -------------------- Secure Admin Routes --------------------
 
 app.get('/api/admin/status', (_req, res) => {
@@ -753,6 +2149,7 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
     return;
   }
 
+  setSessionCookie(res, result.token);
   res.status(201).json({
     token: result.token,
     user: toPublicUser(result.user),
@@ -800,8 +2197,10 @@ app.post('/api/admin/unlock', rateLimit('admin-unlock', 15, 15 * 60 * 1000), req
     return;
   }
 
+  const token = signSessionToken(updated);
+  setSessionCookie(res, token);
   res.json({
-    token: signSessionToken(updated),
+    token,
     user: toPublicUser(updated),
   });
 });
@@ -2179,9 +3578,158 @@ app.post('/api/seller/withdrawals/:withdrawalId/decision', rateLimit('seller-wdr
   res.json(result);
 });
 
+app.get('/api/admin/security', requireAdmin, (_req, res) => {
+  const db = loadDb();
+  const flaggedUsers = db.users
+    .filter(
+      (u) =>
+        (u.riskScore ?? 0) > 0 ||
+        u.status === 'under_review' ||
+        u.status === 'suspended' ||
+        u.status === 'banned' ||
+        u.status === 'pending_verification'
+    )
+    .sort((a, b) => (b.riskScore ?? 0) - (a.riskScore ?? 0))
+    .map(toPublicUser);
+
+  const overview: AdminSecurityOverview = {
+    dbStatus: getDatabaseStatus(),
+    emailStatus: getEmailStatus(),
+    sessionSecretPersistent: isSessionSecretPersistent(),
+    flaggedUsers,
+    welcomeBonusGrants: [...db.welcomeBonusGrants]
+      .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt))
+      .slice(0, 200),
+    appeals: [...db.accountAppeals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
+    riskSignals: [...db.riskSignals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
+    auditLogs: [...db.adminAuditLogs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 200),
+    stats: {
+      pendingVerification: db.users.filter((u) => u.status === 'pending_verification').length,
+      underReview: db.users.filter((u) => u.status === 'under_review').length,
+      suspended: db.users.filter((u) => u.status === 'suspended').length,
+      banned: db.users.filter((u) => u.status === 'banned').length,
+      pendingAppeals: db.accountAppeals.filter((a) => a.status === 'pending').length,
+      totalBonusGrants: db.welcomeBonusGrants.length,
+    },
+  };
+  res.json(overview);
+});
+
+app.patch('/api/admin/users/:userId/review', requireAdmin, async (req: AuthedRequest, res) => {
+  const targetId = req.params.userId;
+  const nextStatus = req.body?.status as AccountStatus;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
+  const confirmPermanentBan = Boolean(req.body?.confirmPermanentBan);
+
+  if (!['active', 'under_review', 'suspended', 'banned'].includes(nextStatus)) {
+    res.status(400).json({ error: 'Geçersiz güvenlik durumu.' });
+    return;
+  }
+  if (targetId === req.user!.id && nextStatus !== 'active') {
+    res.status(400).json({ error: 'Kendi yönetici hesabınızı kısıtlayamazsınız.' });
+    return;
+  }
+  if (nextStatus === 'banned' && !confirmPermanentBan) {
+    res.status(400).json({ error: 'Kalıcı kapatma işlemi için açık yönetici onayı (confirmPermanentBan) zorunludur.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const result = await withDbWrite((db) => {
+    const target = db.users.find((u) => u.id === targetId);
+    if (!target) return null;
+    target.status = nextStatus;
+    target.reviewStatus =
+      nextStatus === 'active'
+        ? 'cleared'
+        : nextStatus === 'under_review'
+          ? 'under_review'
+          : 'restricted';
+    target.restrictionReason = nextStatus === 'active' ? null : reason || target.restrictionReason || `Yönetici işlemi: ${nextStatus}`;
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: req.user!.id,
+      adminName: req.user!.username,
+      action: `user_status_${nextStatus}`,
+      targetId: target.id,
+      targetName: target.username,
+      note: reason || `Durum "${nextStatus}" olarak güncellendi.`,
+      createdAt: nowIso,
+    };
+    db.adminAuditLogs.push(log);
+    return { target, log };
+  });
+
+  if (!result) {
+    res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    return;
+  }
+  void syncUserToPostgres(result.target);
+  void syncAuditLogToPostgres(result.log);
+  res.json({ user: toPublicUser(result.target), auditLog: result.log });
+});
+
+app.post('/api/admin/appeals/:appealId/resolve', requireAdmin, async (req: AuthedRequest, res) => {
+  const appealId = req.params.appealId;
+  const decision = req.body?.decision;
+  const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim().slice(0, 400) : '';
+  if (decision !== 'approved' && decision !== 'rejected') {
+    res.status(400).json({ error: 'Karar "approved" veya "rejected" olmalıdır.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const result = await withDbWrite((db) => {
+    const appeal = db.accountAppeals.find((a) => a.id === appealId);
+    if (!appeal) return { error: 'İtiraz kaydı bulunamadı.' as const, status: 404 };
+    if (appeal.status !== 'pending') {
+      return { error: 'Bu itiraz daha önce sonuçlandırılmış.' as const, status: 409 };
+    }
+    appeal.status = decision;
+    appeal.adminNote = adminNote || null;
+    appeal.resolvedBy = req.user!.username;
+    appeal.resolvedAt = nowIso;
+
+    let restoredUser: StoredUser | null = null;
+    if (decision === 'approved') {
+      const user = db.users.find((u) => u.id === appeal.userId);
+      if (user) {
+        user.status = 'active';
+        user.reviewStatus = 'cleared';
+        user.restrictionReason = null;
+        restoredUser = user;
+      }
+    }
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: req.user!.id,
+      adminName: req.user!.username,
+      action: `appeal_${decision}`,
+      targetId: appeal.userId,
+      targetName: appeal.username,
+      note: adminNote || (decision === 'approved' ? 'İtiraz onaylandı, hesap açıldı.' : 'İtiraz reddedildi.'),
+      createdAt: nowIso,
+    };
+    db.adminAuditLogs.push(log);
+    return { appeal, restoredUser, log };
+  });
+
+  if ('error' in result) {
+    res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+  void syncAppealToPostgres(result.appeal);
+  void syncAuditLogToPostgres(result.log);
+  if (result.restoredUser) void syncUserToPostgres(result.restoredUser);
+  res.json({ appeal: result.appeal, user: result.restoredUser ? toPublicUser(result.restoredUser) : null });
+});
+
 app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedRequest, res) => {
   const targetId = req.params.userId;
   const status = req.body?.status;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
   if (status !== 'active' && status !== 'suspended') {
     res.status(400).json({ error: 'Geçersiz hesap durumu.' });
     return;
@@ -2191,24 +3739,40 @@ app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedReq
     return;
   }
 
+  const nowIso = new Date().toISOString();
   const result = await withDbWrite((db) => {
     const target = db.users.find((u) => u.id === targetId);
     if (!target) return null;
     target.status = status;
-    return toPublicUser(target);
+    target.reviewStatus = status === 'active' ? 'cleared' : 'restricted';
+    target.restrictionReason = status === 'active' ? null : reason || 'Hesabınız yönetici tarafından geçici olarak askıya alınmıştır.';
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: req.user!.id,
+      adminName: req.user!.username,
+      action: `user_status_${status}`,
+      targetId: target.id,
+      targetName: target.username,
+      note: target.restrictionReason || 'Hesap yeniden açıldı.',
+      createdAt: nowIso,
+    };
+    db.adminAuditLogs.push(log);
+    return { target, log };
   });
 
   if (!result) {
     res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
     return;
   }
-  res.json({ user: result });
+  void syncUserToPostgres(result.target);
+  void syncAuditLogToPostgres(result.log);
+  res.json({ user: toPublicUser(result.target) });
 });
 
 app.patch('/api/admin/games/:gameId', requireAdmin, async (req, res) => {
   const gameId = req.params.gameId;
   const active = req.body?.active;
-  if (!GAME_MAP[gameId]) {
+  if (!GAME_MAP[gameId] && !SPECIAL_GAME_MAP[gameId]) {
     res.status(404).json({ error: 'Oyun bulunamadı.' });
     return;
   }
@@ -2275,7 +3839,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
-  loadDb(); // Initialize persistent store
+  loadDb(); // Initialize local store safely
+  const dbStatus = await initPostgres();
+  const emailStatus = getEmailStatus();
+  console.log(
+    `[BARONBET] DB=${dbStatus.mode} (connected=${dbStatus.connected}) | EMAIL=${emailStatus.provider} (configured=${emailStatus.configured}) | SESSION_SECRET_PERSISTENT=${isSessionSecretPersistent()}`
+  );
 
   if (!isProduction) {
     const vite = await createViteServer({

@@ -419,13 +419,13 @@ class CasinoAudioEngine {
     });
   }
 
-  playWin(tier: 'win' | 'big' | 'mega' | 'jackpot', profile: GameAudioProfile) {
+  playWin(tier: 'win' | 'big' | 'mega' | 'jackpot' = 'win', profile?: GameAudioProfile) {
     if (this.sfxMuted) return;
-    if (tier === 'jackpot') {
+    if (tier === 'jackpot' && profile) {
       this.playJackpot(profile);
       return;
     }
-    const base = profile.winAccent || 523.3;
+    const base = profile?.winAccent || 523.3;
     const chords =
       tier === 'mega'
         ? [1, 1.25, 1.5, 2, 2.5]
