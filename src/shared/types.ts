@@ -588,6 +588,8 @@ export interface DatabaseStatus {
   connected: boolean;
   isVercel?: boolean;
   missingEnvVars?: string[];
+  envSource?: string | null;
+  errorCode?: string;
   error?: string;
   persistentWarning?: string;
 }

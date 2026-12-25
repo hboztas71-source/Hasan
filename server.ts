@@ -88,9 +88,13 @@ import {
   ensurePostgresHydrated,
   findUserInPostgresById,
   getDatabaseStatus,
+  getPostgresEnvInfo,
+  getStorageMode,
   hydrateFromPostgres,
   initPostgres,
   isPostgresConnected,
+  isPostgresHydrated,
+  isProductionRuntime,
   isSessionRevokedInPostgres,
   isVercelRuntime,
   revokeSessionInPostgres,
@@ -218,6 +222,7 @@ function checkPersistentWriteAllowed(res: Response): boolean {
   const dbStatus = getDatabaseStatus();
   const guard = shouldBlockEphemeralWrite({
     isVercel: isVercelRuntime(),
+    isProduction: isProductionRuntime(),
     dbConfigured: dbStatus.configured,
     dbConnected: dbStatus.connected,
   });
@@ -401,12 +406,44 @@ function getConsentedDeviceHash(rawDeviceId: unknown): string | null {
   return hashSignal(`dev:${clean}`);
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
-    dbStatus: getDatabaseStatus(),
-    emailStatus: getEmailStatus(),
-    sessionSecretPersistent: isSessionSecretPersistent(),
+app.get('/api/health', async (_req, res) => {
+  const db = loadDb();
+  const envInfo = getPostgresEnvInfo();
+  if (envInfo.configured && (!isPostgresConnected() || !isPostgresHydrated())) {
+    try {
+      await ensurePostgresHydrated(db);
+    } catch {
+      // status object below reports the honest error
+    }
+  }
+  const dbStatus = getDatabaseStatus();
+  const emailStatus = getEmailStatus();
+  const storageMode = getStorageMode();
+  const isProd = isProductionRuntime();
+  const sessionSecretPersistent = isSessionSecretPersistent();
+  const ok = !isProd || dbStatus.connected;
+
+  res.status(ok ? 200 : 503).json({
+    ok,
+    storageMode,
+    dbStatus,
+    emailStatus,
+    sessionSecretPersistent,
+    envDiagnostics: {
+      databaseUrlPresent: envInfo.configured,
+      databaseUrlSource: envInfo.source,
+      sessionSecretPresent: sessionSecretPersistent,
+      schemeValid: envInfo.schemeValid,
+      sslEnabled: envInfo.sslEnabled,
+      host: envInfo.host,
+      port: envInfo.port,
+      parseError: envInfo.parseError ?? null,
+      vercelRuntime: isVercelRuntime(),
+      nodeEnv: process.env.NODE_ENV ?? 'development',
+      hydrated: isPostgresHydrated(),
+      loadedUsersCount: db.users.length,
+      adminClaimed: Boolean(db.adminCredential),
+    },
   });
 });
 
@@ -4017,9 +4054,16 @@ async function startServer() {
     console.log(`[BARONBET PG] Startup hydration ${hydrated ? 'completed' : 'failed'} (users=${db.users.length}, adminClaimed=${Boolean(db.adminCredential)})`);
   }
   const emailStatus = getEmailStatus();
+  const envInfo = getPostgresEnvInfo();
+  const storageMode = getStorageMode();
   console.log(
-    `[BARONBET] DB=${dbStatus.mode} (connected=${dbStatus.connected}, vercel=${Boolean(dbStatus.isVercel)}) | EMAIL=${emailStatus.provider} (configured=${emailStatus.configured}) | SESSION_SECRET_PERSISTENT=${isSessionSecretPersistent()}`
+    `[BARONBET] STORAGE_MODE=${storageMode} | DB=${dbStatus.mode} (connected=${dbStatus.connected}, source=${envInfo.source ?? 'none'}, host=${envInfo.host ?? 'none'}, code=${dbStatus.errorCode ?? 'none'}, vercel=${Boolean(dbStatus.isVercel)}) | EMAIL=${emailStatus.provider} (configured=${emailStatus.configured}) | SESSION_SECRET_PERSISTENT=${isSessionSecretPersistent()}`
   );
+  if (isProductionRuntime() && !dbStatus.connected) {
+    console.error(
+      '[BARONBET] UYARI: Üretim ortamında Supabase PostgreSQL bağlı değil. Geçici JSON / /tmp depolamasına sessiz geri dönüş ENGELLENDİ.'
+    );
+  }
 
   if (!isProduction) {
     const vite = await createViteServer({

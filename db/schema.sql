@@ -1,52 +1,82 @@
 -- BARONBET Durable PostgreSQL / Supabase Migration Schema
--- Run this SQL in your Supabase SQL Editor (or PostgreSQL database) when deploying to Vercel / production.
--- All identifiers are strictly unique so duplicate email, username, or phone accounts are blocked at DB level.
+-- Tüm CREATE TABLE, ALTER TABLE ve CREATE INDEX komutları tek bir dosyadadır.
+-- Hem dosyanın tamamını tek seferde hem de her PARÇA bölümünü sırayla ayrı ayrı çalıştırabilirsiniz.
+-- Mevcut system_settings tablosu ve içindeki veriler korunur (CREATE TABLE IF NOT EXISTS).
+-- Mevcut kurulumlarda eski tablolara yeni kolonlar index oluşturulmadan ÖNCE güvenle eklenir.
+
+-- ============================================================================
+-- PARÇA 1: Çekirdek Kullanıcılar, Admin Kimlik Bilgisi ve Oturumlar
+-- Bağımlılık: Yok (ilk çalıştırılması gereken parça)
+-- ============================================================================
 
 CREATE TABLE IF NOT EXISTS users (
-  id                  TEXT PRIMARY KEY,
-  username            VARCHAR(24) NOT NULL,
-  username_lower      VARCHAR(24) NOT NULL UNIQUE,
-  email               VARCHAR(120),
-  email_lower         VARCHAR(120) UNIQUE,
-  email_verified      BOOLEAN NOT NULL DEFAULT FALSE,
-  phone_e164          VARCHAR(20) UNIQUE,
-  phone_verified      BOOLEAN NOT NULL DEFAULT FALSE,
-  password_hash       TEXT NOT NULL,
-  password_salt       TEXT NOT NULL,
-  password_reset_at   TIMESTAMPTZ,
-  avatar_url          TEXT NOT NULL DEFAULT 'preset:crown-gold',
-  role                VARCHAR(16) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'seller', 'admin')),
-  status              VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('pending_verification', 'active', 'under_review', 'suspended', 'banned')),
-  review_status       VARCHAR(24) NOT NULL DEFAULT 'clear' CHECK (review_status IN ('clear', 'under_review', 'cleared', 'restricted')),
-  risk_score          INTEGER NOT NULL DEFAULT 0 CHECK (risk_score >= 0 AND risk_score <= 100),
-  risk_level          VARCHAR(16) NOT NULL DEFAULT 'low' CHECK (risk_level IN ('low', 'medium', 'high')),
-  risk_reasons        JSONB NOT NULL DEFAULT '[]'::jsonb,
-  restriction_reason  TEXT,
-  device_id_hash      TEXT,
-  signup_ip_hash      TEXT,
+  id                    TEXT PRIMARY KEY,
+  username              VARCHAR(24) NOT NULL,
+  username_lower        VARCHAR(24) NOT NULL UNIQUE,
+  email                 VARCHAR(120),
+  email_lower           VARCHAR(120) UNIQUE,
+  email_verified        BOOLEAN NOT NULL DEFAULT FALSE,
+  phone_e164            VARCHAR(20) UNIQUE,
+  phone_verified        BOOLEAN NOT NULL DEFAULT FALSE,
+  password_hash         TEXT NOT NULL,
+  password_salt         TEXT NOT NULL,
+  password_reset_at     TIMESTAMPTZ,
+  avatar_url            TEXT NOT NULL DEFAULT 'preset:crown-gold',
+  role                  VARCHAR(16) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'seller', 'admin')),
+  status                VARCHAR(24) NOT NULL DEFAULT 'active' CHECK (status IN ('pending_verification', 'active', 'under_review', 'suspended', 'banned')),
+  review_status         VARCHAR(24) NOT NULL DEFAULT 'clear' CHECK (review_status IN ('clear', 'under_review', 'cleared', 'restricted')),
+  risk_score            INTEGER NOT NULL DEFAULT 0 CHECK (risk_score >= 0 AND risk_score <= 100),
+  risk_level            VARCHAR(16) NOT NULL DEFAULT 'low' CHECK (risk_level IN ('low', 'medium', 'high')),
+  risk_reasons          JSONB NOT NULL DEFAULT '[]'::jsonb,
+  restriction_reason    TEXT,
+  device_id_hash        TEXT,
+  signup_ip_hash        TEXT,
   welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE,
-  welcome_bonus_tx_id TEXT,
-  chips               BIGINT NOT NULL DEFAULT 0 CHECK (chips >= 0),
-  withdrawable_balance BIGINT NOT NULL DEFAULT 0 CHECK (withdrawable_balance >= 0),
-  chip_stock          BIGINT CHECK (chip_stock IS NULL OR chip_stock >= 0),
-  seller_label        VARCHAR(60),
-  payout_full_name    VARCHAR(80),
-  payout_masked_iban  VARCHAR(40),
-  payout_updated_at   TIMESTAMPTZ,
-  favorites           JSONB NOT NULL DEFAULT '[]'::jsonb,
-  free_spins_by_game  JSONB NOT NULL DEFAULT '{}'::jsonb,
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  last_active_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  last_daily_bonus_at TIMESTAMPTZ,
-  total_spins         INTEGER NOT NULL DEFAULT 0,
-  total_won           BIGINT NOT NULL DEFAULT 0,
-  total_wagered       BIGINT NOT NULL DEFAULT 0,
-  biggest_win         BIGINT NOT NULL DEFAULT 0
+  welcome_bonus_tx_id   TEXT,
+  chips                 BIGINT NOT NULL DEFAULT 0 CHECK (chips >= 0),
+  withdrawable_balance  BIGINT NOT NULL DEFAULT 0 CHECK (withdrawable_balance >= 0),
+  chip_stock            BIGINT CHECK (chip_stock IS NULL OR chip_stock >= 0),
+  seller_label          VARCHAR(60),
+  payout_full_name      VARCHAR(80),
+  payout_masked_iban    VARCHAR(40),
+  payout_updated_at     TIMESTAMPTZ,
+  favorites             JSONB NOT NULL DEFAULT '[]'::jsonb,
+  free_spins_by_game    JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_active_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_daily_bonus_at   TIMESTAMPTZ,
+  total_spins           INTEGER NOT NULL DEFAULT 0,
+  total_won             BIGINT NOT NULL DEFAULT 0,
+  total_wagered         BIGINT NOT NULL DEFAULT 0,
+  biggest_win           BIGINT NOT NULL DEFAULT 0
 );
+
+-- Eski kurulumlarda users indexlerinden ÖNCE eksik kolonları güvenle ekle
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS review_status VARCHAR(24) NOT NULL DEFAULT 'clear';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_score INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_level VARCHAR(16) NOT NULL DEFAULT 'low';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_reasons JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS restriction_reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_tx_id TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_users_role_status ON users(role, status);
 CREATE INDEX IF NOT EXISTS idx_users_risk_level ON users(risk_level, status);
 CREATE INDEX IF NOT EXISTS idx_users_device_hash ON users(device_id_hash);
+
+-- Single-row persistent admin credential (survives Vercel cold starts and server restarts)
+CREATE TABLE IF NOT EXISTS admin_credentials (
+  id                  INTEGER PRIMARY KEY CHECK (id = 1),
+  password_hash       TEXT NOT NULL,
+  password_salt       TEXT NOT NULL,
+  claimed_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  claimed_by_user_id  TEXT REFERENCES users(id) ON DELETE SET NULL,
+  claimed_by_username VARCHAR(24) NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS user_sessions (
   jti         TEXT PRIMARY KEY,
@@ -58,6 +88,33 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_sessions_expires ON user_sessions(expires_at);
+
+-- Parça 1 Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 1 HATASI: public.users tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.admin_credentials') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 1 HATASI: public.admin_credentials tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.user_sessions') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 1 HATASI: public.user_sessions tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 1 OK: users, admin_credentials, user_sessions ve indexler hazır.';
+END $$;
+
+-- ============================================================================
+-- PARÇA 2: Doğrulama Kodları (E-posta 6 Haneli OTP & SMS OTP)
+-- Bağımlılık: PARÇA 1 (public.users)
+-- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 2 ÖNKOŞUL HATASI: Önce PARÇA 1 çalıştırılmalı (public.users eksik).';
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS phone_otp_challenges (
   id          TEXT PRIMARY KEY,
@@ -73,6 +130,69 @@ CREATE TABLE IF NOT EXISTS phone_otp_challenges (
 
 CREATE INDEX IF NOT EXISTS idx_phone_otp_phone ON phone_otp_challenges(phone_e164, created_at DESC);
 
+-- Email 6-digit OTP verification codes (register + password_reset)
+CREATE TABLE IF NOT EXISTS email_verification_codes (
+  id           TEXT PRIMARY KEY,
+  user_id      TEXT REFERENCES users(id) ON DELETE CASCADE,
+  email_lower  VARCHAR(120) NOT NULL,
+  code_hash    TEXT NOT NULL,
+  code_salt    TEXT NOT NULL,
+  purpose      VARCHAR(24) NOT NULL CHECK (purpose IN ('register', 'password_reset')),
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 5,
+  used         BOOLEAN NOT NULL DEFAULT FALSE,
+  ip_hash      TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at   TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_verification_codes(email_lower, purpose, created_at DESC);
+
+-- Parça 2 Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.phone_otp_challenges') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 2 HATASI: public.phone_otp_challenges tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.email_verification_codes') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 2 HATASI: public.email_verification_codes tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 2 OK: phone_otp_challenges, email_verification_codes ve indexler hazır.';
+END $$;
+
+-- ============================================================================
+-- PARÇA 3: Sistem Ayarları (Mevcut system_settings korunur), Oyun Durumları ve İşlem Geçmişi
+-- Bağımlılık: PARÇA 1 (public.users)
+-- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 ÖNKOŞUL HATASI: Önce PARÇA 1 çalıştırılmalı (public.users eksik).';
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS system_settings (
+  id                    INTEGER PRIMARY KEY CHECK (id = 1),
+  site_announcement     TEXT NOT NULL,
+  welcome_chips         INTEGER NOT NULL DEFAULT 50,
+  daily_bonus_chips     INTEGER NOT NULL DEFAULT 50,
+  min_bet               INTEGER NOT NULL DEFAULT 1,
+  max_bet               INTEGER NOT NULL DEFAULT 2500,
+  maintenance_mode      BOOLEAN NOT NULL DEFAULT FALSE,
+  entertainment_notice  TEXT NOT NULL,
+  support_telegram      VARCHAR(120)
+);
+
+-- Mevcut system_settings tablosuna zarar vermeden support_telegram kolonunu ekler
+ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS support_telegram VARCHAR(120);
+
+CREATE TABLE IF NOT EXISTS game_statuses (
+  id          TEXT PRIMARY KEY,
+  active      BOOLEAN NOT NULL DEFAULT TRUE,
+  total_spins INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS chip_transactions (
   id            TEXT PRIMARY KEY,
   user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -86,12 +206,6 @@ CREATE TABLE IF NOT EXISTS chip_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chip_tx_user_created ON chip_transactions(user_id, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS game_statuses (
-  id          TEXT PRIMARY KEY,
-  active      BOOLEAN NOT NULL DEFAULT TRUE,
-  total_spins INTEGER NOT NULL DEFAULT 0
-);
 
 CREATE TABLE IF NOT EXISTS spin_records (
   id          TEXT PRIMARY KEY,
@@ -108,27 +222,41 @@ CREATE TABLE IF NOT EXISTS spin_records (
 
 CREATE INDEX IF NOT EXISTS idx_spin_records_user ON spin_records(user_id, created_at DESC);
 
-CREATE TABLE IF NOT EXISTS system_settings (
-  id                    INTEGER PRIMARY KEY CHECK (id = 1),
-  site_announcement     TEXT NOT NULL,
-  welcome_chips         INTEGER NOT NULL DEFAULT 50,
-  daily_bonus_chips     INTEGER NOT NULL DEFAULT 50,
-  min_bet               INTEGER NOT NULL DEFAULT 1,
-  max_bet               INTEGER NOT NULL DEFAULT 2500,
-  maintenance_mode      BOOLEAN NOT NULL DEFAULT FALSE,
-  entertainment_notice  TEXT NOT NULL,
-  support_telegram      VARCHAR(120)
-);
+-- Parça 3 Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.system_settings') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: public.system_settings tablosu oluşturulamadı.';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'system_settings' AND column_name = 'support_telegram'
+  ) THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: system_settings.support_telegram kolonu eksik.';
+  END IF;
+  IF to_regclass('public.game_statuses') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: public.game_statuses tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.chip_transactions') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: public.chip_transactions tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.spin_records') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: public.spin_records tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 3 OK: system_settings (korundu), game_statuses, chip_transactions, spin_records ve indexler hazır.';
+END $$;
 
--- Single-row persistent admin credential (survives Vercel cold starts and server restarts)
-CREATE TABLE IF NOT EXISTS admin_credentials (
-  id                  INTEGER PRIMARY KEY CHECK (id = 1),
-  password_hash       TEXT NOT NULL,
-  password_salt       TEXT NOT NULL,
-  claimed_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  claimed_by_user_id  TEXT REFERENCES users(id) ON DELETE SET NULL,
-  claimed_by_username VARCHAR(24) NOT NULL
-);
+-- ============================================================================
+-- PARÇA 4: Yatırma Siparişleri, Çekim Talepleri ve İdempotency Anahtarları
+-- Bağımlılık: PARÇA 1 (public.users)
+-- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 4 ÖNKOŞUL HATASI: Önce PARÇA 1 çalıştırılmalı (public.users eksik).';
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS deposit_orders (
   id                TEXT PRIMARY KEY,
@@ -172,23 +300,32 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Email 6-digit OTP verification codes (register + password_reset)
-CREATE TABLE IF NOT EXISTS email_verification_codes (
-  id          TEXT PRIMARY KEY,
-  user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
-  email_lower VARCHAR(120) NOT NULL,
-  code_hash   TEXT NOT NULL,
-  code_salt   TEXT NOT NULL,
-  purpose     VARCHAR(24) NOT NULL CHECK (purpose IN ('register', 'password_reset')),
-  attempts    INTEGER NOT NULL DEFAULT 0,
-  max_attempts INTEGER NOT NULL DEFAULT 5,
-  used        BOOLEAN NOT NULL DEFAULT FALSE,
-  ip_hash     TEXT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at  TIMESTAMPTZ NOT NULL
-);
+-- Parça 4 Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.deposit_orders') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 4 HATASI: public.deposit_orders tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.withdrawals') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 4 HATASI: public.withdrawals tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.idempotency_keys') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 4 HATASI: public.idempotency_keys tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 4 OK: deposit_orders, withdrawals ve idempotency_keys hazır.';
+END $$;
 
-CREATE INDEX IF NOT EXISTS idx_email_codes_lookup ON email_verification_codes(email_lower, purpose, created_at DESC);
+-- ============================================================================
+-- PARÇA 5: Tek Seferlik Hoş Geldin Bonusu, İtirazlar, Risk Sinyalleri ve Admin Denetim Kaydı
+-- Bağımlılık: PARÇA 1 (public.users)
+-- ============================================================================
+
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 5 ÖNKOŞUL HATASI: Önce PARÇA 1 çalıştırılmalı (public.users eksik).';
+  END IF;
+END $$;
 
 -- Atomic single-use Welcome Bonus Ledger (blocks duplicate grant per user, email, or verified phone)
 CREATE TABLE IF NOT EXISTS welcome_bonus_grants (
@@ -245,17 +382,20 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
 
--- Backward-compatible ALTERs for existing deployments (safe to re-run)
-ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_at TIMESTAMPTZ;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS review_status VARCHAR(24) NOT NULL DEFAULT 'clear';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_score INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_level VARCHAR(16) NOT NULL DEFAULT 'low';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS risk_reasons JSONB NOT NULL DEFAULT '[]'::jsonb;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS restriction_reason TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id_hash TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip_hash TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_tx_id TEXT;
-ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS support_telegram VARCHAR(120);
-
+-- Parça 5 ve Genel Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.welcome_bonus_grants') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 5 HATASI: public.welcome_bonus_grants tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.account_appeals') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 5 HATASI: public.account_appeals tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.risk_signals') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 5 HATASI: public.risk_signals tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.admin_audit_logs') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 5 HATASI: public.admin_audit_logs tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 5 OK: welcome_bonus_grants, account_appeals, risk_signals, admin_audit_logs ve indexler hazır.';
+END $$;

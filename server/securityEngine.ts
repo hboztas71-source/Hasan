@@ -411,29 +411,30 @@ export function checkRegistrationConflicts(
 }
 
 /**
- * In serverless environments (Vercel), ephemeral JSON storage loses admin/user accounts
- * on cold start after a few minutes. Refuse writes instead of pretending data is persistent.
+ * In production or serverless environments (Vercel), ephemeral JSON / /tmp storage loses
+ * admin/user accounts on cold start. Refuse writes instead of silently falling back.
  */
 export function shouldBlockEphemeralWrite(input: {
   isVercel: boolean;
+  isProduction?: boolean;
   dbConfigured: boolean;
   dbConnected: boolean;
 }): { blocked: boolean; error?: string } {
-  if (!input.isVercel) {
+  if (!input.isVercel && !input.isProduction) {
     return { blocked: false };
   }
   if (!input.dbConfigured) {
     return {
       blocked: true,
       error:
-        'Vercel sunucusuz ortamda geçici JSON dosyasıyla kayıt yapılamaz. Verilerin ve yönetici hesabının sıfırlanmaması için Supabase PostgreSQL (DATABASE_URL) ortam değişkenini ayarlayın ve db/schema.sql dosyasını çalıştırın.',
+        'Üretim/Vercel ortamında geçici JSON veya /tmp depolamasına geri dönülemez. Verilerin ve yönetici hesabının sıfırlanmaması için Supabase PostgreSQL (DATABASE_URL) ortam değişkenini ayarlayın ve db/schema.sql dosyasını çalıştırın.',
     };
   }
   if (!input.dbConnected) {
     return {
       blocked: true,
       error:
-        'Supabase PostgreSQL (DATABASE_URL) bağlantısı kurulamadı. Veri kaybını önlemek için işlem durduruldu. Lütfen bağlantı adresini ve db/schema.sql kurulumunu kontrol edin.',
+        'Supabase PostgreSQL (DATABASE_URL) bağlantısı kurulamadı. Geçici dosyaya sessizce geri dönülmesini önlemek için işlem durduruldu. Bağlantı adresini ve db/schema.sql kurulumunu kontrol edin.',
     };
   }
   return { blocked: false };

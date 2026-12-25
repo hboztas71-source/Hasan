@@ -318,7 +318,7 @@ test('checkRegistrationConflicts blocks duplicate email/phone and protects admin
   );
 });
 
-test('shouldBlockEphemeralWrite refuses writes on Vercel without connected Postgres', () => {
+test('shouldBlockEphemeralWrite refuses writes on Vercel or Production without connected Postgres', () => {
   assert.equal(
     shouldBlockEphemeralWrite({ isVercel: true, dbConfigured: false, dbConnected: false }).blocked,
     true
@@ -332,9 +332,88 @@ test('shouldBlockEphemeralWrite refuses writes on Vercel without connected Postg
     false
   );
   assert.equal(
-    shouldBlockEphemeralWrite({ isVercel: false, dbConfigured: false, dbConnected: false }).blocked,
+    shouldBlockEphemeralWrite({ isVercel: false, isProduction: true, dbConfigured: false, dbConnected: false }).blocked,
+    true
+  );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: false, isProduction: true, dbConfigured: true, dbConnected: false }).blocked,
+    true
+  );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: false, isProduction: true, dbConfigured: true, dbConnected: true }).blocked,
     false
   );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: false, isProduction: false, dbConfigured: false, dbConnected: false }).blocked,
+    false
+  );
+});
+
+test('resolvePostgresUrl supports aliases, trims whitespace, and strips matching quotes', async () => {
+  const { resolvePostgresUrl, getPostgresEnvInfo, sanitizeDbError } = await import('./postgres.ts');
+  assert.deepEqual(resolvePostgresUrl({}), { url: '', source: null });
+  assert.deepEqual(
+    resolvePostgresUrl({
+      POSTGRES_URL: '  "postgresql://user:pass@db.example.com:5432/postgres"  ',
+    }),
+    { url: 'postgresql://user:pass@db.example.com:5432/postgres', source: 'POSTGRES_URL' }
+  );
+  assert.deepEqual(
+    resolvePostgresUrl({
+      DATABASE_URL: "'postgresql://primary:secret@main.example.com:6543/postgres'",
+      POSTGRES_URL: 'postgresql://fallback:secret@fb.example.com:5432/postgres',
+    }),
+    { url: 'postgresql://primary:secret@main.example.com:6543/postgres', source: 'DATABASE_URL' }
+  );
+  assert.deepEqual(
+    resolvePostgresUrl({
+      SUPABASE_DB_URL: 'postgres://supa:pass@aws.pooler.supabase.com:6543/postgres',
+    }),
+    { url: 'postgres://supa:pass@aws.pooler.supabase.com:6543/postgres', source: 'SUPABASE_DB_URL' }
+  );
+
+  const info = getPostgresEnvInfo({
+    DATABASE_URL: '"postgresql://supersecretuser:supersecretpass@aws-0-eu.pooler.supabase.com:6543/postgres"',
+  });
+  assert.equal(info.configured, true);
+  assert.equal(info.source, 'DATABASE_URL');
+  assert.equal(info.schemeValid, true);
+  assert.equal(info.sslEnabled, true);
+  assert.equal(info.host, 'aws-0-eu.pooler.supabase.com');
+  assert.equal(info.port, '6543');
+  assert.equal(JSON.stringify(info).includes('supersecret'), false);
+
+  const sanitized = sanitizeDbError(
+    new Error('connect ECONNREFUSED postgresql://admin:myTopSecretPass@db.host:5432/postgres password=myTopSecretPass')
+  );
+  assert.equal(sanitized.includes('myTopSecretPass'), false);
+  assert.ok(sanitized.includes('***:***@'));
+  assert.ok(sanitized.includes('password=***'));
+});
+
+test('initPostgres and getStorageMode honestly report failure for unreachable host and never return tmp', async () => {
+  const prevUrl = process.env.DATABASE_URL;
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.DATABASE_URL = 'postgresql://fakeuser:fakepass@127.0.0.1:1/postgres';
+  delete process.env.NODE_ENV;
+
+  try {
+    const pgMod = await import('./postgres.ts');
+    const status = await pgMod.initPostgres();
+    assert.equal(status.configured, true);
+    assert.equal(status.connected, false);
+    assert.equal(status.envSource, 'DATABASE_URL');
+    assert.ok(status.error && !status.error.includes('fakepass'));
+    assert.equal(pgMod.getStorageMode(), 'postgres_error');
+    assert.notEqual(pgMod.getStorageMode(), 'tmp');
+  } finally {
+    if (prevUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevUrl;
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
+    const pgMod = await import('./postgres.ts');
+    await pgMod.initPostgres();
+  }
 });
 
 test('admin credential, admin user, and session token survive simulated restart with persistent secret', async () => {

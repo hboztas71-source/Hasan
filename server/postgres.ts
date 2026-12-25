@@ -19,13 +19,114 @@ import { maskPhoneE164 } from './authUtils.ts';
 const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
+let poolUrl: string | null = null;
 let lastConnected = false;
 let lastError: string | undefined;
+let lastErrorCode: string | undefined;
+let lastEnvSource: string | null = null;
 let hydratedOnce = false;
 let hydratePromise: Promise<boolean> | null = null;
 
+const POSTGRES_URL_ENV_KEYS = [
+  'DATABASE_URL',
+  'POSTGRES_URL',
+  'POSTGRES_PRISMA_URL',
+  'POSTGRES_URL_NON_POOLING',
+  'SUPABASE_DB_URL',
+] as const;
+
+export function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+export function resolvePostgresUrl(env: NodeJS.ProcessEnv = process.env): {
+  url: string;
+  source: string | null;
+} {
+  for (const key of POSTGRES_URL_ENV_KEYS) {
+    const raw = env[key];
+    if (typeof raw !== 'string') continue;
+    const cleaned = stripSurroundingQuotes(raw);
+    if (cleaned.length > 0) {
+      return { url: cleaned, source: key };
+    }
+  }
+  return { url: '', source: null };
+}
+
+export function sanitizeDbError(raw: unknown): string {
+  const message = raw instanceof Error ? raw.message : String(raw ?? 'Bilinmeyen veritabanı hatası');
+  return message
+    .replace(/(postgres(?:ql)?:\/\/)[^@\s/]+@/gi, '$1***:***@')
+    .replace(/password\s*=\s*[^\s&;]+/gi, 'password=***')
+    .slice(0, 400);
+}
+
 export function getPostgresUrl(): string {
-  return (process.env.DATABASE_URL ?? '').trim();
+  return resolvePostgresUrl().url;
+}
+
+export function getPostgresEnvInfo(env: NodeJS.ProcessEnv = process.env): {
+  configured: boolean;
+  source: string | null;
+  schemeValid: boolean;
+  sslEnabled: boolean;
+  host: string | null;
+  port: string | null;
+  parseError?: string;
+} {
+  const { url, source } = resolvePostgresUrl(env);
+  if (!url) {
+    return {
+      configured: false,
+      source: null,
+      schemeValid: false,
+      sslEnabled: false,
+      host: null,
+      port: null,
+    };
+  }
+  if (!/^postgres(?:ql)?:\/\//i.test(url)) {
+    return {
+      configured: true,
+      source,
+      schemeValid: false,
+      sslEnabled: false,
+      host: null,
+      port: null,
+      parseError: 'Bağlantı adresi postgres:// veya postgresql:// ile başlamalıdır.',
+    };
+  }
+  try {
+    const parsed = new URL(url);
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    return {
+      configured: true,
+      source,
+      schemeValid: true,
+      sslEnabled: !isLocal,
+      host: parsed.hostname || null,
+      port: parsed.port || '5432',
+    };
+  } catch {
+    return {
+      configured: true,
+      source,
+      schemeValid: false,
+      sslEnabled: false,
+      host: null,
+      port: null,
+      parseError: 'Bağlantı adresi URL formatında ayrıştırılamadı (özel karakterler varsa URL-encode edilmelidir).',
+    };
+  }
 }
 
 export function isVercelRuntime(): boolean {
@@ -40,6 +141,20 @@ export function isPostgresConnected(): boolean {
   return Boolean(pool && lastConnected);
 }
 
+export function isPostgresHydrated(): boolean {
+  return hydratedOnce;
+}
+
+export type StorageMode = 'postgres' | 'postgres_error' | 'blocked_production' | 'local_file';
+
+export function getStorageMode(): StorageMode {
+  const { url } = resolvePostgresUrl();
+  if (url) {
+    return lastConnected ? 'postgres' : 'postgres_error';
+  }
+  return isProductionRuntime() ? 'blocked_production' : 'local_file';
+}
+
 export function getMissingPersistentEnvVars(): string[] {
   const missing: string[] = [];
   if (!getPostgresUrl()) missing.push('DATABASE_URL');
@@ -49,7 +164,7 @@ export function getMissingPersistentEnvVars(): string[] {
 }
 
 export function getDatabaseStatus(): DatabaseStatus {
-  const url = getPostgresUrl();
+  const { url, source } = resolvePostgresUrl();
   const isVercel = isVercelRuntime();
   const isProd = isProductionRuntime();
   const missingEnvVars = getMissingPersistentEnvVars();
@@ -60,11 +175,12 @@ export function getDatabaseStatus(): DatabaseStatus {
       configured: false,
       connected: false,
       isVercel,
+      envSource: null,
       missingEnvVars,
       persistentWarning: isVercel
-        ? 'Vercel sunucusuz ortamda DATABASE_URL tanımlı değil! Geçici JSON dosyasıyla kayıt yapılamaz; yönetici ve üye hesaplarının sıfırlanmaması için Supabase PostgreSQL bağlantısı zorunludur.'
+        ? 'Vercel sunucusuz ortamda DATABASE_URL tanımlı değil! Geçici JSON dosyasına sessiz geri dönüş engellendi; Supabase PostgreSQL bağlantısı zorunludur.'
         : isProd
-          ? 'Canlı ortamda DATABASE_URL tanımlı değil. Verilerin ve yönetici hesabının kalıcı olması için Supabase PostgreSQL bağlantısı zorunludur.'
+          ? 'Üretim ortamında DATABASE_URL tanımlı değil! Geçici dosyaya sessiz geri dönüş engellendi; Supabase PostgreSQL bağlantısı zorunludur.'
           : 'Yerel geliştirme modu (data/baronbet-db.json). Bu ortam Supabase PostgreSQL\'e bağlı değildir; canlı yayın için DATABASE_URL ve SESSION_SECRET ekleyin.',
     };
   }
@@ -73,29 +189,57 @@ export function getDatabaseStatus(): DatabaseStatus {
     configured: true,
     connected: lastConnected,
     isVercel,
+    envSource: lastEnvSource ?? source,
+    errorCode: lastErrorCode,
     missingEnvVars,
     error: lastError,
     persistentWarning: !lastConnected
-      ? 'DATABASE_URL tanımlı ancak PostgreSQL bağlantısı doğrulanamadı. db/schema.sql dosyasını Supabase SQL Editor\'de çalıştırıp bağlantı adresini kontrol edin.'
+      ? `PostgreSQL bağlantısı doğrulanamadı (${lastEnvSource ?? source ?? 'DATABASE_URL'}${lastErrorCode ? ` / ${lastErrorCode}` : ''}). db/schema.sql dosyasını Supabase SQL Editor'de çalıştırıp bağlantı adresini ve ağ ayarlarını kontrol edin. Üretimde geçici dosyaya sessiz geri dönüş engellidir.`
       : missingEnvVars.includes('SESSION_SECRET')
         ? 'PostgreSQL bağlı ancak SESSION_SECRET ayarlanmadığı için sunucu yeniden başladığında admin ve üye oturumları kapanır.'
         : undefined,
   };
 }
 
+function resetPool(): void {
+  if (pool) {
+    const stale = pool;
+    pool = null;
+    poolUrl = null;
+    stale.end().catch(() => undefined);
+  }
+}
+
 export async function initPostgres(): Promise<DatabaseStatus> {
-  const url = getPostgresUrl();
+  const { url, source } = resolvePostgresUrl();
+  lastEnvSource = source;
   if (!url) {
+    resetPool();
     lastConnected = false;
     lastError = undefined;
+    lastErrorCode = undefined;
     hydratedOnce = false;
     return getDatabaseStatus();
   }
+
+  const envInfo = getPostgresEnvInfo();
+  if (!envInfo.schemeValid) {
+    resetPool();
+    lastConnected = false;
+    lastErrorCode = 'INVALID_DATABASE_URL';
+    lastError = sanitizeDbError(envInfo.parseError ?? 'Geçersiz PostgreSQL bağlantı adresi.');
+    hydratedOnce = false;
+    console.error(`[BARONBET PG] Invalid URL (source=${source}, code=${lastErrorCode}):`, lastError);
+    return getDatabaseStatus();
+  }
+
   try {
-    if (!pool) {
+    if (!pool || poolUrl !== url) {
+      resetPool();
+      poolUrl = url;
       pool = new Pool({
         connectionString: url,
-        ssl: url.includes('localhost') || url.includes('127.0.0.1') ? false : { rejectUnauthorized: false },
+        ssl: envInfo.sslEnabled ? { rejectUnauthorized: false } : false,
         max: 5,
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 6000,
@@ -104,10 +248,21 @@ export async function initPostgres(): Promise<DatabaseStatus> {
     await pool.query('SELECT 1');
     lastConnected = true;
     lastError = undefined;
+    lastErrorCode = undefined;
   } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : undefined;
     lastConnected = false;
-    lastError = err instanceof Error ? err.message : String(err);
-    console.error('[BARONBET PG] Connection failed:', lastError);
+    lastErrorCode = code;
+    lastError = sanitizeDbError(err);
+    hydratedOnce = false;
+    console.error(
+      `[BARONBET PG] Connection failed (source=${source}, host=${envInfo.host ?? 'unknown'}, code=${code ?? 'UNKNOWN'}):`,
+      lastError
+    );
+    resetPool();
   }
   return getDatabaseStatus();
 }
@@ -117,7 +272,7 @@ async function querySafe(text: string, params: unknown[]): Promise<pg.QueryResul
   try {
     return await pool.query(text, params);
   } catch (err) {
-    console.error('[BARONBET PG] Query error:', err instanceof Error ? err.message : err);
+    console.error('[BARONBET PG] Query error:', sanitizeDbError(err));
     return null;
   }
 }
@@ -350,8 +505,16 @@ export async function hydrateFromPostgres(db: DatabaseSchema): Promise<boolean> 
     hydratedOnce = true;
     return true;
   } catch (err) {
-    lastError = err instanceof Error ? err.message : String(err);
-    console.error('[BARONBET PG] Hydration failed (is db/schema.sql applied?):', lastError);
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+        ? (err as { code: string }).code
+        : undefined;
+    lastErrorCode = code;
+    lastError = sanitizeDbError(err);
+    console.error(
+      `[BARONBET PG] Hydration failed (is db/schema.sql applied?, code=${code ?? 'UNKNOWN'}):`,
+      lastError
+    );
     return false;
   }
 }

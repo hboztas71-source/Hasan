@@ -315,6 +315,11 @@ function parseDbJson(raw: string): DatabaseSchema {
 
 export function loadDb(): DatabaseSchema {
   if (dbCache) return dbCache;
+  // On Vercel serverless, never touch the read-only filesystem or /tmp; hydrate from PostgreSQL instead.
+  if (isVercelRuntime()) {
+    dbCache = createEmptyDb();
+    return dbCache;
+  }
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
     if (fs.existsSync(DB_BACKUP_FILE)) {
@@ -353,9 +358,13 @@ export function isVercelRuntime(): boolean {
   return process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
 }
 
+export function isProductionRuntime(): boolean {
+  return process.env.NODE_ENV === 'production' || isVercelRuntime();
+}
+
 function persistDbSync(db: DatabaseSchema) {
-  // Never rely on or crash on read-only Vercel serverless filesystem; PostgreSQL is authoritative in serverless.
-  if (isVercelRuntime()) {
+  // Never silently write to ephemeral local JSON or /tmp in production or Vercel serverless.
+  if (isProductionRuntime()) {
     return;
   }
   ensureDir();
