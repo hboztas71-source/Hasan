@@ -17,6 +17,8 @@ import {
   Ticket,
   Sparkles,
   ChevronRight,
+  Send,
+  Database,
 } from 'lucide-react';
 import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
 import {
@@ -27,6 +29,7 @@ import {
 } from './shared/arcadeCatalog.ts';
 import type {
   AdminSetupState,
+  DatabaseStatus,
   LobbyCategory,
   PublicGameStatus,
   SlotCategory,
@@ -87,6 +90,7 @@ const DEFAULT_SETTINGS: SystemSettings = {
   maintenanceMode: false,
   entertainmentNotice:
     'BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir.',
+  supportTelegram: '',
 };
 
 const CATEGORY_TABS: Array<{ id: 'all' | SlotCategory; label: string }> = [
@@ -131,6 +135,8 @@ export default function App() {
   const [musicMuted, setMusicMuted] = useState(true);
   const [walletTab, setWalletTab] = useState<'deposit' | 'withdraw' | 'sell' | 'iban'>('deposit');
   const [backendUnavailable, setBackendUnavailable] = useState(false);
+  const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
+  const [sessionSecretPersistent, setSessionSecretPersistent] = useState<boolean>(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -161,6 +167,12 @@ export default function App() {
         }
         if (res.smsStatus && typeof res.smsStatus === 'object') {
           setSmsStatus(res.smsStatus);
+        }
+        if (res.dbStatus && typeof res.dbStatus === 'object') {
+          setDbStatus(res.dbStatus);
+        }
+        if (typeof res.sessionSecretPersistent === 'boolean') {
+          setSessionSecretPersistent(res.sessionSecretPersistent);
         }
         if (typeof res.token === 'string' && res.token) {
           setAuthToken(res.token);
@@ -558,7 +570,25 @@ export default function App() {
           <span className="inline-flex items-center gap-2 justify-center flex-wrap">
             <AlertCircle className="w-4 h-4 text-[#f5c542] shrink-0" />
             <span>
-              Sunucu API bağlantısı şu anda bağlı değil — 20 slot oyununu inceleyebilirsin; giriş, kayıt, dönüş ve cüzdan işlemleri için backend sunucusunun bağlı olması gerekir.
+              Sunucu API bağlantısı şu anda bağlı değil — 22 slot ve 9 özel oyunu inceleyebilirsin; giriş, kayıt, dönüş ve cüzdan işlemleri için backend sunucusunun bağlı olması gerekir.
+            </span>
+          </span>
+        </div>
+      )}
+
+      {!backendUnavailable && dbStatus && !dbStatus.connected && (
+        <div
+          role="status"
+          className="bg-[#241608]/95 border-b border-[#f59e0b]/45 px-4 py-2 text-center text-xs text-[#fde68a]"
+        >
+          <span className="inline-flex items-start sm:items-center gap-2 justify-center text-left sm:text-center max-w-4xl mx-auto">
+            <Database className="w-3.5 h-3.5 text-[#f59e0b] shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              <strong>Kalıcı Veritabanı Bağlı Değil:</strong>{' '}
+              {dbStatus.persistentWarning ?? 'Supabase PostgreSQL (DATABASE_URL) ayarlanmadığı için veriler kalıcı olarak saklanmıyor.'}
+              {!sessionSecretPersistent &&
+                !(dbStatus.persistentWarning ?? '').includes('SESSION_SECRET') &&
+                ' · SESSION_SECRET eksik.'}
             </span>
           </span>
         </div>
@@ -660,6 +690,8 @@ export default function App() {
             <AdminPanel
               user={user}
               adminSetup={adminSetup}
+              dbStatus={dbStatus}
+              sessionSecretPersistent={sessionSecretPersistent}
               onAuthUpdated={(updatedUser, setup) => {
                 setUser(updatedUser);
                 if (setup) setAdminSetup(setup);
@@ -1066,35 +1098,72 @@ export default function App() {
 
       {/* Footer */}
       {view !== 'game' && view !== 'special' && (
-        <footer className="border-t border-white/10 bg-[#06070d] pb-20 lg:pb-6 pt-8">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <BaronCrownLogo className="w-6 h-6" />
-                <span className="font-display text-base font-bold text-gold-gradient">BARONBET</span>
+        <footer className="border-t border-white/10 bg-[#06070d] pb-20 lg:pb-8 pt-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+            {/* Destek / Admin Telegram Section */}
+            <div className="rounded-2xl bg-[#0b1021] border border-[#38bdf8]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#38bdf8]/15 border border-[#38bdf8]/35 flex items-center justify-center text-[#38bdf8] shrink-0">
+                  <Send className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-sm sm:text-base font-bold text-white">
+                    Destek (Admin Telegram)
+                  </h2>
+                  {settings.supportTelegram && /^@[a-zA-Z0-9_]{5,32}$/.test(settings.supportTelegram) ? (
+                    <p className="text-xs text-[#cbd5e1] mt-0.5 break-all">
+                      Sorun ve talepleriniz için resmi yönetici Telegram adresi:{' '}
+                      <span className="font-mono-num font-semibold text-[#7dd3fc]">{settings.supportTelegram}</span>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-[#94a3b8] mt-0.5">
+                      Admin Telegram destek adresi henüz tanımlanmadı. Yönetici Paneli → Sistem Ayarları bölümünden veya ADMIN_TELEGRAM ayarından eklenebilir.
+                    </p>
+                  )}
+                </div>
               </div>
-              <p className="text-xs text-[#94a3b8] max-w-2xl leading-relaxed">
-                {settings.entertainmentNotice}
-              </p>
+              {settings.supportTelegram && /^@[a-zA-Z0-9_]{5,32}$/.test(settings.supportTelegram) && (
+                <a
+                  href={`https://t.me/${settings.supportTelegram.slice(1)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] px-4 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Telegram&apos;da Yaz
+                </a>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#a8b0c6]">
-              <button onClick={() => navigate('home')} className="hover:text-[#f5c542] cursor-pointer">
-                Ana Sayfa
-              </button>
-              <button onClick={() => navigate('games')} className="hover:text-[#f5c542] cursor-pointer">
-                Slot Oyunları
-              </button>
-              <button onClick={() => openSpecialGame('bombing-fishing')} className="hover:text-[#38bdf8] cursor-pointer">
-                Balık Avı
-              </button>
-              <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
-                <Store className="w-3.5 h-3.5" />
-                Satıcı Paneli
-              </button>
-              <button onClick={() => navigate('admin')} className="hover:text-[#c084fc] flex items-center gap-1 cursor-pointer">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Yönetici Paneli
-              </button>
+
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <BaronCrownLogo className="w-6 h-6" />
+                  <span className="font-display text-base font-bold text-gold-gradient">BARONBET</span>
+                </div>
+                <p className="text-xs text-[#94a3b8] max-w-2xl leading-relaxed">
+                  {settings.entertainmentNotice}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs text-[#a8b0c6]">
+                <button onClick={() => navigate('home')} className="hover:text-[#f5c542] cursor-pointer">
+                  Ana Sayfa
+                </button>
+                <button onClick={() => navigate('games')} className="hover:text-[#f5c542] cursor-pointer">
+                  Slot Oyunları
+                </button>
+                <button onClick={() => openSpecialGame('bombing-fishing')} className="hover:text-[#38bdf8] cursor-pointer">
+                  Balık Avı
+                </button>
+                <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
+                  <Store className="w-3.5 h-3.5" />
+                  Satıcı Paneli
+                </button>
+                <button onClick={() => navigate('admin')} className="hover:text-[#c084fc] flex items-center gap-1 cursor-pointer">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Yönetici Paneli
+                </button>
+              </div>
             </div>
           </div>
         </footer>

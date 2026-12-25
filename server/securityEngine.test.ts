@@ -4,12 +4,15 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  checkRegistrationConflicts,
   checkWelcomeBonusEligibility,
   evaluateSignupRisk,
   generateSixDigitCode,
   hashOtpCode,
   hashSignal,
   isSessionInvalidatedByPasswordReset,
+  normalizeTelegramSupportUrl,
+  shouldBlockEphemeralWrite,
   verifyOtpCodeHash,
 } from './securityEngine.ts';
 import { getEmailStatus } from './emailProvider.ts';
@@ -248,3 +251,165 @@ test('concurrent welcome bonus claims grant EXACTLY ONCE via withDbWrite queue',
     // ignore cleanup
   }
 });
+
+test('normalizeTelegramSupportUrl accepts valid handles/t.me links and rejects unsafe URLs', () => {
+  assert.deepEqual(normalizeTelegramSupportUrl('@baronbet_destek'), {
+    valid: true,
+    handle: '@baronbet_destek',
+    url: 'https://t.me/baronbet_destek',
+  });
+  assert.deepEqual(normalizeTelegramSupportUrl('https://t.me/BaronBetSupport'), {
+    valid: true,
+    handle: '@BaronBetSupport',
+    url: 'https://t.me/BaronBetSupport',
+  });
+  assert.deepEqual(normalizeTelegramSupportUrl('   '), {
+    valid: true,
+    handle: null,
+    url: null,
+  });
+  assert.equal(normalizeTelegramSupportUrl('javascript:alert(1)').valid, false);
+  assert.equal(normalizeTelegramSupportUrl('http://t.me/baronbet').valid, false);
+  assert.equal(normalizeTelegramSupportUrl('https://evil.com/baronbet').valid, false);
+  assert.equal(normalizeTelegramSupportUrl('https://t.me/baronbet?start=1').valid, false);
+  assert.equal(normalizeTelegramSupportUrl('@ab').valid, false);
+});
+
+test('checkRegistrationConflicts blocks duplicate email/phone and protects admin accounts', () => {
+  const existing = [
+    {
+      id: 'adm_1',
+      usernameLower: 'baronadmin',
+      emailLower: 'admin@baronbet.local',
+      phoneE164: '+905550001122',
+      role: 'admin' as const,
+    },
+    {
+      id: 'usr_1',
+      usernameLower: 'oyuncu1',
+      emailLower: 'oyuncu1@example.com',
+      phoneE164: '+905551112233',
+      role: 'user' as const,
+    },
+  ];
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'baronadmin', emailLower: 'x@y.com' }).code,
+    'PROTECTED_ADMIN'
+  );
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'yeni', emailLower: 'ADMIN@baronbet.local' }).code,
+    'PROTECTED_ADMIN'
+  );
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'yeni', emailLower: 'yeni@x.com', phoneE164: '+905550001122' }).code,
+    'PROTECTED_ADMIN'
+  );
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'yeni', emailLower: 'oyuncu1@example.com' }).code,
+    'DUPLICATE_EMAIL'
+  );
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'yeni', emailLower: 'farkli@example.com', phoneE164: '+905551112233' }).code,
+    'DUPLICATE_PHONE'
+  );
+  assert.equal(
+    checkRegistrationConflicts(existing, { usernameLower: 'yeni2', emailLower: 'yeni2@example.com', phoneE164: '+905559990000' }).ok,
+    true
+  );
+});
+
+test('shouldBlockEphemeralWrite refuses writes on Vercel without connected Postgres', () => {
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: true, dbConfigured: false, dbConnected: false }).blocked,
+    true
+  );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: true, dbConfigured: true, dbConnected: false }).blocked,
+    true
+  );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: true, dbConfigured: true, dbConnected: true }).blocked,
+    false
+  );
+  assert.equal(
+    shouldBlockEphemeralWrite({ isVercel: false, dbConfigured: false, dbConnected: false }).blocked,
+    false
+  );
+});
+
+test('admin credential, admin user, and session token survive simulated restart with persistent secret', async () => {
+  const tmpFile = path.join(os.tmpdir(), `baronbet-admin-persist-${Date.now()}.json`);
+  const prevDb = process.env.BARONBET_DB_FILE;
+  const prevSecret = process.env.SESSION_SECRET;
+  const prevVercel = process.env.VERCEL;
+  process.env.BARONBET_DB_FILE = tmpFile;
+  process.env.SESSION_SECRET = 'test-persistent-secret-key-at-least-32-chars';
+  delete process.env.VERCEL;
+
+  try {
+    const store1 = (await import(`./store.ts?adm1=${Date.now()}`)) as typeof import('./store.ts');
+    const pw = store1.hashPassword('GucluAdminSifresi99!');
+    let token = '';
+
+    await store1.withDbWrite((db) => {
+      const now = new Date().toISOString();
+      const adminUser: import('./store.ts').StoredUser = {
+        id: 'adm_persist_1',
+        username: 'BaronOwner',
+        usernameLower: 'baronowner',
+        email: 'owner@baronbet.local',
+        emailLower: 'owner@baronbet.local',
+        emailVerified: true,
+        passwordHash: pw.hash,
+        passwordSalt: pw.salt,
+        avatarUrl: 'preset:crown-gold',
+        role: 'admin',
+        status: 'active',
+        chips: 10000,
+        favorites: [],
+        createdAt: now,
+        lastActiveAt: now,
+        lastDailyBonusAt: null,
+        totalSpins: 0,
+        totalWon: 0,
+        totalWagered: 0,
+        biggestWin: 0,
+      };
+      db.users.push(adminUser);
+      db.adminCredential = {
+        hash: pw.hash,
+        salt: pw.salt,
+        claimedAt: now,
+        claimedByUserId: adminUser.id,
+        claimedByUsername: adminUser.username,
+      };
+      db.settings.supportTelegram = '@baronbet_destek';
+      token = store1.signSessionToken(adminUser);
+    });
+
+    // Simulate cold restart by loading a fresh store module instance against the same DB file
+    const store2 = (await import(`./store.ts?adm2=${Date.now()}`)) as typeof import('./store.ts');
+    const reloaded = store2.loadDb();
+    assert.ok(reloaded.adminCredential, 'adminCredential must survive restart');
+    assert.equal(reloaded.adminCredential?.claimedByUserId, 'adm_persist_1');
+    assert.equal(reloaded.settings.supportTelegram, '@baronbet_destek');
+    const adminReloaded = reloaded.users.find((u) => u.id === 'adm_persist_1');
+    assert.equal(adminReloaded?.role, 'admin');
+    const verified = store2.verifySessionToken(token);
+    assert.equal(verified?.sub, 'adm_persist_1');
+    assert.equal(verified?.role, 'admin');
+  } finally {
+    if (prevDb === undefined) delete process.env.BARONBET_DB_FILE;
+    else process.env.BARONBET_DB_FILE = prevDb;
+    if (prevSecret === undefined) delete process.env.SESSION_SECRET;
+    else process.env.SESSION_SECRET = prevSecret;
+    if (prevVercel !== undefined) process.env.VERCEL = prevVercel;
+    try {
+      fs.unlinkSync(tmpFile);
+      fs.unlinkSync(`${tmpFile}.bak`);
+    } catch {
+      // ignore cleanup
+    }
+  }
+});
+

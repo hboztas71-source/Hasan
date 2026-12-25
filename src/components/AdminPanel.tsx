@@ -19,12 +19,14 @@ import {
   ShieldAlert,
   Database,
   Mail,
+  Send,
 } from 'lucide-react';
 import { SLOT_GAMES } from '../shared/gamesCatalog.ts';
 import type {
   AdminOverview,
   AdminSecurityOverview,
   AdminSetupState,
+  DatabaseStatus,
   DepositOrder,
   PublicGameStatus,
   SellerTransactionRecord,
@@ -37,6 +39,8 @@ import { UserAvatar } from './SlotGlyphs.tsx';
 interface AdminPanelProps {
   user: UserPublic | null;
   adminSetup: AdminSetupState;
+  dbStatus?: DatabaseStatus | null;
+  sessionSecretPersistent?: boolean;
   onAuthUpdated: (user: UserPublic, setup?: AdminSetupState) => void;
   onStatusesUpdated: (statuses: Record<string, PublicGameStatus>) => void;
   onSettingsUpdated: (settings: SystemSettings) => void;
@@ -46,6 +50,8 @@ interface AdminPanelProps {
 export function AdminPanel({
   user,
   adminSetup,
+  dbStatus,
+  sessionSecretPersistent,
   onAuthUpdated,
   onStatusesUpdated,
   onSettingsUpdated,
@@ -392,6 +398,30 @@ export function AdminPanel({
             </div>
           </div>
 
+          {dbStatus && (!dbStatus.connected || sessionSecretPersistent === false) && (
+            <div className="mb-3 rounded-xl bg-[#f59e0b]/12 border border-[#f59e0b]/40 p-3 text-xs text-[#fde68a] space-y-1">
+              <p className="font-semibold flex items-center gap-1.5">
+                <Database className="w-3.5 h-3.5 shrink-0" />
+                Kalıcılık Uyarısı (Eksik Sunucu Ayarı)
+              </p>
+              {!dbStatus.connected && (
+                <p className="text-[#cbd5e1] leading-relaxed">
+                  {dbStatus.persistentWarning ?? 'Supabase PostgreSQL (DATABASE_URL) bağlı değil.'}
+                </p>
+              )}
+              {sessionSecretPersistent === false && (
+                <p className="text-[#cbd5e1] leading-relaxed">
+                  SESSION_SECRET tanımlı değil: sunucu yeniden başladığında yönetici ve üye oturumları sıfırlanır.
+                </p>
+              )}
+              {(dbStatus.missingEnvVars?.length ?? 0) > 0 && (
+                <p className="font-mono-num text-[11px] text-[#fde68a]">
+                  Eksik değişkenler: {dbStatus.missingEnvVars?.join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+
           {error && (
             <p className="mb-3 text-xs text-[#fecaca] bg-[#ef4444]/15 border border-[#ef4444]/35 rounded-xl px-3 py-2">
               {error}
@@ -509,7 +539,7 @@ export function AdminPanel({
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-gold-gradient">Yönetici Paneli</h1>
           <p className="text-sm text-[#a8b0c6] mt-0.5">
-            Kullanıcı hesapları, 3 satıcı yönetimi, sanal TL bakiyeleri, 20 oyun durumu ve sistem ayarları
+            Kullanıcı hesapları, 3 satıcı yönetimi, sanal TL bakiyeleri, 22 slot + 9 özel oyun ve sistem ayarları
           </p>
         </div>
         <button
@@ -1231,6 +1261,24 @@ export function AdminPanel({
             />
           </div>
 
+          <div>
+            <label className="flex items-center gap-1.5 text-xs text-[#cbd5e1] mb-1">
+              <Send className="w-3.5 h-3.5 text-[#38bdf8]" />
+              Destek Admin Telegram Adresi
+            </label>
+            <input
+              type="text"
+              maxLength={120}
+              value={settingsForm.supportTelegram ?? ''}
+              onChange={(e) => setSettingsForm({ ...settingsForm, supportTelegram: e.target.value })}
+              placeholder="@kullaniciadi veya https://t.me/kullaniciadi"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#38bdf8] outline-none text-sm text-white"
+            />
+            <p className="text-[11px] text-[#94a3b8] mt-1">
+              Sitenin Destek bölümünde görünür. Yalnızca geçerli @kullaniciadi veya https://t.me/kullaniciadi formatı kabul edilir.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-[#cbd5e1] mb-1">Yeni Üye Başlangıç Bakiyesi (TL)</label>
@@ -1319,6 +1367,11 @@ export function AdminPanel({
               </p>
               {securityData?.dbStatus.persistentWarning && (
                 <p className="text-[11px] text-[#cbd5e1] mt-1">{securityData.dbStatus.persistentWarning}</p>
+              )}
+              {(securityData?.dbStatus.missingEnvVars?.length ?? 0) > 0 && (
+                <p className="text-[11px] font-mono-num text-[#fde68a] mt-1">
+                  Eksik: {securityData?.dbStatus.missingEnvVars?.join(', ')}
+                </p>
               )}
             </div>
             <div className="rounded-2xl bg-[#101529] border border-white/10 p-4">

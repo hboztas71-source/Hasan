@@ -1,49 +1,85 @@
 import pg from 'pg';
 import type {
   AccountAppeal,
+  AccountStatus,
   AdminAuditLog,
   ChipTransaction,
   DatabaseStatus,
+  PublicGameStatus,
+  ReviewStatus,
+  RiskLevel,
   RiskSignal,
+  SystemSettings,
+  UserRole,
   WelcomeBonusGrant,
 } from '../src/shared/types.ts';
-import type { EmailOtpChallenge, StoredUser } from './store.ts';
+import type { DatabaseSchema, EmailOtpChallenge, StoredUser } from './store.ts';
+import { maskPhoneE164 } from './authUtils.ts';
 
 const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
 let lastConnected = false;
 let lastError: string | undefined;
+let hydratedOnce = false;
+let hydratePromise: Promise<boolean> | null = null;
 
 export function getPostgresUrl(): string {
   return (process.env.DATABASE_URL ?? '').trim();
 }
 
+export function isVercelRuntime(): boolean {
+  return process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+}
+
 export function isProductionRuntime(): boolean {
-  return process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  return process.env.NODE_ENV === 'production' || isVercelRuntime();
+}
+
+export function isPostgresConnected(): boolean {
+  return Boolean(pool && lastConnected);
+}
+
+export function getMissingPersistentEnvVars(): string[] {
+  const missing: string[] = [];
+  if (!getPostgresUrl()) missing.push('DATABASE_URL');
+  const secret = (process.env.SESSION_SECRET ?? '').trim();
+  if (secret.length < 16) missing.push('SESSION_SECRET');
+  return missing;
 }
 
 export function getDatabaseStatus(): DatabaseStatus {
   const url = getPostgresUrl();
+  const isVercel = isVercelRuntime();
   const isProd = isProductionRuntime();
+  const missingEnvVars = getMissingPersistentEnvVars();
+
   if (!url) {
     return {
       mode: 'local_file',
       configured: false,
       connected: false,
-      persistentWarning: isProd
-        ? 'Canlı ortamda DATABASE_URL tanımlı değil. Verilerin kalıcı olması için Supabase PostgreSQL bağlantısı zorunludur.'
-        : 'Yerel geliştirme dosyası (data/baronbet-db.json) aktif. Canlı yayın için Supabase PostgreSQL (DATABASE_URL) ekleyin.',
+      isVercel,
+      missingEnvVars,
+      persistentWarning: isVercel
+        ? 'Vercel sunucusuz ortamda DATABASE_URL tanımlı değil! Geçici JSON dosyasıyla kayıt yapılamaz; yönetici ve üye hesaplarının sıfırlanmaması için Supabase PostgreSQL bağlantısı zorunludur.'
+        : isProd
+          ? 'Canlı ortamda DATABASE_URL tanımlı değil. Verilerin ve yönetici hesabının kalıcı olması için Supabase PostgreSQL bağlantısı zorunludur.'
+          : 'Yerel geliştirme modu (data/baronbet-db.json). Bu ortam Supabase PostgreSQL\'e bağlı değildir; canlı yayın için DATABASE_URL ve SESSION_SECRET ekleyin.',
     };
   }
   return {
     mode: 'postgres',
     configured: true,
     connected: lastConnected,
+    isVercel,
+    missingEnvVars,
     error: lastError,
     persistentWarning: !lastConnected
-      ? 'DATABASE_URL tanımlı ancak PostgreSQL bağlantısı henüz doğrulanamadı. db/schema.sql dosyasını çalıştırıp bağlantı adresini kontrol edin.'
-      : undefined,
+      ? 'DATABASE_URL tanımlı ancak PostgreSQL bağlantısı doğrulanamadı. db/schema.sql dosyasını Supabase SQL Editor\'de çalıştırıp bağlantı adresini kontrol edin.'
+      : missingEnvVars.includes('SESSION_SECRET')
+        ? 'PostgreSQL bağlı ancak SESSION_SECRET ayarlanmadığı için sunucu yeniden başladığında admin ve üye oturumları kapanır.'
+        : undefined,
   };
 }
 
@@ -52,6 +88,7 @@ export async function initPostgres(): Promise<DatabaseStatus> {
   if (!url) {
     lastConnected = false;
     lastError = undefined;
+    hydratedOnce = false;
     return getDatabaseStatus();
   }
   try {
@@ -85,8 +122,326 @@ async function querySafe(text: string, params: unknown[]): Promise<pg.QueryResul
   }
 }
 
-export async function syncUserToPostgres(user: StoredUser): Promise<void> {
-  await querySafe(
+function rowToStoredUser(row: Record<string, unknown>): StoredUser {
+  const phoneE164 = typeof row.phone_e164 === 'string' && row.phone_e164 ? row.phone_e164 : null;
+  const role = (row.role === 'admin' || row.role === 'seller' ? row.role : 'user') as UserRole;
+  const chipStock =
+    role === 'seller'
+      ? Number(row.chip_stock ?? row.chips ?? 0)
+      : undefined;
+  const payoutFullName = typeof row.payout_full_name === 'string' ? row.payout_full_name : null;
+  const payoutMaskedIban = typeof row.payout_masked_iban === 'string' ? row.payout_masked_iban : null;
+  const payoutUpdatedAt =
+    row.payout_updated_at instanceof Date
+      ? row.payout_updated_at.toISOString()
+      : typeof row.payout_updated_at === 'string'
+        ? row.payout_updated_at
+        : new Date().toISOString();
+
+  return {
+    id: String(row.id),
+    username: String(row.username),
+    usernameLower: String(row.username_lower),
+    email: typeof row.email === 'string' ? row.email : '',
+    emailLower: typeof row.email_lower === 'string' ? row.email_lower : '',
+    emailVerified: Boolean(row.email_verified),
+    phone: phoneE164 ? maskPhoneE164(phoneE164) : null,
+    phoneE164,
+    phoneVerified: Boolean(row.phone_verified),
+    passwordHash: String(row.password_hash),
+    passwordSalt: String(row.password_salt),
+    passwordResetAt:
+      row.password_reset_at instanceof Date
+        ? row.password_reset_at.toISOString()
+        : typeof row.password_reset_at === 'string'
+          ? row.password_reset_at
+          : null,
+    avatarUrl: typeof row.avatar_url === 'string' && row.avatar_url ? row.avatar_url : 'preset:crown-gold',
+    role,
+    status: (typeof row.status === 'string' ? row.status : 'active') as AccountStatus,
+    reviewStatus: (typeof row.review_status === 'string' ? row.review_status : 'clear') as ReviewStatus,
+    riskScore: Number(row.risk_score ?? 0),
+    riskLevel: (typeof row.risk_level === 'string' ? row.risk_level : 'low') as RiskLevel,
+    riskReasons: Array.isArray(row.risk_reasons) ? (row.risk_reasons as string[]) : [],
+    restrictionReason: typeof row.restriction_reason === 'string' ? row.restriction_reason : null,
+    deviceIdHash: typeof row.device_id_hash === 'string' ? row.device_id_hash : null,
+    signupIpHash: typeof row.signup_ip_hash === 'string' ? row.signup_ip_hash : null,
+    welcomeBonusGranted: Boolean(row.welcome_bonus_granted),
+    welcomeBonusTxId: typeof row.welcome_bonus_tx_id === 'string' ? row.welcome_bonus_tx_id : null,
+    chips: role === 'seller' ? Math.max(0, Math.round(chipStock ?? 0)) : Number(row.chips ?? 0),
+    withdrawableBalance: Number(row.withdrawable_balance ?? 0),
+    ...(role === 'seller' ? { chipStock: Math.max(0, Math.round(chipStock ?? 0)) } : {}),
+    sellerLabel: typeof row.seller_label === 'string' ? row.seller_label : undefined,
+    payoutProfile:
+      payoutFullName && payoutMaskedIban
+        ? { fullName: payoutFullName, maskedIban: payoutMaskedIban, updatedAt: payoutUpdatedAt }
+        : null,
+    favorites: Array.isArray(row.favorites) ? (row.favorites as string[]) : [],
+    freeSpinsByGame:
+      row.free_spins_by_game && typeof row.free_spins_by_game === 'object'
+        ? (row.free_spins_by_game as Record<string, number>)
+        : {},
+    createdAt:
+      row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? new Date().toISOString()),
+    lastActiveAt:
+      row.last_active_at instanceof Date
+        ? row.last_active_at.toISOString()
+        : String(row.last_active_at ?? new Date().toISOString()),
+    lastDailyBonusAt:
+      row.last_daily_bonus_at instanceof Date
+        ? row.last_daily_bonus_at.toISOString()
+        : typeof row.last_daily_bonus_at === 'string'
+          ? row.last_daily_bonus_at
+          : null,
+    totalSpins: Number(row.total_spins ?? 0),
+    totalWon: Number(row.total_won ?? 0),
+    totalWagered: Number(row.total_wagered ?? 0),
+    biggestWin: Number(row.biggest_win ?? 0),
+  };
+}
+
+/**
+ * Hydrates in-memory DB cache from PostgreSQL on startup / cold start.
+ * Merges safely so existing admin/user records are NEVER wiped by a transient query error.
+ */
+export async function hydrateFromPostgres(db: DatabaseSchema): Promise<boolean> {
+  if (!pool || !lastConnected) return false;
+  try {
+    // Users (authoritative source when PostgreSQL is connected)
+    const usersRes = await pool.query('SELECT * FROM users ORDER BY created_at ASC');
+    if (usersRes.rows.length > 0) {
+      const merged = new Map<string, StoredUser>();
+      for (const u of db.users) merged.set(u.id, u);
+      for (const row of usersRes.rows) {
+        const mapped = rowToStoredUser(row as Record<string, unknown>);
+        merged.set(mapped.id, mapped);
+      }
+      db.users = Array.from(merged.values());
+    }
+
+    // Persistent Admin Credential
+    const adminRes = await querySafe('SELECT * FROM admin_credentials WHERE id = 1', []);
+    if (adminRes && adminRes.rows.length > 0) {
+      const r = adminRes.rows[0] as Record<string, unknown>;
+      db.adminCredential = {
+        hash: String(r.password_hash),
+        salt: String(r.password_salt),
+        claimedAt:
+          r.claimed_at instanceof Date ? r.claimed_at.toISOString() : String(r.claimed_at ?? new Date().toISOString()),
+        claimedByUserId: typeof r.claimed_by_user_id === 'string' ? r.claimed_by_user_id : null,
+        claimedByUsername: String(r.claimed_by_username ?? 'Admin'),
+      };
+    }
+
+    // System Settings
+    const settingsRes = await querySafe('SELECT * FROM system_settings WHERE id = 1', []);
+    if (settingsRes && settingsRes.rows.length > 0) {
+      const r = settingsRes.rows[0] as Record<string, unknown>;
+      db.settings = {
+        siteAnnouncement: String(r.site_announcement ?? db.settings.siteAnnouncement),
+        welcomeChips: Number(r.welcome_chips ?? db.settings.welcomeChips),
+        dailyBonusChips: Number(r.daily_bonus_chips ?? db.settings.dailyBonusChips),
+        minBet: Number(r.min_bet ?? db.settings.minBet),
+        maxBet: Number(r.max_bet ?? db.settings.maxBet),
+        maintenanceMode: Boolean(r.maintenance_mode),
+        entertainmentNotice: String(r.entertainment_notice ?? db.settings.entertainmentNotice),
+        supportTelegram: typeof r.support_telegram === 'string' ? r.support_telegram : db.settings.supportTelegram ?? '',
+      };
+    }
+
+    // Game Statuses
+    const gamesRes = await querySafe('SELECT id, active, total_spins FROM game_statuses', []);
+    if (gamesRes) {
+      for (const row of gamesRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        db.gameStatuses[id] = {
+          id,
+          active: Boolean(r.active),
+          totalSpins: Number(r.total_spins ?? 0),
+        };
+      }
+    }
+
+    // Revoked Sessions
+    const revRes = await querySafe(
+      'SELECT jti, expires_at FROM user_sessions WHERE revoked = TRUE AND expires_at > NOW()',
+      []
+    );
+    if (revRes) {
+      for (const row of revRes.rows) {
+        const r = row as Record<string, unknown>;
+        const expMs = r.expires_at instanceof Date ? r.expires_at.getTime() : new Date(String(r.expires_at)).getTime();
+        if (Number.isFinite(expMs)) {
+          db.revokedSessions[String(r.jti)] = expMs;
+        }
+      }
+    }
+
+    // Welcome Bonus Grants
+    const grantsRes = await querySafe('SELECT * FROM welcome_bonus_grants ORDER BY granted_at DESC LIMIT 2000', []);
+    if (grantsRes && grantsRes.rows.length > 0) {
+      const seen = new Set(db.welcomeBonusGrants.map((g) => g.id));
+      for (const row of grantsRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        if (seen.has(id)) continue;
+        db.welcomeBonusGrants.push({
+          id,
+          userId: String(r.user_id),
+          verifiedEmailLower: String(r.verified_email_lower),
+          verifiedPhoneE164: typeof r.verified_phone_e164 === 'string' ? r.verified_phone_e164 : null,
+          amount: Number(r.amount ?? 0),
+          txId: String(r.tx_id),
+          grantedAt: r.granted_at instanceof Date ? r.granted_at.toISOString() : String(r.granted_at),
+        });
+      }
+    }
+
+    // Account Appeals
+    const appealsRes = await querySafe('SELECT * FROM account_appeals ORDER BY created_at DESC LIMIT 500', []);
+    if (appealsRes && appealsRes.rows.length > 0) {
+      const seen = new Map(db.accountAppeals.map((a) => [a.id, a]));
+      for (const row of appealsRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        seen.set(id, {
+          id,
+          userId: String(r.user_id),
+          username: String(r.username),
+          reasonShown: String(r.reason_shown),
+          message: String(r.message),
+          status: (r.status === 'approved' || r.status === 'rejected' ? r.status : 'pending') as AccountAppeal['status'],
+          adminNote: typeof r.admin_note === 'string' ? r.admin_note : null,
+          resolvedBy: typeof r.resolved_by === 'string' ? r.resolved_by : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+          resolvedAt:
+            r.resolved_at instanceof Date
+              ? r.resolved_at.toISOString()
+              : typeof r.resolved_at === 'string'
+                ? r.resolved_at
+                : null,
+        });
+      }
+      db.accountAppeals = Array.from(seen.values());
+    }
+
+    // Admin Audit Logs
+    const auditRes = await querySafe('SELECT * FROM admin_audit_logs ORDER BY created_at DESC LIMIT 500', []);
+    if (auditRes && auditRes.rows.length > 0) {
+      const seen = new Set(db.adminAuditLogs.map((l) => l.id));
+      for (const row of auditRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        if (seen.has(id)) continue;
+        db.adminAuditLogs.push({
+          id,
+          adminId: String(r.admin_id),
+          adminName: String(r.admin_name),
+          action: String(r.action),
+          targetId: typeof r.target_id === 'string' ? r.target_id : null,
+          targetName: typeof r.target_name === 'string' ? r.target_name : null,
+          note: typeof r.note === 'string' ? r.note : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+        });
+      }
+    }
+
+    hydratedOnce = true;
+    return true;
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : String(err);
+    console.error('[BARONBET PG] Hydration failed (is db/schema.sql applied?):', lastError);
+    return false;
+  }
+}
+
+export async function ensurePostgresHydrated(db: DatabaseSchema): Promise<void> {
+  if (!getPostgresUrl()) return;
+  if (!lastConnected) {
+    await initPostgres();
+  }
+  if (!lastConnected || hydratedOnce) return;
+  if (!hydratePromise) {
+    hydratePromise = hydrateFromPostgres(db).finally(() => {
+      hydratePromise = null;
+    });
+  }
+  await hydratePromise;
+}
+
+export async function findUserInPostgresById(userId: string): Promise<StoredUser | null> {
+  const res = await querySafe('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
+  if (!res || res.rows.length === 0) return null;
+  return rowToStoredUser(res.rows[0] as Record<string, unknown>);
+}
+
+export async function isSessionRevokedInPostgres(jti: string): Promise<boolean> {
+  const res = await querySafe('SELECT revoked FROM user_sessions WHERE jti = $1 LIMIT 1', [jti]);
+  if (!res || res.rows.length === 0) return false;
+  return Boolean((res.rows[0] as Record<string, unknown>).revoked);
+}
+
+export async function syncAdminCredentialToPostgres(cred: {
+  hash: string;
+  salt: string;
+  claimedAt: string;
+  claimedByUserId?: string | null;
+  claimedByUsername: string;
+}): Promise<boolean> {
+  const res = await querySafe(
+    `INSERT INTO admin_credentials (id, password_hash, password_salt, claimed_at, claimed_by_user_id, claimed_by_username)
+     VALUES (1, $1, $2, $3, $4, $5)
+     ON CONFLICT (id) DO UPDATE SET
+       password_hash = EXCLUDED.password_hash,
+       password_salt = EXCLUDED.password_salt,
+       claimed_at = EXCLUDED.claimed_at,
+       claimed_by_user_id = EXCLUDED.claimed_by_user_id,
+       claimed_by_username = EXCLUDED.claimed_by_username`,
+    [cred.hash, cred.salt, cred.claimedAt, cred.claimedByUserId ?? null, cred.claimedByUsername]
+  );
+  return Boolean(res);
+}
+
+export async function syncSettingsToPostgres(settings: SystemSettings): Promise<boolean> {
+  const res = await querySafe(
+    `INSERT INTO system_settings (id, site_announcement, welcome_chips, daily_bonus_chips, min_bet, max_bet, maintenance_mode, entertainment_notice, support_telegram)
+     VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (id) DO UPDATE SET
+       site_announcement = EXCLUDED.site_announcement,
+       welcome_chips = EXCLUDED.welcome_chips,
+       daily_bonus_chips = EXCLUDED.daily_bonus_chips,
+       min_bet = EXCLUDED.min_bet,
+       max_bet = EXCLUDED.max_bet,
+       maintenance_mode = EXCLUDED.maintenance_mode,
+       entertainment_notice = EXCLUDED.entertainment_notice,
+       support_telegram = EXCLUDED.support_telegram`,
+    [
+      settings.siteAnnouncement,
+      settings.welcomeChips,
+      settings.dailyBonusChips,
+      settings.minBet,
+      settings.maxBet,
+      settings.maintenanceMode,
+      settings.entertainmentNotice,
+      settings.supportTelegram ?? null,
+    ]
+  );
+  return Boolean(res);
+}
+
+export async function syncGameStatusToPostgres(gs: PublicGameStatus): Promise<boolean> {
+  const res = await querySafe(
+    `INSERT INTO game_statuses (id, active, total_spins)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (id) DO UPDATE SET active = EXCLUDED.active, total_spins = EXCLUDED.total_spins`,
+    [gs.id, gs.active, gs.totalSpins]
+  );
+  return Boolean(res);
+}
+
+export async function syncUserToPostgres(user: StoredUser): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO users (
       id, username, username_lower, email, email_lower, email_verified,
       phone_e164, phone_verified, password_hash, password_salt, password_reset_at,
@@ -186,6 +541,7 @@ export async function syncUserToPostgres(user: StoredUser): Promise<void> {
       user.biggestWin,
     ]
   );
+  return Boolean(res);
 }
 
 export async function syncTransactionToPostgres(tx: ChipTransaction): Promise<void> {
@@ -316,7 +672,7 @@ export async function syncAuditLogToPostgres(log: AdminAuditLog): Promise<void> 
 }
 
 export async function atomicWelcomeBonusInPostgres(grant: WelcomeBonusGrant): Promise<boolean> {
-  if (!pool || !lastConnected) return true; // local file mode handles atomicity via writeQueue
+  if (!pool || !lastConnected) return true;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

@@ -279,3 +279,163 @@ export function isSessionInvalidatedByPasswordReset(
   if (!Number.isFinite(resetMs)) return false;
   return sessionIssuedAtMs < resetMs;
 }
+
+export interface TelegramSupportNormalized {
+  valid: boolean;
+  handle: string | null;
+  url: string | null;
+  error?: string;
+}
+
+/**
+ * Strictly validates an Admin Telegram support address.
+ * Accepts empty string (clears setting), "@username", "username", or "https://t.me/username".
+ * Rejects javascript:, http:, query strings, paths, or unsafe characters.
+ */
+export function normalizeTelegramSupportUrl(raw: string | null | undefined): TelegramSupportNormalized {
+  if (raw === null || raw === undefined) {
+    return { valid: true, handle: null, url: null };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: true, handle: null, url: null };
+  }
+
+  let candidate = trimmed;
+  if (/^https:\/\/(?:www\.)?(?:t\.me|telegram\.me)\//i.test(candidate)) {
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'https:') {
+        return { valid: false, handle: null, url: null, error: 'Telegram adresi yalnızca https://t.me/kullaniciadi veya @kullaniciadi olabilir.' };
+      }
+      if (parsed.search || parsed.hash) {
+        return { valid: false, handle: null, url: null, error: 'Telegram adresinde ek parametre kullanılamaz.' };
+      }
+      candidate = parsed.pathname.replace(/^\/+|\/+$/g, '');
+    } catch {
+      return { valid: false, handle: null, url: null, error: 'Geçersiz Telegram bağlantısı.' };
+    }
+  } else if (/^[a-z]+:/i.test(candidate)) {
+    return { valid: false, handle: null, url: null, error: 'Telegram adresi yalnızca @kullaniciadi veya https://t.me/kullaniciadi formatında olmalıdır.' };
+  } else if (candidate.startsWith('@')) {
+    candidate = candidate.slice(1);
+  }
+
+  if (!/^[a-zA-Z0-9_]{5,32}$/.test(candidate)) {
+    return {
+      valid: false,
+      handle: null,
+      url: null,
+      error: 'Geçerli bir Telegram kullanıcı adı girin (5-32 karakter; yalnızca harf, rakam ve alt çizgi).',
+    };
+  }
+
+  return {
+    valid: true,
+    handle: `@${candidate}`,
+    url: `https://t.me/${candidate}`,
+  };
+}
+
+export interface RegistrationConflictCandidate {
+  id: string;
+  usernameLower: string;
+  emailLower: string;
+  phoneE164?: string | null;
+  role: 'user' | 'seller' | 'admin';
+}
+
+export interface RegistrationConflictCheck {
+  ok: boolean;
+  code?: 'DUPLICATE_USERNAME' | 'DUPLICATE_EMAIL' | 'DUPLICATE_PHONE' | 'PROTECTED_ADMIN';
+  error?: string;
+}
+
+/**
+ * Ensures new user registrations strictly cannot duplicate any existing username, email, or phone
+ * (verified OR unverified when provided), and guarantees admin accounts can NEVER be overwritten.
+ */
+export function checkRegistrationConflicts(
+  existingUsers: RegistrationConflictCandidate[],
+  candidate: { usernameLower: string; emailLower: string; phoneE164?: string | null }
+): RegistrationConflictCheck {
+  const uname = candidate.usernameLower.trim().toLowerCase();
+  const email = candidate.emailLower.trim().toLowerCase();
+  const phone = candidate.phoneE164 ? candidate.phoneE164.trim() : null;
+
+  for (const u of existingUsers) {
+    if (u.usernameLower === uname) {
+      if (u.role === 'admin') {
+        return {
+          ok: false,
+          code: 'PROTECTED_ADMIN',
+          error: 'Bu kullanıcı adı korumalı yönetici hesabına aittir ve kayıt işlemiyle kullanılamaz.',
+        };
+      }
+      return {
+        ok: false,
+        code: 'DUPLICATE_USERNAME',
+        error: 'Bu kullanıcı adı zaten kullanılıyor.',
+      };
+    }
+    if (u.emailLower === email) {
+      if (u.role === 'admin') {
+        return {
+          ok: false,
+          code: 'PROTECTED_ADMIN',
+          error: 'Bu e-posta adresi korumalı yönetici hesabına aittir ve yeni hesap açılamaz.',
+        };
+      }
+      return {
+        ok: false,
+        code: 'DUPLICATE_EMAIL',
+        error: 'Bu e-posta adresi zaten başka bir hesapta kayıtlı.',
+      };
+    }
+    if (phone && u.phoneE164 && u.phoneE164 === phone) {
+      if (u.role === 'admin') {
+        return {
+          ok: false,
+          code: 'PROTECTED_ADMIN',
+          error: 'Bu telefon numarası korumalı yönetici hesabına aittir ve yeni hesap açılamaz.',
+        };
+      }
+      return {
+        ok: false,
+        code: 'DUPLICATE_PHONE',
+        error: 'Bu telefon numarası zaten başka bir hesapta kayıtlı.',
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * In serverless environments (Vercel), ephemeral JSON storage loses admin/user accounts
+ * on cold start after a few minutes. Refuse writes instead of pretending data is persistent.
+ */
+export function shouldBlockEphemeralWrite(input: {
+  isVercel: boolean;
+  dbConfigured: boolean;
+  dbConnected: boolean;
+}): { blocked: boolean; error?: string } {
+  if (!input.isVercel) {
+    return { blocked: false };
+  }
+  if (!input.dbConfigured) {
+    return {
+      blocked: true,
+      error:
+        'Vercel sunucusuz ortamda geçici JSON dosyasıyla kayıt yapılamaz. Verilerin ve yönetici hesabının sıfırlanmaması için Supabase PostgreSQL (DATABASE_URL) ortam değişkenini ayarlayın ve db/schema.sql dosyasını çalıştırın.',
+    };
+  }
+  if (!input.dbConnected) {
+    return {
+      blocked: true,
+      error:
+        'Supabase PostgreSQL (DATABASE_URL) bağlantısı kurulamadı. Veri kaybını önlemek için işlem durduruldu. Lütfen bağlantı adresini ve db/schema.sql kurulumunu kontrol edin.',
+    };
+  }
+  return { blocked: false };
+}
+

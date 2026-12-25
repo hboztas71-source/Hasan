@@ -447,6 +447,7 @@ export interface SystemSettings {
   maxBet: number;
   maintenanceMode: boolean;
   entertainmentNotice: string;
+  supportTelegram?: string;
 }
 
 export interface AdminSetupState {
@@ -585,6 +586,8 @@ export interface DatabaseStatus {
   mode: 'local_file' | 'postgres';
   configured: boolean;
   connected: boolean;
+  isVercel?: boolean;
+  missingEnvVars?: string[];
   error?: string;
   persistentWarning?: string;
 }

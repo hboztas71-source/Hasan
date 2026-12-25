@@ -73,23 +73,35 @@ import {
   EMAIL_OTP_MAX_PER_HOUR,
   EMAIL_OTP_TTL_MS,
   EMAIL_OTP_WINDOW_MS,
+  checkRegistrationConflicts,
   checkWelcomeBonusEligibility,
   evaluateSignupRisk,
   generateSixDigitCode,
   hashOtpCode as hashEmailOtp,
   hashSignal,
+  normalizeTelegramSupportUrl,
+  shouldBlockEphemeralWrite,
   verifyOtpCodeHash as verifyEmailOtpHash,
 } from './server/securityEngine.ts';
 import {
   atomicWelcomeBonusInPostgres,
+  ensurePostgresHydrated,
+  findUserInPostgresById,
   getDatabaseStatus,
+  hydrateFromPostgres,
   initPostgres,
+  isPostgresConnected,
+  isSessionRevokedInPostgres,
+  isVercelRuntime,
   revokeSessionInPostgres,
+  syncAdminCredentialToPostgres,
   syncAppealToPostgres,
   syncAuditLogToPostgres,
   syncEmailCodeToPostgres,
+  syncGameStatusToPostgres,
   syncRiskSignalToPostgres,
   syncSessionToPostgres,
+  syncSettingsToPostgres,
   syncTransactionToPostgres,
   syncUserToPostgres,
   syncWelcomeBonusGrantToPostgres,
@@ -187,7 +199,50 @@ function clearSessionCookie(res: Response): void {
   res.setHeader('Set-Cookie', buildClearSessionCookieHeader());
 }
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+function resolvePublicSettings(settings: import('./src/shared/types.ts').SystemSettings): import('./src/shared/types.ts').SystemSettings {
+  const fromSetting = normalizeTelegramSupportUrl(settings.supportTelegram);
+  const fromEnv = normalizeTelegramSupportUrl(process.env.ADMIN_TELEGRAM);
+  const resolvedHandle =
+    fromSetting.valid && fromSetting.handle
+      ? fromSetting.handle
+      : fromEnv.valid && fromEnv.handle
+        ? fromEnv.handle
+        : '';
+  return {
+    ...settings,
+    supportTelegram: resolvedHandle,
+  };
+}
+
+function checkPersistentWriteAllowed(res: Response): boolean {
+  const dbStatus = getDatabaseStatus();
+  const guard = shouldBlockEphemeralWrite({
+    isVercel: isVercelRuntime(),
+    dbConfigured: dbStatus.configured,
+    dbConnected: dbStatus.connected,
+  });
+  if (guard.blocked) {
+    res.status(503).json({
+      error: guard.error,
+      code: 'PERSISTENT_DB_REQUIRED',
+      dbStatus,
+    });
+    return false;
+  }
+  return true;
+}
+
+// Auto-hydrate from Supabase PostgreSQL on serverless cold starts before handling API calls
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await ensurePostgresHydrated(loadDb());
+  } catch {
+    // status endpoint will honestly report connection state
+  }
+  next();
+});
+
+async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const { token, viaCookie } = extractSessionToken(req);
   if (!token) {
     res.status(401).json({ error: 'Devam etmek için giriş yapmalısınız.' });
@@ -212,15 +267,30 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     res.status(401).json({ error: 'Oturum süresi doldu. Lütfen tekrar giriş yapın.' });
     return;
   }
+  if (isPostgresConnected() && payload.jti) {
+    const revokedInDb = await isSessionRevokedInPostgres(payload.jti);
+    if (revokedInDb) {
+      clearSessionCookie(res);
+      res.status(401).json({ error: 'Oturumunuz sonlandırılmış. Lütfen tekrar giriş yapın.' });
+      return;
+    }
+  }
   const db = loadDb();
-  const user = db.users.find((u) => u.id === payload.sub);
+  let user = db.users.find((u) => u.id === payload.sub);
+  if (!user && isPostgresConnected()) {
+    const fetched = await findUserInPostgresById(payload.sub);
+    if (fetched) {
+      db.users.push(fetched);
+      user = fetched;
+    }
+  }
   if (!user) {
     clearSessionCookie(res);
     res.status(401).json({ error: 'Kullanıcı hesabı bulunamadı.' });
     return;
   }
-  if (user.status === 'suspended') {
-    res.status(403).json({ error: 'Hesabınız yönetici tarafından askıya alınmıştır.' });
+  if (user.status === 'suspended' || user.status === 'banned') {
+    res.status(403).json({ error: user.restrictionReason || 'Hesabınız yönetici tarafından kısıtlanmıştır.' });
     return;
   }
   user.lastActiveAt = new Date().toISOString();
@@ -340,7 +410,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/bootstrap', (req, res) => {
+app.get('/api/bootstrap', async (req, res) => {
   const db = loadDb();
   const { token } = extractSessionToken(req);
   let user = null;
@@ -348,14 +418,26 @@ app.get('/api/bootstrap', (req, res) => {
   if (token) {
     const payload = verifySessionToken(token);
     if (payload) {
-      const found = db.users.find((u) => u.id === payload.sub);
-      if (found && found.status === 'active') {
-        found.lastActiveAt = new Date().toISOString();
-        user = toPublicUser(found);
-        // Rolling session refresh if token is older than 1 day
-        if (Date.now() - payload.iat > 24 * 60 * 60 * 1000) {
-          refreshedToken = signSessionToken(found);
-          setSessionCookie(res, refreshedToken);
+      const revokedInDb = isPostgresConnected() && payload.jti ? await isSessionRevokedInPostgres(payload.jti) : false;
+      if (revokedInDb) {
+        clearSessionCookie(res);
+      } else {
+        let found = db.users.find((u) => u.id === payload.sub);
+        if (!found && isPostgresConnected()) {
+          const fetched = await findUserInPostgresById(payload.sub);
+          if (fetched) {
+            db.users.push(fetched);
+            found = fetched;
+          }
+        }
+        if (found && found.status === 'active') {
+          found.lastActiveAt = new Date().toISOString();
+          user = toPublicUser(found);
+          // Rolling session refresh if token is older than 1 day
+          if (Date.now() - payload.iat > 24 * 60 * 60 * 1000) {
+            refreshedToken = signSessionToken(found);
+            setSessionCookie(res, refreshedToken);
+          }
         }
       }
     } else {
@@ -363,7 +445,7 @@ app.get('/api/bootstrap', (req, res) => {
     }
   }
   res.json({
-    settings: db.settings,
+    settings: resolvePublicSettings(db.settings),
     gameStatuses: db.gameStatuses,
     adminSetup: getAdminSetupState(),
     smsStatus: getSmsStatus(),
@@ -377,7 +459,7 @@ app.get('/api/bootstrap', (req, res) => {
 
 app.get('/api/games/statuses', (_req, res) => {
   const db = loadDb();
-  res.json({ gameStatuses: db.gameStatuses, settings: db.settings });
+  res.json({ gameStatuses: db.gameStatuses, settings: resolvePublicSettings(db.settings) });
 });
 
 // -------------------- Auth Routes --------------------
@@ -523,6 +605,7 @@ app.post('/api/auth/email/send-code', rateLimit('email-otp', 12, 15 * 60 * 1000)
 
 // Email OTP Step 2: Verify 6-digit code, evaluate privacy-safe risk, create active user + atomic 50 TL bonus
 app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 60 * 1000), async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
@@ -576,14 +659,13 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
       }
 
       const usernameLower = rawUsername.toLowerCase();
-      if (db.users.some((u) => u.usernameLower === usernameLower)) {
-        return { error: 'Bu kullanıcı adı zaten kullanılıyor.' as const, status: 409 };
-      }
-      if (db.users.some((u) => u.emailLower === challenge.emailLower)) {
-        return { error: 'Bu e-posta adresi zaten kayıtlı.' as const, status: 409 };
-      }
-      if (phoneE164 && db.users.some((u) => u.phoneE164 === phoneE164 && u.phoneVerified)) {
-        return { error: 'Bu doğrulanmış telefon numarası zaten başka bir hesapta kayıtlı.' as const, status: 409 };
+      const conflict = checkRegistrationConflicts(db.users, {
+        usernameLower,
+        emailLower: challenge.emailLower,
+        phoneE164,
+      });
+      if (!conflict.ok) {
+        return { error: conflict.error ?? 'Bu bilgilerle zaten kayıtlı bir hesap var.' as const, status: 409 };
       }
 
       // Privacy-safe multi-account risk analysis (shared Wi-Fi/IP alone NEVER bans!)
@@ -892,6 +974,7 @@ app.post('/api/auth/phone/send-otp', rateLimit('sms-otp', 8, 15 * 60 * 1000), as
 
 // Phone SMS OTP Step 2: verify code and create verified persistent user account
 app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 * 1000), async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId.trim() : '';
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
@@ -934,16 +1017,15 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
       }
 
       const usernameLower = rawUsername.toLowerCase();
-      if (db.users.some((u) => u.usernameLower === usernameLower)) {
-        return { error: 'Bu kullanıcı adı zaten kullanılıyor.' as const, status: 409 };
-      }
-      if (db.users.some((u) => u.phoneE164 === challenge.phoneE164)) {
-        return { error: 'Bu telefon numarası zaten kayıtlı.' as const, status: 409 };
-      }
       const syntheticEmail = rawEmail || `${challenge.phoneE164.replace(/\+/g, '')}@phone.baronbet.local`;
       const emailLower = syntheticEmail.toLowerCase();
-      if (db.users.some((u) => u.emailLower === emailLower)) {
-        return { error: 'Bu e-posta adresi zaten kayıtlı.' as const, status: 409 };
+      const conflict = checkRegistrationConflicts(db.users, {
+        usernameLower,
+        emailLower,
+        phoneE164: challenge.phoneE164,
+      });
+      if (!conflict.ok) {
+        return { error: conflict.error ?? 'Bu bilgilerle zaten kayıtlı bir hesap var.' as const, status: 409 };
       }
 
       challenge.used = true;
@@ -2056,6 +2138,7 @@ app.get('/api/admin/status', (_req, res) => {
 
 // First-run one-time admin claim / bootstrap ONLY when ADMIN_PASSCODE env is unset and not yet claimed
 app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   if (getEnvAdminPasscode().length > 0) {
     res.status(403).json({ error: 'Yönetici şifresi sunucu ortam değişkeni ile yapılandırılmış.' });
     return;
@@ -2087,8 +2170,11 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
       }
     }
 
+    let welcomeTx: ChipTransaction | null = null;
     if (adminUser) {
       adminUser.role = 'admin';
+      adminUser.status = 'active';
+      adminUser.emailVerified = true;
       adminUser.lastActiveAt = now;
     } else {
       if (!/^[a-zA-Z0-9_ğüşöçıİĞÜŞÖÇ]{3,24}$/.test(username)) {
@@ -2097,6 +2183,16 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         return { error: 'Geçerli bir yönetici e-posta adresi girin.' as const, status: 400 };
       }
+      const conflict = checkRegistrationConflicts(db.users, {
+        usernameLower: username.toLowerCase(),
+        emailLower: email.toLowerCase(),
+      });
+      if (!conflict.ok) {
+        return {
+          error: 'Bu kullanıcı adı veya e-posta zaten kayıtlı. Önce giriş yapıp yönetici kurulumunu tamamlayın.' as const,
+          status: 409,
+        };
+      }
       const userPass = hashPassword(passcode);
       adminUser = {
         id: newId('adm'),
@@ -2104,6 +2200,7 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
         usernameLower: username.toLowerCase(),
         email,
         emailLower: email.toLowerCase(),
+        emailVerified: true,
         passwordHash: userPass.hash,
         passwordSalt: userPass.salt,
         avatarUrl: 'preset:crown-gold',
@@ -2119,11 +2216,8 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
         totalWagered: 0,
         biggestWin: 0,
       };
-      if (db.users.some((u) => u.emailLower === adminUser!.emailLower || u.usernameLower === adminUser!.usernameLower)) {
-        return { error: 'Bu kullanıcı adı veya e-posta zaten kayıtlı. Önce giriş yapıp yönetici kurulumunu tamamlayın.' as const, status: 409 };
-      }
       db.users.push(adminUser);
-      db.transactions.push({
+      welcomeTx = {
         id: newId('tx'),
         userId: adminUser.id,
         type: 'welcome',
@@ -2131,17 +2225,20 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
         balanceAfter: adminUser.chips,
         description: 'Yönetici hesabı başlangıç bakiyesi',
         createdAt: now,
-      });
+      };
+      db.transactions.push(welcomeTx);
     }
 
-    db.adminCredential = {
+    const cred = {
       hash,
       salt,
       claimedAt: now,
+      claimedByUserId: adminUser.id,
       claimedByUsername: adminUser.username,
     };
+    db.adminCredential = cred;
 
-    return { user: adminUser, token: signSessionToken(adminUser) };
+    return { user: adminUser, cred, welcomeTx, token: signSessionToken(adminUser) };
   });
 
   if ('error' in result) {
@@ -2149,16 +2246,34 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
     return;
   }
 
+  // Persist admin user, credential, and session to PostgreSQL synchronously when connected
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(result.user);
+    const credSaved = await syncAdminCredentialToPostgres(result.cred);
+    if (result.welcomeTx) await syncTransactionToPostgres(result.welcomeTx);
+    const payload = verifySessionToken(result.token);
+    if (payload?.jti) await syncSessionToPostgres(payload.jti, result.user.id, payload.exp);
+    if (!userSaved || !credSaved) {
+      res.status(500).json({
+        error: 'Yönetici hesabı Supabase PostgreSQL\'e yazılamadı. db/schema.sql dosyasının çalıştırıldığını kontrol edin.',
+      });
+      return;
+    }
+  }
+
   setSessionCookie(res, result.token);
   res.status(201).json({
     token: result.token,
     user: toPublicUser(result.user),
     adminSetup: getAdminSetupState(),
+    dbStatus: getDatabaseStatus(),
+    sessionSecretPersistent: isSessionSecretPersistent(),
   });
 });
 
 // Admin elevation / login using env ADMIN_PASSCODE (if configured) or claimed scrypt hash
 app.post('/api/admin/unlock', rateLimit('admin-unlock', 15, 15 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
   if (!passcode) {
     res.status(400).json({ error: 'Yönetici şifresi gereklidir.' });
@@ -2188,6 +2303,7 @@ app.post('/api/admin/unlock', rateLimit('admin-unlock', 15, 15 * 60 * 1000), req
     const found = d.users.find((u) => u.id === userId);
     if (!found) return null;
     found.role = 'admin';
+    found.status = 'active';
     found.lastActiveAt = new Date().toISOString();
     return found;
   });
@@ -2198,6 +2314,12 @@ app.post('/api/admin/unlock', rateLimit('admin-unlock', 15, 15 * 60 * 1000), req
   }
 
   const token = signSessionToken(updated);
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(updated);
+    const payload = verifySessionToken(token);
+    if (payload?.jti) await syncSessionToPostgres(payload.jti, updated.id, payload.exp);
+  }
+
   setSessionCookie(res, token);
   res.json({
     token,
@@ -2236,7 +2358,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
     totalChipsInCirculation,
     totalChipsAwarded,
     suspendedUsers,
-    settings: db.settings,
+    settings: resolvePublicSettings(db.settings),
     users: db.users.map(toPublicUser).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     sellers,
     sellerTransactions: db.sellerTransactions.slice(-200).reverse(),
@@ -2254,6 +2376,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
 });
 
 app.post('/api/admin/users/:userId/chips', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const targetId = req.params.userId;
   const amount = Number(req.body?.amount);
   const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
@@ -2309,11 +2432,17 @@ app.post('/api/admin/users/:userId/chips', requireAdmin, async (req: AuthedReque
         createdAt: now,
       };
     }
-    return payload;
+    return { payload, target, tx };
   });
 
   if ('error' in result) {
     res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+  if ('target' in result && result.target) {
+    void syncUserToPostgres(result.target);
+    if (result.tx) void syncTransactionToPostgres(result.tx);
+    res.json(result.payload);
     return;
   }
   res.json(result);
@@ -3616,6 +3745,7 @@ app.get('/api/admin/security', requireAdmin, (_req, res) => {
 });
 
 app.patch('/api/admin/users/:userId/review', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const targetId = req.params.userId;
   const nextStatus = req.body?.status as AccountStatus;
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
@@ -3638,6 +3768,9 @@ app.patch('/api/admin/users/:userId/review', requireAdmin, async (req: AuthedReq
   const result = await withDbWrite((db) => {
     const target = db.users.find((u) => u.id === targetId);
     if (!target) return null;
+    if (target.role === 'admin' && nextStatus !== 'active') {
+      return { protectedAdmin: true as const };
+    }
     target.status = nextStatus;
     target.reviewStatus =
       nextStatus === 'active'
@@ -3663,6 +3796,10 @@ app.patch('/api/admin/users/:userId/review', requireAdmin, async (req: AuthedReq
 
   if (!result) {
     res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    return;
+  }
+  if ('protectedAdmin' in result) {
+    res.status(403).json({ error: 'Korumalı yönetici hesabı kısıtlanamaz veya kapatılamaz.' });
     return;
   }
   void syncUserToPostgres(result.target);
@@ -3727,6 +3864,7 @@ app.post('/api/admin/appeals/:appealId/resolve', requireAdmin, async (req: Authe
 });
 
 app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const targetId = req.params.userId;
   const status = req.body?.status;
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : '';
@@ -3743,6 +3881,9 @@ app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedReq
   const result = await withDbWrite((db) => {
     const target = db.users.find((u) => u.id === targetId);
     if (!target) return null;
+    if (target.role === 'admin' && status !== 'active') {
+      return { protectedAdmin: true as const };
+    }
     target.status = status;
     target.reviewStatus = status === 'active' ? 'cleared' : 'restricted';
     target.restrictionReason = status === 'active' ? null : reason || 'Hesabınız yönetici tarafından geçici olarak askıya alınmıştır.';
@@ -3764,12 +3905,17 @@ app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedReq
     res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
     return;
   }
+  if ('protectedAdmin' in result) {
+    res.status(403).json({ error: 'Korumalı yönetici hesabı askıya alınamaz.' });
+    return;
+  }
   void syncUserToPostgres(result.target);
   void syncAuditLogToPostgres(result.log);
   res.json({ user: toPublicUser(result.target) });
 });
 
 app.patch('/api/admin/games/:gameId', requireAdmin, async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const gameId = req.params.gameId;
   const active = req.body?.active;
   if (!GAME_MAP[gameId] && !SPECIAL_GAME_MAP[gameId]) {
@@ -3788,11 +3934,25 @@ app.patch('/api/admin/games/:gameId', requireAdmin, async (req, res) => {
     return current;
   });
 
+  if (isPostgresConnected()) {
+    await syncGameStatusToPostgres(gameStatus);
+  }
   res.json({ gameStatus });
 });
 
 app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
   const body = req.body ?? {};
+  let normalizedTelegram: string | undefined;
+  if (body.supportTelegram !== undefined) {
+    const tg = normalizeTelegramSupportUrl(typeof body.supportTelegram === 'string' ? body.supportTelegram : '');
+    if (!tg.valid) {
+      res.status(400).json({ error: tg.error ?? 'Geçersiz Telegram destek adresi.' });
+      return;
+    }
+    normalizedTelegram = tg.handle ?? '';
+  }
+
   const result = await withDbWrite((db) => {
     if (typeof body.siteAnnouncement === 'string') {
       db.settings.siteAnnouncement = body.siteAnnouncement.trim().slice(0, 240);
@@ -3802,6 +3962,9 @@ app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
     }
     if (typeof body.maintenanceMode === 'boolean') {
       db.settings.maintenanceMode = body.maintenanceMode;
+    }
+    if (normalizedTelegram !== undefined) {
+      db.settings.supportTelegram = normalizedTelegram;
     }
     if (body.welcomeChips !== undefined) {
       const val = Number(body.welcomeChips);
@@ -3830,7 +3993,15 @@ app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
     return db.settings;
   });
 
-  res.json({ settings: result });
+  if (isPostgresConnected()) {
+    const saved = await syncSettingsToPostgres(result);
+    if (!saved) {
+      res.status(500).json({ error: 'Ayarlar Supabase PostgreSQL veritabanına kaydedilemedi.' });
+      return;
+    }
+  }
+
+  res.json({ settings: resolvePublicSettings(result) });
 });
 
 // -------------------- Vite Dev / Production Static Serving --------------------
@@ -3839,11 +4010,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
-  loadDb(); // Initialize local store safely
+  const db = loadDb(); // Initialize local store safely (read-only skipped on Vercel)
   const dbStatus = await initPostgres();
+  if (dbStatus.connected) {
+    const hydrated = await hydrateFromPostgres(db);
+    console.log(`[BARONBET PG] Startup hydration ${hydrated ? 'completed' : 'failed'} (users=${db.users.length}, adminClaimed=${Boolean(db.adminCredential)})`);
+  }
   const emailStatus = getEmailStatus();
   console.log(
-    `[BARONBET] DB=${dbStatus.mode} (connected=${dbStatus.connected}) | EMAIL=${emailStatus.provider} (configured=${emailStatus.configured}) | SESSION_SECRET_PERSISTENT=${isSessionSecretPersistent()}`
+    `[BARONBET] DB=${dbStatus.mode} (connected=${dbStatus.connected}, vercel=${Boolean(dbStatus.isVercel)}) | EMAIL=${emailStatus.provider} (configured=${emailStatus.configured}) | SESSION_SECRET_PERSISTENT=${isSessionSecretPersistent()}`
   );
 
   if (!isProduction) {

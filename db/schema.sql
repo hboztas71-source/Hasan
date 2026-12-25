@@ -116,7 +116,18 @@ CREATE TABLE IF NOT EXISTS system_settings (
   min_bet               INTEGER NOT NULL DEFAULT 1,
   max_bet               INTEGER NOT NULL DEFAULT 2500,
   maintenance_mode      BOOLEAN NOT NULL DEFAULT FALSE,
-  entertainment_notice  TEXT NOT NULL
+  entertainment_notice  TEXT NOT NULL,
+  support_telegram      VARCHAR(120)
+);
+
+-- Single-row persistent admin credential (survives Vercel cold starts and server restarts)
+CREATE TABLE IF NOT EXISTS admin_credentials (
+  id                  INTEGER PRIMARY KEY CHECK (id = 1),
+  password_hash       TEXT NOT NULL,
+  password_salt       TEXT NOT NULL,
+  claimed_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  claimed_by_user_id  TEXT REFERENCES users(id) ON DELETE SET NULL,
+  claimed_by_username VARCHAR(24) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS deposit_orders (
@@ -246,4 +257,5 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS device_id_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_granted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS welcome_bonus_tx_id TEXT;
+ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS support_telegram VARCHAR(120);
 

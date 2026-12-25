@@ -138,6 +138,7 @@ export interface DatabaseSchema {
     hash: string;
     salt: string;
     claimedAt: string;
+    claimedByUserId?: string | null;
     claimedByUsername: string;
   } | null;
 }
@@ -166,6 +167,7 @@ const DEFAULT_SETTINGS: SystemSettings = {
   maintenanceMode: false,
   entertainmentNotice:
     'BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir.',
+  supportTelegram: '',
 };
 
 function buildInitialGameStatuses(): Record<string, PublicGameStatus> {
@@ -347,7 +349,15 @@ export function loadDb(): DatabaseSchema {
   }
 }
 
+export function isVercelRuntime(): boolean {
+  return process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+}
+
 function persistDbSync(db: DatabaseSchema) {
+  // Never rely on or crash on read-only Vercel serverless filesystem; PostgreSQL is authoritative in serverless.
+  if (isVercelRuntime()) {
+    return;
+  }
   ensureDir();
   const parentDir = path.dirname(DB_FILE);
   if (!fs.existsSync(parentDir)) {
