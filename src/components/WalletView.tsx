@@ -363,7 +363,7 @@ export function WalletView({
             {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL
           </p>
           <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Çekim talebi (200/300/500/1.000 TL), satıcıya satış (min 200 TL) veya normal bakiye bittiğinde oyunlarda kullanılabilir.
+            Oyunlarda otomatik harcanmaz; yalnızca çekim talebi (200/300/500/1.000 TL) veya satıcı işlemleri (min 200 TL) için ayrı tutulur.
           </p>
         </div>
       </div>

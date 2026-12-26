@@ -23,38 +23,34 @@ test('deductPlayableBalance draws from chips first and preserves withdrawableBal
   assert.equal(user.withdrawableBalance, 250);
 });
 
-test('deductPlayableBalance draws shortfall from withdrawableBalance when chips run out', () => {
+test('deductPlayableBalance refuses to spend withdrawableBalance when chips are insufficient', () => {
   const user = { chips: 20, withdrawableBalance: 100 };
   const out = deductPlayableBalance(user, 50);
-  assert.equal(out.ok, true);
-  if (out.ok) {
-    assert.equal(out.fromChips, 20);
-    assert.equal(out.fromWithdrawable, 30);
-    assert.equal(out.chipsAfter, 0);
-    assert.equal(out.withdrawableAfter, 70);
+  assert.equal(out.ok, false);
+  if (!out.ok) {
+    assert.equal(out.available, 20);
   }
-  assert.equal(user.chips, 0);
-  assert.equal(user.withdrawableBalance, 70);
+  assert.equal(user.chips, 20);
+  assert.equal(user.withdrawableBalance, 100);
 });
 
-test('deductPlayableBalance plays directly from withdrawableBalance when chips are zero', () => {
+test('deductPlayableBalance refuses bets when chips are zero even if withdrawableBalance is positive', () => {
   const user = { chips: 0, withdrawableBalance: 80 };
   const out = deductPlayableBalance(user, 25);
-  assert.equal(out.ok, true);
-  if (out.ok) {
-    assert.equal(out.fromChips, 0);
-    assert.equal(out.fromWithdrawable, 25);
-    assert.equal(out.chipsAfter, 0);
-    assert.equal(out.withdrawableAfter, 55);
+  assert.equal(out.ok, false);
+  if (!out.ok) {
+    assert.equal(out.available, 0);
   }
+  assert.equal(user.chips, 0);
+  assert.equal(user.withdrawableBalance, 80);
 });
 
-test('deductPlayableBalance rejects when combined balance is insufficient without mutating balances', () => {
+test('deductPlayableBalance rejects zero-or-lower chips without mutating balances', () => {
   const user = { chips: 15, withdrawableBalance: 20 };
   const out = deductPlayableBalance(user, 50);
   assert.equal(out.ok, false);
   if (!out.ok) {
-    assert.equal(out.available, 35);
+    assert.equal(out.available, 15);
   }
   assert.equal(user.chips, 15);
   assert.equal(user.withdrawableBalance, 20);

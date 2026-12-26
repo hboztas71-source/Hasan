@@ -21,9 +21,9 @@ export type DeductPlayableOutcome =
     };
 
 /**
- * Deducts a wager from normal balance (`chips`) first.
- * When `chips` is insufficient (including 0), draws the remaining shortfall
- * from `withdrawableBalance` (`Çekilebilir TL`). Never leaves negative balances.
+ * Deducts a game wager strictly from normal balance (`chips`).
+ * `withdrawableBalance` (`Çekilebilir TL`) is protected and NEVER spent automatically in games.
+ * Never leaves negative balances.
  */
 export function deductPlayableBalance(
   user: PlayableBalanceHolder,
@@ -39,7 +39,6 @@ export function deductPlayableBalance(
         : 0
     )
   );
-  const available = chips + withdrawable;
 
   if (amount <= 0) {
     return {
@@ -51,29 +50,24 @@ export function deductPlayableBalance(
     };
   }
 
-  if (available < amount) {
+  if (chips < amount) {
     return {
       ok: false,
-      available,
+      available: chips,
       chips,
       withdrawableBalance: withdrawable,
     };
   }
 
-  const fromChips = Math.min(chips, amount);
-  const fromWithdrawable = amount - fromChips;
-  const chipsAfter = chips - fromChips;
-  const withdrawableAfter = withdrawable - fromWithdrawable;
-
+  const chipsAfter = chips - amount;
   user.chips = chipsAfter;
-  user.withdrawableBalance = withdrawableAfter;
 
   return {
     ok: true,
-    fromChips,
-    fromWithdrawable,
+    fromChips: amount,
+    fromWithdrawable: 0,
     chipsAfter,
-    withdrawableAfter,
+    withdrawableAfter: withdrawable,
   };
 }
 

@@ -352,18 +352,7 @@ export function LiveCasinoGameView({
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-black/45 border border-[#f5c542]/45 text-xs sm:text-sm font-mono-num font-bold text-[#f5c542] flex items-center gap-1.5">
             <Coins className="w-4 h-4" />
-            {user ? (
-              <span>
-                {user.chips.toLocaleString('tr-TR')} TL
-                {(user.withdrawableBalance ?? 0) > 0 && (
-                  <span className="text-[11px] font-normal text-[#4ade80] ml-1.5">
-                    (+{(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} Çek.)
-                  </span>
-                )}
-              </span>
-            ) : (
-              'Giriş Yap'
-            )}
+            {user ? `${user.chips.toLocaleString('tr-TR')} TL` : 'Giriş Yap'}
           </div>
         </div>
         <p className="text-[11px] text-[#94a3b8] text-center -mt-3 mb-4">
