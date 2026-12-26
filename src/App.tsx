@@ -74,6 +74,9 @@ const SellerPanel = lazy(() =>
 const WalletView = lazy(() =>
   import('./components/WalletView.tsx').then((m) => ({ default: m.WalletView }))
 );
+const SellersDirectoryView = lazy(() =>
+  import('./components/SellersDirectoryView.tsx').then((m) => ({ default: m.SellersDirectoryView }))
+);
 
 function ViewLoader() {
   return (
@@ -84,7 +87,17 @@ function ViewLoader() {
   );
 }
 
-type ViewMode = 'home' | 'games' | 'favorites' | 'profile' | 'wallet' | 'game' | 'special' | 'admin' | 'seller';
+type ViewMode =
+  | 'home'
+  | 'games'
+  | 'favorites'
+  | 'profile'
+  | 'wallet'
+  | 'game'
+  | 'special'
+  | 'admin'
+  | 'seller'
+  | 'sellers-directory';
 
 const DEFAULT_SETTINGS: SystemSettings = {
   siteAnnouncement: 'Hem eğlen hem kazan! Tüm yeni üyelere otomatik 50 TL hoş geldin hediyesi.',
@@ -142,6 +155,7 @@ export default function App() {
   const [backendUnavailable, setBackendUnavailable] = useState(false);
   const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
   const [sessionSecretPersistent, setSessionSecretPersistent] = useState<boolean>(false);
+  const [unreadMessages, setUnreadMessages] = useState<number>(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -212,6 +226,29 @@ export default function App() {
         .catch(() => undefined);
     }, 30 * 60 * 1000);
     return () => window.clearInterval(interval);
+  }, [user?.id]);
+
+  // Poll unread direct message count when signed in
+  useEffect(() => {
+    if (!user) {
+      setUnreadMessages(0);
+      return;
+    }
+    let cancelled = false;
+    const fetchUnread = () => {
+      api
+        .getUnreadMessagesCount()
+        .then((res) => {
+          if (!cancelled) setUnreadMessages(res.unreadCount);
+        })
+        .catch(() => undefined);
+    };
+    fetchUnread();
+    const timer = window.setInterval(fetchUnread, 30000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [user?.id]);
 
   const openAuth = useCallback((mode: 'login' | 'register' = 'login') => {
@@ -498,6 +535,19 @@ export default function App() {
             >
               Profilim
             </button>
+            <button
+              onClick={() => navigate('sellers-directory')}
+              className={`whitespace-nowrap shrink-0 transition hover:text-[#f5c542] flex items-center gap-1 cursor-pointer ${
+                view === 'sellers-directory' ? 'text-[#f5c542]' : ''
+              }`}
+            >
+              Çip Satıcıları
+              {unreadMessages > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-none">
+                  {unreadMessages}
+                </span>
+              )}
+            </button>
             {user?.role === 'seller' && (
               <button
                 onClick={() => navigate('seller')}
@@ -690,6 +740,15 @@ export default function App() {
               initialTab={walletTab}
               onUserUpdated={setUser}
               onBackToGames={() => navigate('games')}
+            />
+          </Suspense>
+        ) : view === 'sellers-directory' ? (
+          <Suspense fallback={<ViewLoader />}>
+            <SellersDirectoryView
+              user={user}
+              onRequireAuth={() => openAuth('login')}
+              onUnreadChanged={setUnreadMessages}
+              onBack={() => navigate('home')}
             />
           </Suspense>
         ) : view === 'seller' ? (
@@ -1193,6 +1252,10 @@ export default function App() {
                 </button>
                 <button onClick={() => openSpecialGame('bombing-fishing')} className="hover:text-[#38bdf8] cursor-pointer">
                   Balık Avı
+                </button>
+                <button onClick={() => navigate('sellers-directory')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
+                  <Store className="w-3.5 h-3.5" />
+                  Çip Satıcıları
                 </button>
                 <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
                   <Store className="w-3.5 h-3.5" />

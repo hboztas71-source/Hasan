@@ -4,9 +4,11 @@ import path from 'node:path';
 import { SLOT_GAMES } from '../src/shared/gamesCatalog.ts';
 import { ALL_SPECIAL_GAMES } from '../src/shared/arcadeCatalog.ts';
 import type {
+  AbuseReport,
   AccountAppeal,
   AccountStatus,
   AdminAuditLog,
+  ChatMessage,
   ChickenRoundState,
   ChipTransaction,
   DepositOrder,
@@ -15,6 +17,7 @@ import type {
   ReviewStatus,
   RiskLevel,
   RiskSignal,
+  SellerApplication,
   SellerTransactionRecord,
   SpinRecord,
   SystemSettings,
@@ -126,6 +129,9 @@ export interface DatabaseSchema {
   emailCodes: Record<string, EmailOtpChallenge>;
   welcomeBonusGrants: WelcomeBonusGrant[];
   accountAppeals: AccountAppeal[];
+  sellerApplications: SellerApplication[];
+  chatMessages: ChatMessage[];
+  abuseReports: AbuseReport[];
   riskSignals: RiskSignal[];
   adminAuditLogs: AdminAuditLog[];
   revokedSessions: Record<string, number>;
@@ -192,6 +198,9 @@ function createEmptyDb(): DatabaseSchema {
     emailCodes: {},
     welcomeBonusGrants: [],
     accountAppeals: [],
+    sellerApplications: [],
+    chatMessages: [],
+    abuseReports: [],
     riskSignals: [],
     adminAuditLogs: [],
     revokedSessions: {},
@@ -291,6 +300,9 @@ function parseDbJson(raw: string): DatabaseSchema {
         : {},
     welcomeBonusGrants: Array.isArray(parsed.welcomeBonusGrants) ? parsed.welcomeBonusGrants : [],
     accountAppeals: Array.isArray(parsed.accountAppeals) ? parsed.accountAppeals : [],
+    sellerApplications: Array.isArray(parsed.sellerApplications) ? parsed.sellerApplications : [],
+    chatMessages: Array.isArray(parsed.chatMessages) ? parsed.chatMessages : [],
+    abuseReports: Array.isArray(parsed.abuseReports) ? parsed.abuseReports : [],
     riskSignals: Array.isArray(parsed.riskSignals) ? parsed.riskSignals : [],
     adminAuditLogs: Array.isArray(parsed.adminAuditLogs) ? parsed.adminAuditLogs : [],
     revokedSessions:
@@ -422,6 +434,15 @@ export async function withDbWrite<T>(fn: (db: DatabaseSchema) => T): Promise<T> 
     }
     if (db.adminAuditLogs.length > 5000) {
       db.adminAuditLogs = db.adminAuditLogs.slice(-5000);
+    }
+    if (db.sellerApplications.length > 1000) {
+      db.sellerApplications = db.sellerApplications.slice(-1000);
+    }
+    if (db.chatMessages.length > 8000) {
+      db.chatMessages = db.chatMessages.slice(-8000);
+    }
+    if (db.abuseReports.length > 2000) {
+      db.abuseReports = db.abuseReports.slice(-2000);
     }
     const revEntries = Object.entries(db.revokedSessions);
     if (revEntries.length > 1000) {

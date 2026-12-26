@@ -55,6 +55,15 @@ test('cookie parsing and secure session cookie headers', () => {
   const cleared = buildClearSessionCookieHeader();
   assert.ok(cleared.includes('Max-Age=0'));
 
+  const localHttpCookie = buildSessionCookieHeader('tok.local', 3600, false);
+  assert.ok(localHttpCookie.includes('HttpOnly'));
+  assert.ok(localHttpCookie.includes('SameSite=Lax'));
+  assert.equal(localHttpCookie.includes('Secure'), false);
+
+  const localCleared = buildClearSessionCookieHeader(false);
+  assert.ok(localCleared.includes('Max-Age=0'));
+  assert.equal(localCleared.includes('Secure'), false);
+
   const parsed = parseCookies(`foo=bar; ${SESSION_COOKIE_NAME}=${encodeURIComponent('tok.abc+123=')}; empty=`);
   assert.equal(parsed.foo, 'bar');
   assert.equal(parsed[SESSION_COOKIE_NAME], 'tok.abc+123=');

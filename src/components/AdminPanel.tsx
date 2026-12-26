@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SLOT_GAMES } from '../shared/gamesCatalog.ts';
 import type {
+  AdminMarketplaceOverview,
   AdminOverview,
   AdminSecurityOverview,
   AdminSetupState,
@@ -57,9 +58,11 @@ export function AdminPanel({
   onSettingsUpdated,
   onRequireAuth,
 }: AdminPanelProps) {
-  const [tab, setTab] = useState<'overview' | 'security' | 'deposits' | 'users' | 'sellers' | 'games' | 'settings'>('overview');
+  const [tab, setTab] = useState<'overview' | 'security' | 'deposits' | 'users' | 'sellers' | 'marketplace' | 'games' | 'settings'>('overview');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [securityData, setSecurityData] = useState<AdminSecurityOverview | null>(null);
+  const [marketplaceData, setMarketplaceData] = useState<AdminMarketplaceOverview | null>(null);
+  const [marketNotes, setMarketNotes] = useState<Record<string, string>>({});
   const [appealNotes, setAppealNotes] = useState<Record<string, string>>({});
   const [banConfirmId, setBanConfirmId] = useState<string | null>(null);
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
@@ -104,12 +107,14 @@ export function AdminPanel({
     setLoading(true);
     setError(null);
     try {
-      const [data, sec] = await Promise.all([
+      const [data, sec, market] = await Promise.all([
         api.getAdminOverview(),
         api.getAdminSecurity().catch(() => null),
+        api.getAdminMarketplace().catch(() => null),
       ]);
       setOverview(data);
       if (sec) setSecurityData(sec);
+      if (market) setMarketplaceData(market);
       setSettingsForm(data.settings);
       onStatusesUpdated(data.gameStatuses);
       onSettingsUpdated(data.settings);
@@ -119,6 +124,45 @@ export function AdminPanel({
       setLoading(false);
     }
   }, [user, onStatusesUpdated, onSettingsUpdated]);
+
+  const handleDecideSellerApp = async (appId: string, decision: 'approve' | 'reject') => {
+    setError(null);
+    setNotice(null);
+    try {
+      const note = marketNotes[appId]?.trim() || '';
+      await api.adminDecideSellerApplication(appId, decision, note);
+      setNotice(decision === 'approve' ? 'Satıcı başvurusu onaylandı.' : 'Satıcı başvurusu reddedildi.');
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Başvuru kararı kaydedilemedi.');
+    }
+  };
+
+  const handleSellerSuspendToggle = async (sellerId: string, nextStatus: 'active' | 'suspended') => {
+    setError(null);
+    setNotice(null);
+    try {
+      const note = marketNotes[sellerId]?.trim() || '';
+      await api.adminSetSellerStatus(sellerId, nextStatus, note);
+      setNotice(nextStatus === 'suspended' ? 'Satıcı askıya alındı.' : 'Satıcı yeniden aktifleştirildi.');
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Satıcı durumu güncellenemedi.');
+    }
+  };
+
+  const handleResolveAbuseReport = async (reportId: string, status: 'resolved' | 'dismissed') => {
+    setError(null);
+    setNotice(null);
+    try {
+      const note = marketNotes[reportId]?.trim() || '';
+      await api.adminResolveAbuseReport(reportId, status, note);
+      setNotice(status === 'resolved' ? 'Şikâyet çözüldü olarak işaretlendi.' : 'Şikâyet reddedildi.');
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Şikâyet güncellenemedi.');
+    }
+  };
 
   const handleReviewUser = async (
     targetId: string,
@@ -568,6 +612,14 @@ export function AdminPanel({
           },
           { id: 'users', label: 'Kullanıcılar', icon: Users },
           { id: 'sellers', label: `Satıcılar (${overview?.sellers.length ?? 0}/3)`, icon: Store },
+          {
+            id: 'marketplace',
+            label: `Başvuru & Şikâyet (${
+              (marketplaceData?.applications.filter((a) => a.status === 'pending').length ?? 0) +
+              (marketplaceData?.abuseReports.filter((r) => r.status === 'pending').length ?? 0)
+            })`,
+            icon: Send,
+          },
           { id: 'games', label: 'Oyun Yönetimi', icon: Gamepad2 },
           { id: 'settings', label: 'Sistem Ayarları', icon: Settings },
         ].map((item) => {
@@ -1592,6 +1644,184 @@ export function AdminPanel({
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Marketplace: Seller Applications, Seller Status, Abuse Reports & Audit Logs */}
+      {tab === 'marketplace' && (
+        <div className="space-y-6">
+          {/* Seller Applications */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Çip Satıcısı Başvuruları</h2>
+            {!marketplaceData || marketplaceData.applications.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Henüz satıcı başvurusu bulunmuyor.</p>
+            ) : (
+              <div className="space-y-3">
+                {marketplaceData.applications.map((appRec) => (
+                  <div key={appRec.id} className="rounded-xl bg-[#080b16] border border-white/10 p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-white">
+                          {appRec.displayName} <span className="text-xs text-[#94a3b8]">(@{appRec.username})</span>
+                        </p>
+                        <p className="text-xs text-[#cbd5e1] mt-0.5">{appRec.description}</p>
+                        <p className="text-[11px] text-[#94a3b8] mt-1">İletişim: {appRec.contactInfo}</p>
+                      </div>
+                      <span
+                        className={`text-xs font-bold ${
+                          appRec.status === 'approved'
+                            ? 'text-[#4ade80]'
+                            : appRec.status === 'rejected'
+                              ? 'text-[#fb7185]'
+                              : 'text-[#fbbf24]'
+                        }`}
+                      >
+                        {appRec.status === 'approved' ? 'Onaylandı' : appRec.status === 'rejected' ? 'Reddedildi' : 'Beklemede'}
+                      </span>
+                    </div>
+                    {appRec.status === 'pending' && (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-white/5">
+                        <input
+                          type="text"
+                          value={marketNotes[appRec.id] ?? ''}
+                          onChange={(e) => setMarketNotes((prev) => ({ ...prev, [appRec.id]: e.target.value }))}
+                          placeholder="Opsiyonel yönetici notu..."
+                          className="flex-1 min-h-[36px] px-3 rounded-lg bg-[#101529] border border-white/10 text-xs text-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleDecideSellerApp(appRec.id, 'approve')}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#16a34a] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Onayla
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDecideSellerApp(appRec.id, 'reject')}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#dc2626] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Reddet
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Approved/Suspended Sellers Quick Controls */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Satıcı Askıya Alma / Aktifleştirme</h2>
+            {!marketplaceData || marketplaceData.sellers.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Kayıtlı çip satıcısı yok.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {marketplaceData.sellers.map((s) => (
+                  <div key={s.id} className="rounded-xl bg-[#080b16] border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-white truncate">
+                        {s.sellerLabel} <span className="text-xs text-[#94a3b8]">(@{s.username})</span>
+                      </p>
+                      <p className="text-[11px] text-[#94a3b8]">
+                        Durum: {s.status === 'active' ? 'Aktif' : 'Askıda'} · Stok: {s.chipStock.toLocaleString('tr-TR')} TL
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {s.status === 'active' ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleSellerSuspendToggle(s.id, 'suspended')}
+                          className="min-h-[34px] px-3 rounded-lg bg-[#ef4444]/20 border border-[#ef4444]/40 text-[#fecaca] text-xs font-semibold cursor-pointer"
+                        >
+                          Askıya Al
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleSellerSuspendToggle(s.id, 'active')}
+                          className="min-h-[34px] px-3 rounded-lg bg-[#16a34a]/20 border border-[#22c55e]/40 text-[#bbf7d0] text-xs font-semibold cursor-pointer"
+                        >
+                          Aktifleştir
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Messaging Abuse Reports */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-3">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Mesajlaşma Şikâyetleri</h2>
+            {!marketplaceData || marketplaceData.abuseReports.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Henüz bildirilen şikâyet yok.</p>
+            ) : (
+              <div className="space-y-3">
+                {marketplaceData.abuseReports.map((rep) => (
+                  <div key={rep.id} className="rounded-xl bg-[#080b16] border border-white/10 p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-bold text-white">
+                        {rep.reporterUsername} → {rep.reportedUsername}
+                      </span>
+                      <span className={rep.status === 'pending' ? 'text-[#fbbf24] font-bold' : 'text-[#4ade80]'}>
+                        {rep.status === 'pending' ? 'İncelemede' : rep.status === 'resolved' ? 'Çözüldü' : 'Reddedildi'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#cbd5e1]">{rep.reason}</p>
+                    {rep.status === 'pending' && (
+                      <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-white/5">
+                        <input
+                          type="text"
+                          value={marketNotes[rep.id] ?? ''}
+                          onChange={(e) => setMarketNotes((prev) => ({ ...prev, [rep.id]: e.target.value }))}
+                          placeholder="Çözüm notu..."
+                          className="flex-1 min-h-[36px] px-3 rounded-lg bg-[#101529] border border-white/10 text-xs text-white outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveAbuseReport(rep.id, 'resolved')}
+                          className="min-h-[36px] px-3 rounded-lg bg-[#16a34a] text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Çözüldü İşaretle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleResolveAbuseReport(rep.id, 'dismissed')}
+                          className="min-h-[36px] px-3 rounded-lg bg-white/10 text-[#cbd5e1] text-xs font-semibold cursor-pointer"
+                        >
+                          Reddet
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Audit Log */}
+          <div className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-2">
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Son Yönetici İşlem Kayıtları</h2>
+            {!marketplaceData || marketplaceData.auditLogs.length === 0 ? (
+              <p className="text-xs text-[#94a3b8]">Henüz kayıt yok.</p>
+            ) : (
+              <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                {marketplaceData.auditLogs.map((log) => (
+                  <div key={log.id} className="rounded-lg bg-[#080b16] border border-white/5 px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#fde68a]">{log.action}</span>
+                      <span className="text-[10px] text-[#64748b]">{new Date(log.createdAt).toLocaleString('tr-TR')}</span>
+                    </div>
+                    <p className="text-[11px] text-[#cbd5e1]">
+                      {log.adminName} → {log.targetName || '-'} {log.note ? `· ${log.note}` : ''}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}

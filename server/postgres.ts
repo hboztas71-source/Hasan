@@ -1,14 +1,17 @@
 import pg from 'pg';
 import type {
+  AbuseReport,
   AccountAppeal,
   AccountStatus,
   AdminAuditLog,
+  ChatMessage,
   ChipTransaction,
   DatabaseStatus,
   PublicGameStatus,
   ReviewStatus,
   RiskLevel,
   RiskSignal,
+  SellerApplication,
   SystemSettings,
   UserRole,
   WelcomeBonusGrant,
@@ -502,6 +505,95 @@ export async function hydrateFromPostgres(db: DatabaseSchema): Promise<boolean> 
       }
     }
 
+    // Seller Applications (Parça 6)
+    const appsRes = await querySafe('SELECT * FROM seller_applications ORDER BY created_at DESC LIMIT 500', []);
+    if (appsRes && appsRes.rows.length > 0) {
+      const seen = new Map(db.sellerApplications.map((a) => [a.id, a]));
+      for (const row of appsRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        seen.set(id, {
+          id,
+          userId: String(r.user_id),
+          username: String(r.username),
+          displayName: String(r.display_name),
+          description: String(r.description),
+          contactInfo: String(r.contact_info),
+          status: (r.status === 'approved' || r.status === 'rejected' ? r.status : 'pending') as SellerApplication['status'],
+          adminNote: typeof r.admin_note === 'string' ? r.admin_note : null,
+          reviewedBy: typeof r.reviewed_by === 'string' ? r.reviewed_by : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+          reviewedAt:
+            r.reviewed_at instanceof Date
+              ? r.reviewed_at.toISOString()
+              : typeof r.reviewed_at === 'string'
+                ? r.reviewed_at
+                : null,
+        });
+      }
+      db.sellerApplications = Array.from(seen.values());
+    }
+
+    // Chat Messages (Parça 6)
+    const chatRes = await querySafe('SELECT * FROM chat_messages ORDER BY created_at ASC LIMIT 4000', []);
+    if (chatRes && chatRes.rows.length > 0) {
+      const seen = new Map(db.chatMessages.map((m) => [m.id, m]));
+      for (const row of chatRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        seen.set(id, {
+          id,
+          conversationId: String(r.conversation_id),
+          memberId: String(r.member_id),
+          sellerId: String(r.seller_id),
+          senderId: String(r.sender_id),
+          senderUsername: String(r.sender_username),
+          senderRole: (r.sender_role === 'admin' || r.sender_role === 'seller' ? r.sender_role : 'user') as UserRole,
+          recipientId: String(r.recipient_id),
+          body: String(r.body),
+          readAt:
+            r.read_at instanceof Date
+              ? r.read_at.toISOString()
+              : typeof r.read_at === 'string'
+                ? r.read_at
+                : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+        });
+      }
+      db.chatMessages = Array.from(seen.values());
+    }
+
+    // Abuse Reports (Parça 6)
+    const repRes = await querySafe('SELECT * FROM abuse_reports ORDER BY created_at DESC LIMIT 1000', []);
+    if (repRes && repRes.rows.length > 0) {
+      const seen = new Map(db.abuseReports.map((a) => [a.id, a]));
+      for (const row of repRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        seen.set(id, {
+          id,
+          reporterId: String(r.reporter_id),
+          reporterUsername: String(r.reporter_username),
+          reportedUserId: String(r.reported_user_id),
+          reportedUsername: String(r.reported_username),
+          conversationId: String(r.conversation_id),
+          messageId: typeof r.message_id === 'string' ? r.message_id : null,
+          reason: String(r.reason),
+          status: (r.status === 'resolved' || r.status === 'dismissed' ? r.status : 'pending') as AbuseReport['status'],
+          adminNote: typeof r.admin_note === 'string' ? r.admin_note : null,
+          resolvedBy: typeof r.resolved_by === 'string' ? r.resolved_by : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+          resolvedAt:
+            r.resolved_at instanceof Date
+              ? r.resolved_at.toISOString()
+              : typeof r.resolved_at === 'string'
+                ? r.resolved_at
+                : null,
+        });
+      }
+      db.abuseReports = Array.from(seen.values());
+    }
+
     hydratedOnce = true;
     return true;
   } catch (err) {
@@ -535,6 +627,23 @@ export async function ensurePostgresHydrated(db: DatabaseSchema): Promise<void> 
 
 export async function findUserInPostgresById(userId: string): Promise<StoredUser | null> {
   const res = await querySafe('SELECT * FROM users WHERE id = $1 LIMIT 1', [userId]);
+  if (!res || res.rows.length === 0) return null;
+  return rowToStoredUser(res.rows[0] as Record<string, unknown>);
+}
+
+export async function findUserInPostgresByIdentifier(
+  identifierLower: string,
+  phoneE164: string | null
+): Promise<StoredUser | null> {
+  const res = phoneE164
+    ? await querySafe(
+        'SELECT * FROM users WHERE username_lower = $1 OR email_lower = $1 OR phone_e164 = $2 LIMIT 1',
+        [identifierLower, phoneE164]
+      )
+    : await querySafe(
+        'SELECT * FROM users WHERE username_lower = $1 OR email_lower = $1 LIMIT 1',
+        [identifierLower]
+      );
   if (!res || res.rows.length === 0) return null;
   return rowToStoredUser(res.rows[0] as Record<string, unknown>);
 }
@@ -865,3 +974,84 @@ export async function atomicWelcomeBonusInPostgres(grant: WelcomeBonusGrant): Pr
     client.release();
   }
 }
+
+export async function syncSellerApplicationToPostgres(app: SellerApplication): Promise<void> {
+  await querySafe(
+    `INSERT INTO seller_applications (id, user_id, username, display_name, description, contact_info, status, admin_note, reviewed_by, created_at, reviewed_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     ON CONFLICT (id) DO UPDATE SET
+       status = EXCLUDED.status,
+       admin_note = EXCLUDED.admin_note,
+       reviewed_by = EXCLUDED.reviewed_by,
+       reviewed_at = EXCLUDED.reviewed_at`,
+    [
+      app.id,
+      app.userId,
+      app.username,
+      app.displayName,
+      app.description,
+      app.contactInfo,
+      app.status,
+      app.adminNote ?? null,
+      app.reviewedBy ?? null,
+      app.createdAt,
+      app.reviewedAt ?? null,
+    ]
+  );
+}
+
+export async function syncChatMessageToPostgres(msg: ChatMessage): Promise<void> {
+  await querySafe(
+    `INSERT INTO chat_messages (id, conversation_id, member_id, seller_id, sender_id, sender_username, sender_role, recipient_id, body, read_at, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     ON CONFLICT (id) DO UPDATE SET read_at = EXCLUDED.read_at`,
+    [
+      msg.id,
+      msg.conversationId,
+      msg.memberId,
+      msg.sellerId,
+      msg.senderId,
+      msg.senderUsername,
+      msg.senderRole,
+      msg.recipientId,
+      msg.body,
+      msg.readAt ?? null,
+      msg.createdAt,
+    ]
+  );
+}
+
+export async function markConversationReadInPostgres(conversationId: string, recipientId: string, readAt: string): Promise<void> {
+  await querySafe(
+    `UPDATE chat_messages SET read_at = $3 WHERE conversation_id = $1 AND recipient_id = $2 AND read_at IS NULL`,
+    [conversationId, recipientId, readAt]
+  );
+}
+
+export async function syncAbuseReportToPostgres(rep: AbuseReport): Promise<void> {
+  await querySafe(
+    `INSERT INTO abuse_reports (id, reporter_id, reporter_username, reported_user_id, reported_username, conversation_id, message_id, reason, status, admin_note, resolved_by, created_at, resolved_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     ON CONFLICT (id) DO UPDATE SET
+       status = EXCLUDED.status,
+       admin_note = EXCLUDED.admin_note,
+       resolved_by = EXCLUDED.resolved_by,
+       resolved_at = EXCLUDED.resolved_at`,
+    [
+      rep.id,
+      rep.reporterId,
+      rep.reporterUsername,
+      rep.reportedUserId,
+      rep.reportedUsername,
+      rep.conversationId,
+      rep.messageId ?? null,
+      rep.reason,
+      rep.status,
+      rep.adminNote ?? null,
+      rep.resolvedBy ?? null,
+      rep.createdAt,
+      rep.resolvedAt ?? null,
+    ]
+  );
+}
+

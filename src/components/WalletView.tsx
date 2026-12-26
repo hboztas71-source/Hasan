@@ -77,7 +77,7 @@ export function WalletView({
   const [sellNote, setSellNote] = useState('');
   const [sellBusy, setSellBusy] = useState(false);
 
-  // Payout Profile (Demo Ad Soyad + IBAN)
+  // Payout Profile (Ad Soyad + IBAN)
   const [fullName, setFullName] = useState(user.payoutProfile?.fullName ?? '');
   const [ibanInput, setIbanInput] = useState('');
   const [ibanBusy, setIbanBusy] = useState(false);
@@ -279,13 +279,13 @@ export function WalletView({
     }
   };
 
-  // Save Demo Payout Profile (Ad Soyad + IBAN)
+  // Save Payout Profile (Ad Soyad + IBAN)
   const handleSaveIban = async (e: React.FormEvent) => {
     e.preventDefault();
     if (lockRef.current) return;
     const cleanIban = ibanInput.replace(/\s+/g, '').toUpperCase();
     if (!/^TR\d{24}$/.test(cleanIban)) {
-      setError('Lütfen TR ile başlayan 26 karakterlik demo IBAN formatı girin (ör. TR000000000000000000000000).');
+      setError('Lütfen TR ile başlayan 26 karakterlik geçerli IBAN formatı girin (ör. TR000000000000000000000000).');
       return;
     }
     lockRef.current = true;
@@ -296,7 +296,7 @@ export function WalletView({
       const res = await api.savePayoutProfile(fullName.trim(), cleanIban);
       onUserUpdated(res.user);
       setIbanInput('');
-      setNotice('Demo alıcı bilginiz maskelenmiş şekilde güvenli olarak kaydedildi.');
+      setNotice('Alıcı bilginiz maskelenmiş şekilde güvenli olarak kaydedildi.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Bilgiler kaydedilemedi.');
     } finally {
@@ -363,7 +363,7 @@ export function WalletView({
             {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL
           </p>
           <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Sadece çekim talebi (200/300/500/1.000 TL) veya satıcıya satış (min 200 TL) için kullanılır
+            Çekim talebi (200/300/500/1.000 TL), satıcıya satış (min 200 TL) veya normal bakiye bittiğinde oyunlarda kullanılabilir.
           </p>
         </div>
       </div>
@@ -784,7 +784,7 @@ export function WalletView({
             {user.payoutProfile ? (
               <div className="rounded-xl bg-[#080b16] border border-[#22c55e]/30 p-3.5 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#4ade80] font-semibold">Kayıtlı Demo Alıcı Bilgisi</span>
+                  <span className="text-[#4ade80] font-semibold">Kayıtlı Alıcı Bilgisi</span>
                   <button
                     type="button"
                     onClick={() => setTab('iban')}
@@ -976,9 +976,9 @@ export function WalletView({
           className="max-w-xl rounded-2xl bg-[#101529] border border-white/10 p-5 sm:p-6 space-y-4"
         >
           <div>
-            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Ad Soyad ve Demo IBAN Kaydı</h2>
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Ad Soyad ve IBAN Kaydı</h2>
             <p className="text-xs text-[#9aa3b8] mt-0.5">
-              Para çekme taleplerinde görünecek alıcı bilginizi kaydedin. Güvenliğiniz için IBAN otomatik maskelenerek saklanır; lütfen gerçek banka bilgisi girmeyin.
+              Para çekme taleplerinde görünecek alıcı bilginizi kaydedin. Güvenliğiniz için IBAN otomatik maskelenerek saklanır.
             </p>
           </div>
 
@@ -1005,7 +1005,7 @@ export function WalletView({
           </div>
 
           <div>
-            <label className="block text-xs text-[#cbd5e1] mb-1">Demo IBAN (TR + 24 rakam)</label>
+            <label className="block text-xs text-[#cbd5e1] mb-1">IBAN (TR + 24 rakam)</label>
             <input
               type="text"
               required

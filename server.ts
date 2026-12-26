@@ -10,14 +10,19 @@ import {
   MIN_MEMBER_CHIP_SELL,
   WITHDRAWAL_LIMITS,
   WITHDRAWABLE_WIN_RATE,
+  type AbuseReport,
   type AccountAppeal,
   type AccountStatus,
   type AdminAuditLog,
+  type AdminMarketplaceOverview,
   type AdminOverview,
   type AdminSecurityOverview,
   type AdminSetupState,
+  type ApprovedSellerProfile,
   type BaccaratBetType,
   type BlackjackRoundState,
+  type ChatConversationSummary,
+  type ChatMessage,
   type ChipTransaction,
   type DepositOrder,
   type PaymentGatewayStatus,
@@ -26,6 +31,7 @@ import {
   type RiskSignal,
   type RouletteBetType,
   type ScratchBundleResult,
+  type SellerApplication,
   type SellerOverview,
   type SellerTransactionRecord,
   type SpinRecord,
@@ -99,6 +105,7 @@ import {
   atomicWelcomeBonusInPostgres,
   ensurePostgresHydrated,
   findUserInPostgresById,
+  findUserInPostgresByIdentifier,
   getDatabaseStatus,
   getPostgresEnvInfo,
   getStorageMode,
@@ -109,19 +116,31 @@ import {
   isProductionRuntime,
   isSessionRevokedInPostgres,
   isVercelRuntime,
+  markConversationReadInPostgres,
   revokeSessionInPostgres,
+  syncAbuseReportToPostgres,
   syncAdminCredentialToPostgres,
   syncAppealToPostgres,
   syncAuditLogToPostgres,
+  syncChatMessageToPostgres,
   syncEmailCodeToPostgres,
   syncGameStatusToPostgres,
   syncRiskSignalToPostgres,
+  syncSellerApplicationToPostgres,
   syncSessionToPostgres,
   syncSettingsToPostgres,
   syncTransactionToPostgres,
   syncUserToPostgres,
   syncWelcomeBonusGrantToPostgres,
 } from './server/postgres.ts';
+import {
+  buildConversationId,
+  canUsersExchangeDirectMessages,
+  deductPlayableBalance,
+  formatPlayableBetNote,
+  isApprovedActiveSeller,
+  sanitizeChatBody,
+} from './server/walletRules.ts';
 import {
   DEPOSIT_ORDER_TTL_MS,
   MAX_DEPOSIT_ORDER_AMOUNT,
@@ -207,12 +226,22 @@ function extractSessionToken(req: Request): { token: string | null; viaCookie: b
   return { token: null, viaCookie: false };
 }
 
-function setSessionCookie(res: Response, token: string): void {
-  res.setHeader('Set-Cookie', buildSessionCookieHeader(token));
+function isRequestHttps(req?: Request): boolean {
+  if (!req) return isProductionRuntime() || isVercelRuntime();
+  if (req.secure) return true;
+  const proto = req.headers['x-forwarded-proto'];
+  if (typeof proto === 'string' && proto.split(',')[0].trim().toLowerCase() === 'https') {
+    return true;
+  }
+  return isVercelRuntime();
 }
 
-function clearSessionCookie(res: Response): void {
-  res.setHeader('Set-Cookie', buildClearSessionCookieHeader());
+function setSessionCookie(res: Response, token: string, req?: Request): void {
+  res.setHeader('Set-Cookie', buildSessionCookieHeader(token, undefined, isRequestHttps(req)));
+}
+
+function clearSessionCookie(res: Response, req?: Request): void {
+  res.setHeader('Set-Cookie', buildClearSessionCookieHeader(isRequestHttps(req)));
 }
 
 function resolvePublicSettings(settings: import('./src/shared/types.ts').SystemSettings): import('./src/shared/types.ts').SystemSettings {
@@ -298,14 +327,14 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
   }
   const payload = verifySessionToken(token);
   if (!payload) {
-    clearSessionCookie(res);
+    clearSessionCookie(res, req);
     res.status(401).json({ error: 'Oturum süresi doldu. Lütfen tekrar giriş yapın.' });
     return;
   }
   if (isPostgresConnected() && payload.jti) {
     const revokedInDb = await isSessionRevokedInPostgres(payload.jti);
     if (revokedInDb) {
-      clearSessionCookie(res);
+      clearSessionCookie(res, req);
       res.status(401).json({ error: 'Oturumunuz sonlandırılmış. Lütfen tekrar giriş yapın.' });
       return;
     }
@@ -320,7 +349,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
     }
   }
   if (!user) {
-    clearSessionCookie(res);
+    clearSessionCookie(res, req);
     res.status(401).json({ error: 'Kullanıcı hesabı bulunamadı.' });
     return;
   }
@@ -451,11 +480,14 @@ app.get('/api/health', async (_req, res) => {
   const storageMode = getStorageMode();
   const isProd = isProductionRuntime();
   const sessionSecretPersistent = isSessionSecretPersistent();
+  const hasEnvAdmin = getEnvAdminPasscode().length > 0;
   const ok = !isProd || dbStatus.connected;
 
   res.status(ok ? 200 : 503).json({
     ok,
     storageMode,
+    hasSessionSecret: sessionSecretPersistent,
+    hasEnvAdmin,
     dbStatus,
     emailStatus,
     sessionSecretPersistent,
@@ -487,7 +519,7 @@ app.get('/api/bootstrap', async (req, res) => {
     if (payload) {
       const revokedInDb = isPostgresConnected() && payload.jti ? await isSessionRevokedInPostgres(payload.jti) : false;
       if (revokedInDb) {
-        clearSessionCookie(res);
+        clearSessionCookie(res, req);
       } else {
         let found = db.users.find((u) => u.id === payload.sub);
         if (!found && isPostgresConnected()) {
@@ -503,12 +535,12 @@ app.get('/api/bootstrap', async (req, res) => {
           // Rolling session refresh if token is older than 1 day
           if (Date.now() - payload.iat > 24 * 60 * 60 * 1000) {
             refreshedToken = signSessionToken(found);
-            setSessionCookie(res, refreshedToken);
+            setSessionCookie(res, refreshedToken, req);
           }
         }
       }
     } else {
-      clearSessionCookie(res);
+      clearSessionCookie(res, req);
     }
   }
   res.json({
@@ -878,9 +910,11 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
     }
 
     if (result.token) {
-      setSessionCookie(res, result.token);
       const parsed = verifySessionToken(result.token);
-      if (parsed?.jti) void syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+      if (parsed?.jti && isPostgresConnected()) {
+        await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+      }
+      setSessionCookie(res, result.token, req);
     }
     res.status(201).json({
       token: result.token,
@@ -962,7 +996,7 @@ app.post('/api/auth/password-reset/confirm', rateLimit('pw-reset', 15, 15 * 60 *
   void syncUserToPostgres(result.user);
   void syncEmailCodeToPostgres(result.challenge);
   void syncRiskSignalToPostgres(result.sig);
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   res.json({
     ok: true,
     message: 'Şifreniz güncellendi ve eski oturumlar güvenlik amacıyla sonlandırıldı. Yeni şifrenizle giriş yapabilirsiniz.',
@@ -1145,7 +1179,11 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
       return;
     }
 
-    setSessionCookie(res, result.token);
+    if (isPostgresConnected()) {
+      const parsed = verifySessionToken(result.token);
+      if (parsed?.jti) await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+    }
+    setSessionCookie(res, result.token, req);
     res.status(201).json({
       token: result.token,
       user: toPublicUser(result.user),
@@ -1167,12 +1205,21 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
   }
 
   const db = loadDb();
-  const user = db.users.find(
+  let user = db.users.find(
     (u) =>
       u.emailLower === identifierLower ||
       u.usernameLower === identifierLower ||
       (phoneLookup && u.phoneE164 === phoneLookup)
   );
+  if (!user && isPostgresConnected()) {
+    const fetched = await findUserInPostgresByIdentifier(identifierLower, phoneLookup);
+    if (fetched) {
+      const existingIdx = db.users.findIndex((u) => u.id === fetched.id);
+      if (existingIdx >= 0) db.users[existingIdx] = fetched;
+      else db.users.push(fetched);
+      user = fetched;
+    }
+  }
   if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
     res.status(401).json({ error: 'Kullanıcı bilgileri veya şifre hatalı.' });
     return;
@@ -1202,26 +1249,30 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
   }
 
   await withDbWrite((d) => {
-    const found = d.users.find((u) => u.id === user.id);
+    const found = d.users.find((u) => u.id === user!.id);
     if (found) found.lastActiveAt = new Date().toISOString();
   });
 
   const token = signSessionToken(user);
   const parsed = verifySessionToken(token);
-  if (parsed?.jti) void syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
-  setSessionCookie(res, token);
+  if (parsed?.jti && isPostgresConnected()) {
+    await syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
+  }
+  setSessionCookie(res, token, req);
   res.json({
     token,
     user: toPublicUser(user),
   });
 });
 
-app.post('/api/auth/refresh', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/auth/refresh', requireAuth, async (req: AuthedRequest, res) => {
   const user = req.user!;
   const token = signSessionToken(user);
   const parsed = verifySessionToken(token);
-  if (parsed?.jti) void syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
-  setSessionCookie(res, token);
+  if (parsed?.jti && isPostgresConnected()) {
+    await syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
+  }
+  setSessionCookie(res, token, req);
   res.json({ token, user: toPublicUser(user) });
 });
 
@@ -1234,13 +1285,15 @@ app.post('/api/auth/logout', async (req, res) => {
         await withDbWrite((db) => {
           db.revokedSessions[payload.jti] = payload.exp;
         });
-        void revokeSessionInPostgres(payload.jti);
+        if (isPostgresConnected()) {
+          await revokeSessionInPostgres(payload.jti);
+        }
       } catch {
         // still clear cookie even if write fails
       }
     }
   }
-  clearSessionCookie(res);
+  clearSessionCookie(res, req);
   res.json({ ok: true });
 });
 
@@ -1584,15 +1637,6 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
     }
     const currentFree = user.freeSpinsByGame?.[gameId] ?? 0;
     const useFreeSpin = currentFree > 0;
-
-    if (!useFreeSpin && user.chips < rawBet) {
-      return {
-        error: 'Yetersiz bakiye! Bahsi düşürün veya günlük bonusunuzu alın.' as const,
-        status: 400,
-        code: 'INSUFFICIENT_CHIPS' as const,
-      };
-    }
-
     const now = new Date().toISOString();
 
     if (!user.freeSpinsByGame) user.freeSpinsByGame = {};
@@ -1600,15 +1644,21 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
     if (useFreeSpin) {
       user.freeSpinsByGame[gameId] = Math.max(0, currentFree - 1);
     } else {
-      // Deduct bet atomically
-      user.chips -= rawBet;
+      const deducted = deductPlayableBalance(user, rawBet);
+      if (!deducted.ok) {
+        return {
+          error: 'Yetersiz bakiye! Bahsi düşürün veya günlük bonusunuzu alın.' as const,
+          status: 400,
+          code: 'INSUFFICIENT_CHIPS' as const,
+        };
+      }
       db.transactions.push({
         id: newId('tx'),
         userId: user.id,
         type: 'spin_bet',
         amount: -rawBet,
         balanceAfter: user.chips,
-        description: `${game.name} bahis`,
+        description: formatPlayableBetNote(`${game.name} bahis`, deducted.fromWithdrawable),
         gameId: game.id,
         createdAt: now,
       });
@@ -1739,19 +1789,21 @@ app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedReq
     if (totalCost < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < totalCost) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, totalCost);
+    if (!deducted.ok) {
       return { error: 'Yetersiz bakiye! Silahı veya bahsi düşürün.' as const, status: 400 };
     }
-
-    const now = new Date().toISOString();
-    user.chips -= totalCost;
     db.transactions.push({
       id: newId('tx'),
       userId: user.id,
       type: 'arcade_bet',
       amount: -totalCost,
       balanceAfter: user.chips,
-      description: `${special.name} (${weapon === 'bomb' ? 'Bomba Topu' : weapon === 'triple' ? 'Üçlü Atış' : 'Top Atışı'})`,
+      description: formatPlayableBetNote(
+        `${special.name} (${weapon === 'bomb' ? 'Bomba Topu' : weapon === 'triple' ? 'Üçlü Atış' : 'Top Atışı'})`,
+        deducted.fromWithdrawable
+      ),
       gameId,
       createdAt: now,
     });
@@ -1805,7 +1857,9 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) {
       return { error: 'Yetersiz bakiye!' as const, status: 400 };
     }
 
@@ -1816,8 +1870,6 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
       }
     }
 
-    const now = new Date().toISOString();
-    user.chips -= bet;
     user.totalWagered += bet;
     user.totalSpins += 1;
     user.lastActiveAt = now;
@@ -1827,7 +1879,7 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: 'Chicken Road oyun başlangıcı',
+      description: formatPlayableBetNote('Chicken Road oyun başlangıcı', deducted.fromWithdrawable),
       gameId: 'chicken-road',
       createdAt: now,
     });
@@ -1971,17 +2023,16 @@ app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res)
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) return { error: 'Yetersiz bakiye!' as const, status: 400 };
-
     const now = new Date().toISOString();
-    user.chips -= bet;
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) return { error: 'Yetersiz bakiye!' as const, status: 400 };
     db.transactions.push({
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: 'Forest Arrow atışı',
+      description: formatPlayableBetNote('Forest Arrow atışı', deducted.fromWithdrawable),
       gameId: 'forest-arrow',
       createdAt: now,
     });
@@ -2031,17 +2082,16 @@ app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) 
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis miktarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) return { error: 'Yetersiz bakiye!' as const, status: 400 };
-
     const now = new Date().toISOString();
-    user.chips -= bet;
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) return { error: 'Yetersiz bakiye!' as const, status: 400 };
     db.transactions.push({
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: 'Twist çark dönüşü',
+      description: formatPlayableBetNote('Twist çark dönüşü', deducted.fromWithdrawable),
       gameId: 'twist',
       createdAt: now,
     });
@@ -2103,21 +2153,22 @@ app.post('/api/arcade/scratch/:gameId/play', requireAuth, async (req: AuthedRequ
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Kart tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < pricing.totalCost) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, pricing.totalCost);
+    if (!deducted.ok) {
       return {
         error: `Yetersiz bakiye! ${pricing.quantity} adet kart için ${pricing.totalCost.toLocaleString('tr-TR')} TL gerekli.` as const,
         status: 400,
       };
     }
-
-    const now = new Date().toISOString();
-    user.chips -= pricing.totalCost;
-    const betDesc =
+    const betDesc = formatPlayableBetNote(
       pricing.quantity > 1
         ? pricing.discountAmount > 0
           ? `${special.name} ${pricing.quantity}× toplu alım (%10 indirim: -${pricing.discountAmount} TL)`
           : `${special.name} ${pricing.quantity}× toplu alım`
-        : `${special.name} kart alımı`;
+        : `${special.name} kart alımı`,
+      deducted.fromWithdrawable
+    );
     const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
@@ -2264,18 +2315,18 @@ app.post('/api/casino/roulette/bet', requireAuth, async (req: AuthedRequest, res
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) {
       return { error: 'Yetersiz bakiye!' as const, status: 400 };
     }
-    const now = new Date().toISOString();
-    user.chips -= bet;
     const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: `Canlı Rulet bahsi (${betType})`,
+      description: formatPlayableBetNote(`Canlı Rulet bahsi (${betType})`, deducted.fromWithdrawable),
       gameId,
       createdAt: now,
     };
@@ -2332,7 +2383,9 @@ app.post('/api/casino/blackjack/start', requireAuth, async (req: AuthedRequest, 
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) {
       return { error: 'Yetersiz bakiye!' as const, status: 400 };
     }
 
@@ -2349,8 +2402,6 @@ app.post('/api/casino/blackjack/start', requireAuth, async (req: AuthedRequest, 
       createdAtMs: Date.now(),
     };
 
-    const now = new Date().toISOString();
-    user.chips -= bet;
     user.totalSpins += 1;
     user.totalWagered += bet;
     user.lastActiveAt = now;
@@ -2363,7 +2414,7 @@ app.post('/api/casino/blackjack/start', requireAuth, async (req: AuthedRequest, 
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: 'Canlı Blackjack el bahsi',
+      description: formatPlayableBetNote('Canlı Blackjack el bahsi', deducted.fromWithdrawable),
       gameId,
       createdAt: now,
     };
@@ -2455,10 +2506,10 @@ app.post('/api/casino/blackjack/action', requireAuth, async (req: AuthedRequest,
       if (round.playerCards.length !== 2) {
         return { error: 'İkiye katlama yalnızca ilk iki kartla yapılabilir.' as const, status: 400 };
       }
-      if (user.chips < round.bet) {
+      const deducted = deductPlayableBalance(user, round.bet);
+      if (!deducted.ok) {
         return { error: 'İkiye katlamak için yetersiz bakiye!' as const, status: 400 };
       }
-      user.chips -= round.bet;
       user.totalWagered += round.bet;
       extraBetTx = {
         id: newId('tx'),
@@ -2466,7 +2517,7 @@ app.post('/api/casino/blackjack/action', requireAuth, async (req: AuthedRequest,
         type: 'arcade_bet',
         amount: -round.bet,
         balanceAfter: user.chips,
-        description: 'Canlı Blackjack ikiye katlama',
+        description: formatPlayableBetNote('Canlı Blackjack ikiye katlama', deducted.fromWithdrawable),
         gameId,
         createdAt: now,
       };
@@ -2562,18 +2613,18 @@ app.post('/api/casino/baccarat/bet', requireAuth, async (req: AuthedRequest, res
     if (bet < db.settings.minBet || bet > db.settings.maxBet) {
       return { error: `Bahis tutarı ${db.settings.minBet} - ${db.settings.maxBet} TL aralığında olmalıdır.` as const, status: 400 };
     }
-    if (user.chips < bet) {
+    const now = new Date().toISOString();
+    const deducted = deductPlayableBalance(user, bet);
+    if (!deducted.ok) {
       return { error: 'Yetersiz bakiye!' as const, status: 400 };
     }
-    const now = new Date().toISOString();
-    user.chips -= bet;
     const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
       amount: -bet,
       balanceAfter: user.chips,
-      description: `Canlı Bakara bahsi (${betType})`,
+      description: formatPlayableBetNote(`Canlı Bakara bahsi (${betType})`, deducted.fromWithdrawable),
       gameId,
       createdAt: now,
     };
@@ -2637,7 +2688,7 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
   const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
   const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
   const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-  const existingToken = extractBearer(req);
+  const existingToken = extractSessionToken(req).token;
 
   if (passcode.length < 8 || passcode.length > 100) {
     res.status(400).json({ error: 'Yönetici şifresi en az 8 karakter olmalıdır.' });
@@ -2751,7 +2802,7 @@ app.post('/api/admin/bootstrap', rateLimit('admin-boot', 10, 15 * 60 * 1000), as
     }
   }
 
-  setSessionCookie(res, result.token);
+  setSessionCookie(res, result.token, req);
   res.status(201).json({
     token: result.token,
     user: toPublicUser(result.user),
@@ -2810,7 +2861,24 @@ app.post('/api/admin/unlock', rateLimit('admin-unlock', 15, 15 * 60 * 1000), req
     if (payload?.jti) await syncSessionToPostgres(payload.jti, updated.id, payload.exp);
   }
 
-  setSessionCookie(res, token);
+  const auditEntry: AdminAuditLog = {
+    id: newId('aud'),
+    adminId: updated.id,
+    adminName: updated.username,
+    action: 'admin_unlock',
+    targetId: updated.id,
+    targetName: updated.username,
+    note: 'Yönetici oturumu doğrulandı',
+    createdAt: new Date().toISOString(),
+  };
+  await withDbWrite((d) => {
+    d.adminAuditLogs.push(auditEntry);
+  });
+  if (isPostgresConnected()) {
+    await syncAuditLogToPostgres(auditEntry);
+  }
+
+  setSessionCookie(res, token, req);
   res.json({
     token,
     user: toPublicUser(updated),
@@ -4492,6 +4560,474 @@ app.patch('/api/admin/settings', requireAdmin, async (req, res) => {
   }
 
   res.json({ settings: resolvePublicSettings(result) });
+});
+
+// -------------------- Chip Sellers Directory, Applications, Private Messaging & Abuse Reports --------------------
+
+app.get('/api/sellers/directory', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const approvedMap = new Map<string, SellerApplication>();
+  for (const appRec of db.sellerApplications) {
+    if (appRec.status === 'approved') {
+      const prev = approvedMap.get(appRec.userId);
+      if (!prev || (appRec.reviewedAt ?? appRec.createdAt) > (prev.reviewedAt ?? prev.createdAt)) {
+        approvedMap.set(appRec.userId, appRec);
+      }
+    }
+  }
+  const sellers: ApprovedSellerProfile[] = db.users
+    .filter((u) => isApprovedActiveSeller(u))
+    .map((u) => {
+      const approvedApp = approvedMap.get(u.id);
+      return {
+        id: u.id,
+        username: u.username,
+        sellerLabel: u.sellerLabel || approvedApp?.displayName || u.username,
+        description: approvedApp?.description || 'Admin tarafından onaylı çip satıcısı.',
+        contactStatus: 'available',
+        approvedAt: approvedApp?.reviewedAt || u.createdAt,
+        avatarUrl: u.avatarUrl,
+      };
+    });
+  res.json({ sellers, currentUserId: req.user!.id });
+});
+
+app.get('/api/sellers/my-application', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const apps = db.sellerApplications
+    .filter((a) => a.userId === req.user!.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  res.json({ application: apps[0] ?? null });
+});
+
+app.post('/api/sellers/apply', rateLimit('seller-apply', 5, 60 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const user = req.user!;
+  if (user.role === 'admin') {
+    res.status(400).json({ error: 'Yönetici hesabı çip satıcısı başvurusu yapamaz.' });
+    return;
+  }
+  if (user.role === 'seller' && user.status === 'active') {
+    res.status(400).json({ error: 'Hesabınız zaten onaylı çip satıcısıdır.' });
+    return;
+  }
+  const displayName = sanitizeChatBody(req.body?.displayName).slice(0, 60);
+  const description = sanitizeChatBody(req.body?.description).slice(0, 400);
+  const contactInfo = sanitizeChatBody(req.body?.contactInfo).slice(0, 120);
+  if (displayName.length < 2 || description.length < 10 || contactInfo.length < 3) {
+    res.status(400).json({ error: 'Satıcı adı, açıklama (en az 10 karakter) ve iletişim bilgisi gereklidir.' });
+    return;
+  }
+
+  const outcome = await withDbWrite((db) => {
+    const existingPending = db.sellerApplications.find((a) => a.userId === user.id && a.status === 'pending');
+    if (existingPending) {
+      return { error: 'Zaten incelemede olan bir satıcı başvurunuz bulunuyor.' as const, status: 409 };
+    }
+    const appRec: SellerApplication = {
+      id: newId('sapp'),
+      userId: user.id,
+      username: user.username,
+      displayName,
+      description,
+      contactInfo,
+      status: 'pending',
+      adminNote: null,
+      reviewedBy: null,
+      createdAt: new Date().toISOString(),
+      reviewedAt: null,
+    };
+    db.sellerApplications.push(appRec);
+    return { application: appRec };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncSellerApplicationToPostgres(outcome.application);
+  }
+  res.status(201).json({ application: outcome.application });
+});
+
+app.get('/api/messages/unread-count', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const userId = req.user!.id;
+  const unreadCount = db.chatMessages.filter((m) => m.recipientId === userId && !m.readAt).length;
+  res.json({ unreadCount });
+});
+
+app.get('/api/messages/conversations', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const userId = req.user!.id;
+  const userMap = new Map(db.users.map((u) => [u.id, u]));
+  const grouped = new Map<string, ChatConversationSummary>();
+
+  for (const m of db.chatMessages) {
+    if (m.memberId !== userId && m.sellerId !== userId) continue;
+    const partnerId = m.memberId === userId ? m.sellerId : m.memberId;
+    const partner = userMap.get(partnerId);
+    const existing = grouped.get(m.conversationId);
+    const isUnread = m.recipientId === userId && !m.readAt;
+    if (!existing) {
+      grouped.set(m.conversationId, {
+        conversationId: m.conversationId,
+        partnerId,
+        partnerUsername: partner?.username || (m.senderId === partnerId ? m.senderUsername : 'Kullanıcı'),
+        partnerRole: partner?.role || 'user',
+        partnerLabel: partner?.sellerLabel,
+        lastMessageBody: m.body,
+        lastMessageAt: m.createdAt,
+        unreadCount: isUnread ? 1 : 0,
+      });
+    } else {
+      if (m.createdAt >= existing.lastMessageAt) {
+        existing.lastMessageBody = m.body;
+        existing.lastMessageAt = m.createdAt;
+      }
+      if (isUnread) existing.unreadCount += 1;
+    }
+  }
+
+  const conversations = Array.from(grouped.values()).sort((a, b) =>
+    b.lastMessageAt.localeCompare(a.lastMessageAt)
+  );
+  res.json({ conversations });
+});
+
+app.get('/api/messages/thread/:partnerId', requireAuth, async (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const user = req.user!;
+  const partnerId = String(req.params.partnerId ?? '').trim();
+  const partner = db.users.find((u) => u.id === partnerId);
+  if (!partner) {
+    res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    return;
+  }
+
+  const pairCheck = canUsersExchangeDirectMessages(user, partner);
+  const existingConvMessages = db.chatMessages.filter(
+    (m) =>
+      (m.memberId === user.id && m.sellerId === partner.id) ||
+      (m.memberId === partner.id && m.sellerId === user.id)
+  );
+  if (!pairCheck.ok && existingConvMessages.length === 0) {
+    res.status(403).json({ error: pairCheck.error });
+    return;
+  }
+
+  const conversationId = pairCheck.ok
+    ? buildConversationId(pairCheck.memberId, pairCheck.sellerId)
+    : existingConvMessages[0].conversationId;
+
+  const now = new Date().toISOString();
+  let markedAny = false;
+  await withDbWrite((d) => {
+    for (const msg of d.chatMessages) {
+      if (msg.conversationId === conversationId && msg.recipientId === user.id && !msg.readAt) {
+        msg.readAt = now;
+        markedAny = true;
+      }
+    }
+  });
+  if (markedAny && isPostgresConnected()) {
+    await markConversationReadInPostgres(conversationId, user.id, now);
+  }
+
+  const messages = loadDb()
+    .chatMessages.filter((m) => m.conversationId === conversationId)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    .slice(-150);
+
+  res.json({
+    conversationId,
+    partner: {
+      id: partner.id,
+      username: partner.username,
+      role: partner.role,
+      sellerLabel: partner.sellerLabel,
+      status: partner.status,
+    },
+    canReply: pairCheck.ok,
+    messages,
+  });
+});
+
+app.post('/api/messages/send', rateLimit('chat-send', 40, 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const sender = req.user!;
+  const recipientId = typeof req.body?.recipientId === 'string' ? req.body.recipientId.trim() : '';
+  const body = sanitizeChatBody(req.body?.body).slice(0, 600);
+
+  if (!recipientId || body.length === 0) {
+    res.status(400).json({ error: 'Alıcı ve mesaj içeriği gereklidir.' });
+    return;
+  }
+
+  const outcome = await withDbWrite((db) => {
+    const recipient = db.users.find((u) => u.id === recipientId);
+    if (!recipient) return { error: 'Alıcı kullanıcı bulunamadı.' as const, status: 404 };
+    const pairCheck = canUsersExchangeDirectMessages(sender, recipient);
+    if (!pairCheck.ok) return { error: pairCheck.error, status: 403 };
+
+    const conversationId = buildConversationId(pairCheck.memberId, pairCheck.sellerId);
+    const msg: ChatMessage = {
+      id: newId('msg'),
+      conversationId,
+      memberId: pairCheck.memberId,
+      sellerId: pairCheck.sellerId,
+      senderId: sender.id,
+      senderUsername: sender.username,
+      senderRole: sender.role,
+      recipientId: recipient.id,
+      body,
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    db.chatMessages.push(msg);
+    return { message: msg };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncChatMessageToPostgres(outcome.message);
+  }
+  res.status(201).json({ message: outcome.message });
+});
+
+app.post('/api/messages/report', rateLimit('chat-report', 10, 60 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const reporter = req.user!;
+  const reportedUserId = typeof req.body?.reportedUserId === 'string' ? req.body.reportedUserId.trim() : '';
+  const conversationId = typeof req.body?.conversationId === 'string' ? req.body.conversationId.trim() : '';
+  const messageId = typeof req.body?.messageId === 'string' ? req.body.messageId.trim() : null;
+  const reason = sanitizeChatBody(req.body?.reason).slice(0, 500);
+
+  if (!reportedUserId || !conversationId || reason.length < 5) {
+    res.status(400).json({ error: 'Şikâyet için kullanıcı, sohbet ve en az 5 karakterlik açıklama gereklidir.' });
+    return;
+  }
+
+  const outcome = await withDbWrite((db) => {
+    const reported = db.users.find((u) => u.id === reportedUserId);
+    if (!reported) return { error: 'Şikâyet edilen kullanıcı bulunamadı.' as const, status: 404 };
+    const isParticipant = db.chatMessages.some(
+      (m) => m.conversationId === conversationId && (m.memberId === reporter.id || m.sellerId === reporter.id)
+    );
+    if (!isParticipant && reporter.role !== 'admin') {
+      return { error: 'Yalnızca katılımcısı olduğunuz sohbetleri şikâyet edebilirsiniz.' as const, status: 403 };
+    }
+    const rep: AbuseReport = {
+      id: newId('abrp'),
+      reporterId: reporter.id,
+      reporterUsername: reporter.username,
+      reportedUserId: reported.id,
+      reportedUsername: reported.username,
+      conversationId,
+      messageId: messageId || null,
+      reason,
+      status: 'pending',
+      adminNote: null,
+      resolvedBy: null,
+      createdAt: new Date().toISOString(),
+      resolvedAt: null,
+    };
+    db.abuseReports.push(rep);
+    return { report: rep };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncAbuseReportToPostgres(outcome.report);
+  }
+  res.status(201).json({ report: outcome.report });
+});
+
+// Admin Marketplace Management (Seller Applications, Seller Suspend/Reactivate, Abuse Reports, Audit Logs)
+
+app.get('/api/admin/marketplace', requireAdmin, (_req, res) => {
+  const db = loadDb();
+  const overview: AdminMarketplaceOverview = {
+    applications: [...db.sellerApplications].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    sellers: db.users
+      .filter((u) => u.role === 'seller')
+      .map((u) => ({
+        id: u.id,
+        username: u.username,
+        sellerLabel: u.sellerLabel || u.username,
+        status: u.status,
+        chipStock: getSellerStock(u),
+        avatarUrl: u.avatarUrl,
+        createdAt: u.createdAt,
+        lastActiveAt: u.lastActiveAt,
+      })),
+    abuseReports: [...db.abuseReports].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    auditLogs: [...db.adminAuditLogs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 150),
+  };
+  res.json(overview);
+});
+
+app.post('/api/admin/seller-applications/:id/decision', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const appId = String(req.params.id ?? '');
+  const decision = String(req.body?.decision ?? '');
+  const adminNote = sanitizeChatBody(req.body?.note).slice(0, 300);
+  if (decision !== 'approve' && decision !== 'reject') {
+    res.status(400).json({ error: 'Geçersiz karar (approve veya reject olmalıdır).' });
+    return;
+  }
+  const admin = req.user!;
+  const now = new Date().toISOString();
+
+  const outcome = await withDbWrite((db) => {
+    const appRec = db.sellerApplications.find((a) => a.id === appId);
+    if (!appRec) return { error: 'Başvuru bulunamadı.' as const, status: 404 };
+    if (appRec.status !== 'pending') {
+      return { error: 'Bu başvuru daha önce sonuçlandırılmış.' as const, status: 409 };
+    }
+    const targetUser = db.users.find((u) => u.id === appRec.userId);
+    if (!targetUser) return { error: 'Başvuru sahibi kullanıcı bulunamadı.' as const, status: 404 };
+    if (targetUser.role === 'admin') {
+      return { error: 'Yönetici hesabının rolü değiştirilemez.' as const, status: 400 };
+    }
+
+    appRec.status = decision === 'approve' ? 'approved' : 'rejected';
+    appRec.adminNote = adminNote || null;
+    appRec.reviewedBy = admin.username;
+    appRec.reviewedAt = now;
+
+    if (decision === 'approve') {
+      targetUser.role = 'seller';
+      targetUser.status = 'active';
+      targetUser.sellerLabel = appRec.displayName;
+      if (typeof targetUser.chipStock !== 'number') {
+        targetUser.chipStock = Math.max(0, Math.round(targetUser.chips));
+      }
+    }
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: admin.id,
+      adminName: admin.username,
+      action: decision === 'approve' ? 'seller_app_approve' : 'seller_app_reject',
+      targetId: targetUser.id,
+      targetName: targetUser.username,
+      note: adminNote || (decision === 'approve' ? `${appRec.displayName} onaylandı` : 'Reddedildi'),
+      createdAt: now,
+    };
+    db.adminAuditLogs.push(log);
+
+    return { application: appRec, user: targetUser, log };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncSellerApplicationToPostgres(outcome.application);
+    await syncUserToPostgres(outcome.user);
+    await syncAuditLogToPostgres(outcome.log);
+  }
+  res.json({ application: outcome.application, user: toPublicUser(outcome.user) });
+});
+
+app.patch('/api/admin/sellers/:sellerId/status', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const sellerId = String(req.params.sellerId ?? '');
+  const nextStatus = String(req.body?.status ?? '');
+  const note = sanitizeChatBody(req.body?.note).slice(0, 300);
+  if (nextStatus !== 'active' && nextStatus !== 'suspended') {
+    res.status(400).json({ error: 'Durum active veya suspended olmalıdır.' });
+    return;
+  }
+  const admin = req.user!;
+  const now = new Date().toISOString();
+
+  const outcome = await withDbWrite((db) => {
+    const seller = db.users.find((u) => u.id === sellerId);
+    if (!seller || seller.role !== 'seller') {
+      return { error: 'Çip satıcısı bulunamadı.' as const, status: 404 };
+    }
+    seller.status = nextStatus;
+    seller.restrictionReason = nextStatus === 'suspended' ? note || 'Satıcı hesabı yönetici tarafından askıya alındı.' : null;
+    seller.lastActiveAt = now;
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: admin.id,
+      adminName: admin.username,
+      action: nextStatus === 'suspended' ? 'seller_suspend' : 'seller_reactivate',
+      targetId: seller.id,
+      targetName: seller.username,
+      note: note || null,
+      createdAt: now,
+    };
+    db.adminAuditLogs.push(log);
+    return { seller, log };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(outcome.seller);
+    await syncAuditLogToPostgres(outcome.log);
+  }
+  res.json({ seller: toPublicUser(outcome.seller) });
+});
+
+app.post('/api/admin/abuse-reports/:id/resolve', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const reportId = String(req.params.id ?? '');
+  const action = String(req.body?.status ?? '');
+  const note = sanitizeChatBody(req.body?.note).slice(0, 300);
+  if (action !== 'resolved' && action !== 'dismissed') {
+    res.status(400).json({ error: 'Karar resolved veya dismissed olmalıdır.' });
+    return;
+  }
+  const admin = req.user!;
+  const now = new Date().toISOString();
+
+  const outcome = await withDbWrite((db) => {
+    const rep = db.abuseReports.find((r) => r.id === reportId);
+    if (!rep) return { error: 'Şikâyet kaydı bulunamadı.' as const, status: 404 };
+    rep.status = action;
+    rep.adminNote = note || null;
+    rep.resolvedBy = admin.username;
+    rep.resolvedAt = now;
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: admin.id,
+      adminName: admin.username,
+      action: `abuse_report_${action}`,
+      targetId: rep.reportedUserId,
+      targetName: rep.reportedUsername,
+      note: note || rep.reason.slice(0, 120),
+      createdAt: now,
+    };
+    db.adminAuditLogs.push(log);
+    return { report: rep, log };
+  });
+
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncAbuseReportToPostgres(outcome.report);
+    await syncAuditLogToPostgres(outcome.log);
+  }
+  res.json({ report: outcome.report });
 });
 
 // -------------------- Vite Dev / Production Static Serving --------------------

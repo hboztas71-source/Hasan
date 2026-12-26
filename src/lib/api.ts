@@ -1,14 +1,19 @@
 import type {
+  AbuseReport,
   AccountAppeal,
   AccountStatus,
   AdminAuditLog,
+  AdminMarketplaceOverview,
   AdminOverview,
   AdminSecurityOverview,
   AdminSetupState,
+  ApprovedSellerProfile,
   ArrowShotResult,
   BaccaratBetType,
   BaccaratRoundResult,
   BlackjackRoundState,
+  ChatConversationSummary,
+  ChatMessage,
   ChickenRoundState,
   ChipTransaction,
   DatabaseStatus,
@@ -22,6 +27,7 @@ import type {
   RouletteRoundResult,
   ScratchBundleResult,
   ScratchCardResult,
+  SellerApplication,
   SellerOverview,
   SellerTransactionRecord,
   SmsStatus,
@@ -677,5 +683,83 @@ export const api = {
         body: JSON.stringify({ decision, note, idempotencyKey }),
       }
     );
+  },
+
+  // -------------------- Chip Sellers Directory, Applications & Private Messaging --------------------
+  getApprovedSellersDirectory() {
+    return request<{ sellers: ApprovedSellerProfile[]; currentUserId: string }>('/api/sellers/directory');
+  },
+
+  getMySellerApplication() {
+    return request<{ application: SellerApplication | null }>('/api/sellers/my-application');
+  },
+
+  applyAsSeller(payload: { displayName: string; description: string; contactInfo: string }) {
+    return request<{ application: SellerApplication }>('/api/sellers/apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getUnreadMessagesCount() {
+    return request<{ unreadCount: number }>('/api/messages/unread-count');
+  },
+
+  getMessageConversations() {
+    return request<{ conversations: ChatConversationSummary[] }>('/api/messages/conversations');
+  },
+
+  getMessageThread(partnerId: string) {
+    return request<{
+      conversationId: string;
+      partner: { id: string; username: string; role: string; sellerLabel?: string; status: AccountStatus };
+      canReply: boolean;
+      messages: ChatMessage[];
+    }>(`/api/messages/thread/${encodeURIComponent(partnerId)}`);
+  },
+
+  sendDirectMessage(recipientId: string, body: string) {
+    return request<{ message: ChatMessage }>('/api/messages/send', {
+      method: 'POST',
+      body: JSON.stringify({ recipientId, body }),
+    });
+  },
+
+  reportChatAbuse(payload: {
+    reportedUserId: string;
+    conversationId: string;
+    messageId?: string | null;
+    reason: string;
+  }) {
+    return request<{ report: AbuseReport }>('/api/messages/report', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // -------------------- Admin Marketplace Management --------------------
+  getAdminMarketplace() {
+    return request<AdminMarketplaceOverview>('/api/admin/marketplace');
+  },
+
+  adminDecideSellerApplication(appId: string, decision: 'approve' | 'reject', note: string) {
+    return request<{ application: SellerApplication; user: UserPublic }>(
+      `/api/admin/seller-applications/${encodeURIComponent(appId)}/decision`,
+      { method: 'POST', body: JSON.stringify({ decision, note }) }
+    );
+  },
+
+  adminSetSellerStatus(sellerId: string, status: 'active' | 'suspended', note: string) {
+    return request<{ seller: UserPublic }>(`/api/admin/sellers/${encodeURIComponent(sellerId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, note }),
+    });
+  },
+
+  adminResolveAbuseReport(reportId: string, status: 'resolved' | 'dismissed', note: string) {
+    return request<{ report: AbuseReport }>(`/api/admin/abuse-reports/${encodeURIComponent(reportId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ status, note }),
+    });
   },
 };

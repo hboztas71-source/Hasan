@@ -399,3 +399,75 @@ BEGIN
   END IF;
   RAISE NOTICE 'PARÇA 5 OK: welcome_bonus_grants, account_appeals, risk_signals, admin_audit_logs ve indexler hazır.';
 END $$;
+
+-- =========================================================================
+-- PARÇA 6: Çip Satıcı Başvuruları, Üye↔Satıcı Özel Mesajlaşma ve Şikâyetler
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS seller_applications (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  username      VARCHAR(24) NOT NULL,
+  display_name  VARCHAR(60) NOT NULL,
+  description   TEXT NOT NULL,
+  contact_info  VARCHAR(120) NOT NULL,
+  status        VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  admin_note    TEXT,
+  reviewed_by   TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  reviewed_at   TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_seller_apps_status ON seller_applications(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_seller_apps_user ON seller_applications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id              TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  member_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  seller_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_username VARCHAR(24) NOT NULL,
+  sender_role     VARCHAR(16) NOT NULL,
+  recipient_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  body            TEXT NOT NULL,
+  read_at         TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_conv ON chat_messages(conversation_id, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_recipient_unread ON chat_messages(recipient_id, read_at) WHERE read_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS abuse_reports (
+  id                TEXT PRIMARY KEY,
+  reporter_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reporter_username VARCHAR(24) NOT NULL,
+  reported_user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_username VARCHAR(24) NOT NULL,
+  conversation_id   TEXT NOT NULL,
+  message_id        TEXT,
+  reason            TEXT NOT NULL,
+  status            VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'resolved', 'dismissed')),
+  admin_note        TEXT,
+  resolved_by       TEXT,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  resolved_at       TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_abuse_reports_status ON abuse_reports(status, created_at DESC);
+
+-- Parça 6 Bağımlılık Kontrolü
+DO $$
+BEGIN
+  IF to_regclass('public.seller_applications') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 6 HATASI: public.seller_applications tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.chat_messages') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 6 HATASI: public.chat_messages tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.abuse_reports') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 6 HATASI: public.abuse_reports tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 6 OK: seller_applications, chat_messages, abuse_reports ve indexler hazır.';
+END $$;
+

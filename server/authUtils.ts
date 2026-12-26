@@ -71,12 +71,18 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
   return out;
 }
 
-export function buildSessionCookieHeader(token: string, maxAgeSec = SESSION_COOKIE_MAX_AGE_SEC): string {
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; HttpOnly; Secure; SameSite=None; Partitioned`;
+export function buildSessionCookieHeader(
+  token: string,
+  maxAgeSec = SESSION_COOKIE_MAX_AGE_SEC,
+  isHttps = true
+): string {
+  const securityFlags = isHttps ? 'HttpOnly; Secure; SameSite=None; Partitioned' : 'HttpOnly; SameSite=Lax';
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAgeSec}; ${securityFlags}`;
 }
 
-export function buildClearSessionCookieHeader(): string {
-  return `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`;
+export function buildClearSessionCookieHeader(isHttps = true): string {
+  const securityFlags = isHttps ? 'HttpOnly; Secure; SameSite=None; Partitioned' : 'HttpOnly; SameSite=Lax';
+  return `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; ${securityFlags}`;
 }
 
 export function isTrustedCookieMutationOrigin(params: {

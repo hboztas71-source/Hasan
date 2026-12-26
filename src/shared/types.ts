@@ -716,3 +716,87 @@ export interface AdminSecurityOverview {
     totalBonusGrants: number;
   };
 }
+
+// -------------------- Chip Sellers Directory, Applications, Private Messaging & Abuse Reports --------------------
+
+export interface ApprovedSellerProfile {
+  id: string;
+  username: string;
+  sellerLabel: string;
+  description: string;
+  contactStatus: 'available';
+  approvedAt: string;
+  avatarUrl: string;
+}
+
+export interface SellerApplication {
+  id: string;
+  userId: string;
+  username: string;
+  displayName: string;
+  description: string;
+  contactInfo: string;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string | null;
+  reviewedBy?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  memberId: string;
+  sellerId: string;
+  senderId: string;
+  senderUsername: string;
+  senderRole: UserRole;
+  recipientId: string;
+  body: string;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface ChatConversationSummary {
+  conversationId: string;
+  partnerId: string;
+  partnerUsername: string;
+  partnerRole: UserRole;
+  partnerLabel?: string;
+  lastMessageBody: string;
+  lastMessageAt: string;
+  unreadCount: number;
+}
+
+export interface AbuseReport {
+  id: string;
+  reporterId: string;
+  reporterUsername: string;
+  reportedUserId: string;
+  reportedUsername: string;
+  conversationId: string;
+  messageId?: string | null;
+  reason: string;
+  status: 'pending' | 'resolved' | 'dismissed';
+  adminNote?: string | null;
+  resolvedBy?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface AdminMarketplaceOverview {
+  applications: SellerApplication[];
+  sellers: Array<{
+    id: string;
+    username: string;
+    sellerLabel: string;
+    status: AccountStatus;
+    chipStock: number;
+    avatarUrl: string;
+    createdAt: string;
+    lastActiveAt: string;
+  }>;
+  abuseReports: AbuseReport[];
+  auditLogs: AdminAuditLog[];
+}
+
