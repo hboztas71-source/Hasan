@@ -24,7 +24,55 @@
       "totalSpins": 4,
       "totalWon": 51,
       "totalWagered": 27,
-      "biggestWin": 50
+      "biggestWin": 50,
+      "emailVerified": false,
+      "reviewStatus": "clear",
+      "riskScore": 0,
+      "riskLevel": "low",
+      "riskReasons": [],
+      "restrictionReason": null,
+      "deviceIdHash": null,
+      "signupIpHash": null,
+      "welcomeBonusGranted": false,
+      "welcomeBonusTxId": null,
+      "passwordResetAt": null
+    },
+    {
+      "id": "adm_0dc97b5fbb674f7b",
+      "username": "Hboztas39",
+      "usernameLower": "hboztas39",
+      "email": "hboztas71@gmail.com",
+      "emailLower": "hboztas71@gmail.com",
+      "emailVerified": true,
+      "passwordHash": "2f3e657f15ace0afbd91f0621aab72b064362af1e92c80f07632a81ef9fa7663ed3853dbc3cd272ece27471423267ec3f732eeac2f29972211ce3c442bd5f2b9",
+      "passwordSalt": "601d36b3c98f5aa208d4951b0864b4c0",
+      "avatarUrl": "preset:crown-gold",
+      "role": "admin",
+      "status": "active",
+      "chips": 9624,
+      "favorites": [],
+      "createdAt": "2026-12-26T08:40:58.139Z",
+      "lastActiveAt": "2026-12-26T09:17:53.494Z",
+      "lastDailyBonusAt": "2026-12-26T08:41:38.739Z",
+      "totalSpins": 142,
+      "totalWon": 6974,
+      "totalWagered": 7600,
+      "biggestWin": 1229,
+      "phone": null,
+      "phoneE164": null,
+      "phoneVerified": false,
+      "reviewStatus": "clear",
+      "riskScore": 0,
+      "riskLevel": "low",
+      "riskReasons": [],
+      "restrictionReason": null,
+      "deviceIdHash": null,
+      "signupIpHash": null,
+      "welcomeBonusGranted": false,
+      "welcomeBonusTxId": null,
+      "passwordResetAt": null,
+      "withdrawableBalance": 0,
+      "payoutProfile": null
     }
   ],
   "transactions": [
@@ -96,15 +144,1965 @@
       "description": "Twist çarpan kazancı (0.5x)",
       "gameId": "twist",
       "createdAt": "2026-12-25T10:02:00.962Z"
+    },
+    {
+      "id": "tx_99c6de588ef0498d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "welcome",
+      "amount": 10000,
+      "balanceAfter": 10000,
+      "description": "Yönetici hesabı başlangıç bakiyesi",
+      "createdAt": "2026-12-26T08:40:58.139Z"
+    },
+    {
+      "id": "tx_e0f54865d2a3f91c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "daily_bonus",
+      "amount": 50,
+      "balanceAfter": 10050,
+      "description": "Günlük ücretsiz bonus · Hem eğlen hem kazan",
+      "createdAt": "2026-12-26T08:41:38.739Z"
+    },
+    {
+      "id": "tx_76bf5c8a56b54e9e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "deposit_card_verified",
+      "amount": 200,
+      "balanceAfter": 10250,
+      "description": "3D Kart Ödeme Onayı (ORD-19C60D34 · Ref: 0RD-19c60D34 · Hboztas39)",
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "createdAt": "2026-12-26T08:43:25.060Z"
+    },
+    {
+      "id": "tx_d1fe8f5f244a4a38",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10240,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:10.468Z"
+    },
+    {
+      "id": "tx_38038be0d5f11a48",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10230,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:19.791Z"
+    },
+    {
+      "id": "tx_a48831ddd82d0a6d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10220,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:27.960Z"
+    },
+    {
+      "id": "tx_e111b4a18f649162",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10210,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:30.061Z"
+    },
+    {
+      "id": "tx_364f11821cc66d31",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10225,
+      "description": "Chicken Road kazanç alındı (1.45×)",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:32.750Z"
+    },
+    {
+      "id": "tx_f0e160b381fedc15",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10215,
+      "description": "Chicken Road oyun başlangıcı",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:38.812Z"
+    },
+    {
+      "id": "tx_401562cd599efd23",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 36,
+      "balanceAfter": 10251,
+      "description": "Chicken Road kazanç alındı (3.6×)",
+      "gameId": "chicken-road",
+      "createdAt": "2026-12-26T08:45:43.060Z"
+    },
+    {
+      "id": "tx_93561922d593df8c",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "admin_grant",
+      "amount": 100,
+      "balanceAfter": 174,
+      "description": "Yönetici TL eklemesi (Hboztas39)",
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "createdAt": "2026-12-26T08:53:44.341Z"
+    },
+    {
+      "id": "tx_fdb8889fa03999ad",
+      "userId": "usr_1588e7dfd973e120",
+      "type": "admin_deduct",
+      "amount": -100,
+      "balanceAfter": 74,
+      "description": "Yönetici TL düşümü (Hboztas39)",
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "createdAt": "2026-12-26T08:53:47.272Z"
+    },
+    {
+      "id": "tx_a758776d59cecd15",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10246,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:29.840Z"
+    },
+    {
+      "id": "tx_3ba89ee1b359980b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 88,
+      "balanceAfter": 10334,
+      "description": "Jackpot Fishing — Bomba Yengeci yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:29.840Z"
+    },
+    {
+      "id": "tx_701e7cb76644bc85",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10329,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:33.461Z"
+    },
+    {
+      "id": "tx_03fd99585cb4c679",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10344,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:33.461Z"
+    },
+    {
+      "id": "tx_4a4d5c31f5699b07",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10339,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:33.841Z"
+    },
+    {
+      "id": "tx_6a1e1f4e2df9a091",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10334,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:34.090Z"
+    },
+    {
+      "id": "tx_cdbc00d07ce6ec42",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10329,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:34.548Z"
+    },
+    {
+      "id": "tx_099eb4db9d3d9f81",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 35,
+      "balanceAfter": 10364,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:34.548Z"
+    },
+    {
+      "id": "tx_beea450f51a3972c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10359,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:34.827Z"
+    },
+    {
+      "id": "tx_c29d497ab9acae23",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10354,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:36.606Z"
+    },
+    {
+      "id": "tx_50cdbb63a096ab50",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10349,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:40.013Z"
+    },
+    {
+      "id": "tx_aeab0775b7d431c3",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10344,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:41.080Z"
+    },
+    {
+      "id": "tx_3f471270046e00c9",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10339,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:42.080Z"
+    },
+    {
+      "id": "tx_6f77cc31ad7be3ad",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10334,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:42.420Z"
+    },
+    {
+      "id": "tx_8f427a21ac4e81f0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10329,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:44.466Z"
+    },
+    {
+      "id": "tx_dc0cb841e4ade810",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10324,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:47.407Z"
+    },
+    {
+      "id": "tx_16d294d965f925b0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10339,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:47.407Z"
+    },
+    {
+      "id": "tx_82bcf580388fcea3",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10334,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:49.099Z"
+    },
+    {
+      "id": "tx_807056d43d9c2066",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10329,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:50.280Z"
+    },
+    {
+      "id": "tx_b4156f4589e48de4",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10324,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:50.797Z"
+    },
+    {
+      "id": "tx_f1c8623cf126d250",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10319,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:51.057Z"
+    },
+    {
+      "id": "tx_3e7118b91cdc0a28",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 80,
+      "balanceAfter": 10399,
+      "description": "Jackpot Fishing — Jackpot Köpekbalığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:51.057Z"
+    },
+    {
+      "id": "tx_091c6a2b5780876a",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10394,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:51.443Z"
+    },
+    {
+      "id": "tx_aa82489c9746c9e6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10389,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:53.937Z"
+    },
+    {
+      "id": "tx_c6ca31d7bf973af2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10404,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:53.937Z"
+    },
+    {
+      "id": "tx_e0170ff2d029f294",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10399,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:54.189Z"
+    },
+    {
+      "id": "tx_4068e7d020955395",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10394,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:54.380Z"
+    },
+    {
+      "id": "tx_228f7c475275f757",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10389,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:54.727Z"
+    },
+    {
+      "id": "tx_743b7e2b69794412",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10384,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:55.188Z"
+    },
+    {
+      "id": "tx_a4a48154f95790d6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10379,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:55.770Z"
+    },
+    {
+      "id": "tx_9fa0968902547551",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10374,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:55.975Z"
+    },
+    {
+      "id": "tx_0a73f35283bea754",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10369,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.161Z"
+    },
+    {
+      "id": "tx_cb465e8267a8ef27",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10364,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.358Z"
+    },
+    {
+      "id": "tx_2f607065bb941147",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10359,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.552Z"
+    },
+    {
+      "id": "tx_67d3c989c59c632b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 23,
+      "balanceAfter": 10382,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.552Z"
+    },
+    {
+      "id": "tx_7d10f88a8ad693d9",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10377,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.760Z"
+    },
+    {
+      "id": "tx_9e8a56b0d8c7839d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10372,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.949Z"
+    },
+    {
+      "id": "tx_6f51b47b831f2b37",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 23,
+      "balanceAfter": 10395,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:56.949Z"
+    },
+    {
+      "id": "tx_d430132c150e3f68",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10390,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:57.327Z"
+    },
+    {
+      "id": "tx_61ac725067637100",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10385,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:57.750Z"
+    },
+    {
+      "id": "tx_4686a802eab85129",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10380,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:58.300Z"
+    },
+    {
+      "id": "tx_37e81faaa39fa10e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10375,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:58.694Z"
+    },
+    {
+      "id": "tx_4ed8a48494da198d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10370,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:59.429Z"
+    },
+    {
+      "id": "tx_165ede6677ac6ec4",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10365,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:59.631Z"
+    },
+    {
+      "id": "tx_57a68ff54620fddd",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10380,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:16:59.631Z"
+    },
+    {
+      "id": "tx_9cdfa0483673c2c0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10375,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:00.121Z"
+    },
+    {
+      "id": "tx_60d9357bfc4c7075",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10370,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:00.459Z"
+    },
+    {
+      "id": "tx_0dfd4e3a9c2beaa6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10365,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:00.709Z"
+    },
+    {
+      "id": "tx_c82b6066f4d97ac5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 10,
+      "balanceAfter": 10375,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:00.709Z"
+    },
+    {
+      "id": "tx_d113c6cdd2ad4dda",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10370,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:01.079Z"
+    },
+    {
+      "id": "tx_0207a1f8ef290527",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 10,
+      "balanceAfter": 10380,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:01.079Z"
+    },
+    {
+      "id": "tx_db58a578407b7525",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10375,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:01.300Z"
+    },
+    {
+      "id": "tx_91d5132e566990e6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10370,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:01.697Z"
+    },
+    {
+      "id": "tx_52c4bbbb0d8a8e16",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 23,
+      "balanceAfter": 10393,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:01.697Z"
+    },
+    {
+      "id": "tx_7cbc52395a85582d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10388,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:02.306Z"
+    },
+    {
+      "id": "tx_7ef9a56a64fa40a7",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10383,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:02.540Z"
+    },
+    {
+      "id": "tx_0f23b888df90d71c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10378,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:02.731Z"
+    },
+    {
+      "id": "tx_3dfd48b7423aade7",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10373,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:02.950Z"
+    },
+    {
+      "id": "tx_18630d7b9d096655",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10368,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:03.176Z"
+    },
+    {
+      "id": "tx_83236de6466b8c90",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10363,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:03.390Z"
+    },
+    {
+      "id": "tx_70c808eb9ad54927",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10358,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:03.580Z"
+    },
+    {
+      "id": "tx_3ef0aa43f1c2830a",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10353,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:05.560Z"
+    },
+    {
+      "id": "tx_9caa7b87a2888656",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 15,
+      "balanceAfter": 10368,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:05.560Z"
+    },
+    {
+      "id": "tx_9dc7fd199bb16a16",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10363,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:05.860Z"
+    },
+    {
+      "id": "tx_27e84aef0f6aa834",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -5,
+      "balanceAfter": 10358,
+      "description": "Jackpot Fishing (Top Atışı)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:06.060Z"
+    },
+    {
+      "id": "tx_ec1be0289e757914",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 10,
+      "balanceAfter": 10368,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:06.060Z"
+    },
+    {
+      "id": "tx_f9c2af84d66c1ea8",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10358,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:13.707Z"
+    },
+    {
+      "id": "tx_3b79dece42a0a2fd",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10348,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:14.170Z"
+    },
+    {
+      "id": "tx_bc6b4b0bf5b62e32",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 40,
+      "balanceAfter": 10388,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:14.170Z"
+    },
+    {
+      "id": "tx_80ca938804c168ba",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10378,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:14.380Z"
+    },
+    {
+      "id": "tx_04461528a2d040b8",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10368,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:14.636Z"
+    },
+    {
+      "id": "tx_e422b9c731ca34bf",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10358,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:14.959Z"
+    },
+    {
+      "id": "tx_88350a5c6ab9932e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10348,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:15.173Z"
+    },
+    {
+      "id": "tx_fd5b841b7a54cb91",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10338,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:15.558Z"
+    },
+    {
+      "id": "tx_6bbadd4e643b56d8",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10328,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:15.751Z"
+    },
+    {
+      "id": "tx_9cceaae109cd4d87",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10318,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:16.015Z"
+    },
+    {
+      "id": "tx_884555110848b0c2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10308,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:16.410Z"
+    },
+    {
+      "id": "tx_0f37330158ab8efb",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10298,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:16.611Z"
+    },
+    {
+      "id": "tx_888638843e04824a",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10288,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:16.800Z"
+    },
+    {
+      "id": "tx_0aeef4691edb2f3e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10278,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:16.997Z"
+    },
+    {
+      "id": "tx_57448116cac77d10",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10268,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:17.701Z"
+    },
+    {
+      "id": "tx_cb2f6fa80e2a7148",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10258,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:17.931Z"
+    },
+    {
+      "id": "tx_deb420870439d619",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10248,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:18.260Z"
+    },
+    {
+      "id": "tx_91c26c25dfcbb037",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10238,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:18.467Z"
+    },
+    {
+      "id": "tx_b5f36d4a95c917c5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10228,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:18.725Z"
+    },
+    {
+      "id": "tx_ca256cd92835c148",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10218,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:18.921Z"
+    },
+    {
+      "id": "tx_2755b4557846d8f5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10208,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.102Z"
+    },
+    {
+      "id": "tx_20e82c884cc119d1",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 17,
+      "balanceAfter": 10225,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.102Z"
+    },
+    {
+      "id": "tx_f98e8c0db1dd75e2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10215,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.317Z"
+    },
+    {
+      "id": "tx_8f70ce38ca1a8071",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10205,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.557Z"
+    },
+    {
+      "id": "tx_5732d14b403958bc",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 17,
+      "balanceAfter": 10222,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.557Z"
+    },
+    {
+      "id": "tx_fa2589d824e8e2f2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10212,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.890Z"
+    },
+    {
+      "id": "tx_a90086ba2916c842",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 26,
+      "balanceAfter": 10238,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:19.890Z"
+    },
+    {
+      "id": "tx_4673edc16007c92c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10228,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:20.160Z"
+    },
+    {
+      "id": "tx_acfb900511afcfa1",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 26,
+      "balanceAfter": 10254,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:20.160Z"
+    },
+    {
+      "id": "tx_cb5f95c9c849ecdb",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10244,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:20.560Z"
+    },
+    {
+      "id": "tx_38aa861d6f74b160",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10234,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:20.861Z"
+    },
+    {
+      "id": "tx_a7b8c31f67b3acbd",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10224,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.092Z"
+    },
+    {
+      "id": "tx_fb52b3cfcfb89d33",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10214,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.559Z"
+    },
+    {
+      "id": "tx_68e133327aad1d25",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 12,
+      "balanceAfter": 10226,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.559Z"
+    },
+    {
+      "id": "tx_d53284fc8952120c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10216,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.761Z"
+    },
+    {
+      "id": "tx_ef4e14ca6816d157",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 12,
+      "balanceAfter": 10228,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.761Z"
+    },
+    {
+      "id": "tx_452d86cf6fa2dc9c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10218,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:21.980Z"
+    },
+    {
+      "id": "tx_b3b9745f4acec2a3",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10208,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:22.381Z"
+    },
+    {
+      "id": "tx_18cea95966ba8b64",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10198,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:22.581Z"
+    },
+    {
+      "id": "tx_d15a1b664be022f7",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10188,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:22.862Z"
+    },
+    {
+      "id": "tx_37ab2a9af318b6c0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 101,
+      "balanceAfter": 10289,
+      "description": "Jackpot Fishing — Bomba Yengeci yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:22.862Z"
+    },
+    {
+      "id": "tx_97bfc6cebcda24bb",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10279,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:23.159Z"
+    },
+    {
+      "id": "tx_937d53042a7470c4",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10269,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:23.508Z"
+    },
+    {
+      "id": "tx_4a1d6d5ed752385b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10259,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:23.902Z"
+    },
+    {
+      "id": "tx_9701da5438777c8d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10249,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:24.159Z"
+    },
+    {
+      "id": "tx_1998a3df3452906c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10239,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:24.559Z"
+    },
+    {
+      "id": "tx_413b5d6ba48afa52",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -10,
+      "balanceAfter": 10229,
+      "description": "Jackpot Fishing (Üçlü Atış)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:24.760Z"
+    },
+    {
+      "id": "tx_8c1f46573c0fde76",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 26,
+      "balanceAfter": 10255,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:24.760Z"
+    },
+    {
+      "id": "tx_93f2ac3c3c9e93de",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10105,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:30.261Z"
+    },
+    {
+      "id": "tx_b9d84742d92d3334",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9955,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:33.907Z"
+    },
+    {
+      "id": "tx_02bbd484aafc498c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9805,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.161Z"
+    },
+    {
+      "id": "tx_610faa4ec20acc1e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 490,
+      "balanceAfter": 10295,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.161Z"
+    },
+    {
+      "id": "tx_860b64c01facd6fe",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10145,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.371Z"
+    },
+    {
+      "id": "tx_155ad22a74593990",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9995,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.561Z"
+    },
+    {
+      "id": "tx_9272cfbad1d421c2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10135,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.561Z"
+    },
+    {
+      "id": "tx_3a106cf92a947899",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9985,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.812Z"
+    },
+    {
+      "id": "tx_8aad75971493d3ec",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10125,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:34.812Z"
+    },
+    {
+      "id": "tx_1c3c163a0e8363ca",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9975,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:35.011Z"
+    },
+    {
+      "id": "tx_1a9e26528f1ade20",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 315,
+      "balanceAfter": 10290,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:35.011Z"
+    },
+    {
+      "id": "tx_c1fcbac4ce53d324",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10140,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:35.451Z"
+    },
+    {
+      "id": "tx_e517e8b3359447c1",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10280,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:35.451Z"
+    },
+    {
+      "id": "tx_d8c06f0c647b58ea",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10130,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:35.863Z"
+    },
+    {
+      "id": "tx_2c0f9858a6b9e09d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9980,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.061Z"
+    },
+    {
+      "id": "tx_38a77858ac22f4c4",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9830,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.461Z"
+    },
+    {
+      "id": "tx_3f643542da28576c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 210,
+      "balanceAfter": 10040,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.461Z"
+    },
+    {
+      "id": "tx_4b37563009316bd0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9890,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.699Z"
+    },
+    {
+      "id": "tx_28515013de89b63f",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9740,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.899Z"
+    },
+    {
+      "id": "tx_58ad0ea488254b36",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 9880,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:36.899Z"
+    },
+    {
+      "id": "tx_065f098115588dc6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9730,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:37.261Z"
+    },
+    {
+      "id": "tx_5d85d5200f34a38b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 9870,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:37.261Z"
+    },
+    {
+      "id": "tx_0067097ba60b14a5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9720,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:37.877Z"
+    },
+    {
+      "id": "tx_d3fec93670b02e21",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 490,
+      "balanceAfter": 10210,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:37.877Z"
+    },
+    {
+      "id": "tx_2194d5c3594216a3",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10060,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:40.369Z"
+    },
+    {
+      "id": "tx_6cf057ac3538302a",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9910,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:40.961Z"
+    },
+    {
+      "id": "tx_ecfd8fdd9079758d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 490,
+      "balanceAfter": 10400,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:40.961Z"
+    },
+    {
+      "id": "tx_7dbd242abe6174c5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10250,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:45.679Z"
+    },
+    {
+      "id": "tx_8355f99366d2dd30",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10100,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:46.769Z"
+    },
+    {
+      "id": "tx_c57cde04e46d5ef5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 210,
+      "balanceAfter": 10310,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:46.769Z"
+    },
+    {
+      "id": "tx_cc42dc22b087293f",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10160,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.001Z"
+    },
+    {
+      "id": "tx_6b9bcdd74657df26",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 210,
+      "balanceAfter": 10370,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.001Z"
+    },
+    {
+      "id": "tx_8c4e3db303cb6c17",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10220,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.280Z"
+    },
+    {
+      "id": "tx_d32369cdc03226ce",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10070,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.499Z"
+    },
+    {
+      "id": "tx_28ab1869862e6a54",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9920,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.708Z"
+    },
+    {
+      "id": "tx_812f906d27f70eb2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9770,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.908Z"
+    },
+    {
+      "id": "tx_2d111666de6c9707",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 1229,
+      "balanceAfter": 10999,
+      "description": "Jackpot Fishing — Bomba Yengeci yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:47.908Z"
+    },
+    {
+      "id": "tx_7c8897dd8292fb2e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10849,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:48.092Z"
+    },
+    {
+      "id": "tx_038e4e15f9c33f0f",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10699,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:48.269Z"
+    },
+    {
+      "id": "tx_495909f74a9d0d6c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 315,
+      "balanceAfter": 11014,
+      "description": "Jackpot Fishing — Balon Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:48.269Z"
+    },
+    {
+      "id": "tx_61a7dc1044b2312c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10864,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:48.660Z"
+    },
+    {
+      "id": "tx_663c354f9359b840",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10714,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:48.961Z"
+    },
+    {
+      "id": "tx_4b084fd8962a1f49",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10564,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.160Z"
+    },
+    {
+      "id": "tx_f9da8abdd2291312",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10414,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.359Z"
+    },
+    {
+      "id": "tx_f45d615bbc07b590",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 490,
+      "balanceAfter": 10904,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.359Z"
+    },
+    {
+      "id": "tx_07d13126ad6befc0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10754,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.560Z"
+    },
+    {
+      "id": "tx_4f0cacef21e50bb6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10604,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.761Z"
+    },
+    {
+      "id": "tx_298bbd7f789be5b2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10454,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.991Z"
+    },
+    {
+      "id": "tx_d52f6c6b40ccd888",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10594,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:49.991Z"
+    },
+    {
+      "id": "tx_86fc70eeb362b500",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10444,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:50.300Z"
+    },
+    {
+      "id": "tx_a0945d89a8c3b81b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10294,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:50.502Z"
+    },
+    {
+      "id": "tx_ebc82635e39edbc9",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 490,
+      "balanceAfter": 10784,
+      "description": "Jackpot Fishing — Altın Kaplumbağa yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:50.502Z"
+    },
+    {
+      "id": "tx_7851b989eb72c5b5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10634,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:50.867Z"
+    },
+    {
+      "id": "tx_ba9d39ffee03da01",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10484,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:51.187Z"
+    },
+    {
+      "id": "tx_c6180647856ead1a",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10334,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:51.459Z"
+    },
+    {
+      "id": "tx_f9a3ace513779930",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10184,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:51.811Z"
+    },
+    {
+      "id": "tx_1c50e33776a89a5b",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 210,
+      "balanceAfter": 10394,
+      "description": "Jackpot Fishing — Melek Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:51.811Z"
+    },
+    {
+      "id": "tx_39d2dfd89c6d387e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10244,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.162Z"
+    },
+    {
+      "id": "tx_d331294d06345261",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10094,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.370Z"
+    },
+    {
+      "id": "tx_defb5fd8bbb619ba",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10234,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.370Z"
+    },
+    {
+      "id": "tx_ba2fcf13c57d97dd",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10084,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.590Z"
+    },
+    {
+      "id": "tx_57c9584b812fc4e9",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 140,
+      "balanceAfter": 10224,
+      "description": "Jackpot Fishing — Palyaço Balığı yakalandı",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.590Z"
+    },
+    {
+      "id": "tx_24c7fafbcdec1ae5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 10074,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:52.861Z"
+    },
+    {
+      "id": "tx_98771301577d1a5f",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9924,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:53.090Z"
+    },
+    {
+      "id": "tx_dab13d27348e913c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9774,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:53.288Z"
+    },
+    {
+      "id": "tx_ac548836c2db74c5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9624,
+      "description": "Jackpot Fishing (Bomba Topu)",
+      "gameId": "jackpot-fishing",
+      "createdAt": "2026-12-26T09:17:53.494Z"
     }
   ],
   "sellerTransactions": [],
   "withdrawals": [],
-  "depositOrders": [],
+  "depositOrders": [
+    {
+      "id": "dep_ccbdaa750c320fbe",
+      "orderCode": "ORD-19C60D34",
+      "idempotencyKey": "dep_bfa77ae6-4917-49ae-a53d-b9acd035e9cc",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "username": "Hboztas39",
+      "amount": 200,
+      "currency": "TRY",
+      "note": "3D Secure Kart ile TL Yükleme Talebi",
+      "status": "paid",
+      "gatewayProvider": "Yapılandırılmadı",
+      "checkoutUrl": null,
+      "credited": true,
+      "expiresAt": "2026-12-26T09:11:54.159Z",
+      "createdAt": "2026-12-26T08:41:54.159Z",
+      "updatedAt": "2026-12-26T08:43:25.060Z",
+      "verifiedBy": "admin",
+      "verifiedByUsername": "Hboztas39",
+      "gatewayRef": "0RD-19c60D34",
+      "paidAt": "2026-12-26T08:43:25.060Z"
+    }
+  ],
   "depositChallenges": {},
   "otpChallenges": {},
+  "emailCodes": {},
+  "welcomeBonusGrants": [],
+  "accountAppeals": [],
+  "sellerApplications": [],
+  "chatMessages": [],
+  "abuseReports": [],
+  "riskSignals": [],
+  "adminAuditLogs": [],
   "revokedSessions": {
-    "37a076c83174fc397d81f06a": 1800784734604
+    "37a076c83174fc397d81f06a": 1800784734604,
+    "872f6cf5f87a0668eb369ce3": 1800866458252,
+    "a0d52f29aa33bdc6ac7b35f6": 1800866695577
   },
   "chickenRounds": {
     "chk_2500c2c09288beed": {
@@ -130,9 +2128,319 @@
       ],
       "status": "active",
       "payout": 0
+    },
+    "chk_7763b6f79608211d": {
+      "roundId": "chk_7763b6f79608211d",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "bet": 10,
+      "difficulty": "medium",
+      "step": 1,
+      "maxSteps": 10,
+      "currentMultiplier": 1.45,
+      "potentialPayout": 0,
+      "multipliers": [
+        1.45,
+        2.1,
+        3.05,
+        4.45,
+        6.6,
+        9.8,
+        15,
+        23,
+        35,
+        55
+      ],
+      "status": "crashed",
+      "payout": 0
+    },
+    "chk_dd5a28ebb54260d5": {
+      "roundId": "chk_dd5a28ebb54260d5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "bet": 10,
+      "difficulty": "medium",
+      "step": 1,
+      "maxSteps": 10,
+      "currentMultiplier": 1.45,
+      "potentialPayout": 0,
+      "multipliers": [
+        1.45,
+        2.1,
+        3.05,
+        4.45,
+        6.6,
+        9.8,
+        15,
+        23,
+        35,
+        55
+      ],
+      "status": "crashed",
+      "payout": 0
+    },
+    "chk_ecd1e7f5cbd73bcd": {
+      "roundId": "chk_ecd1e7f5cbd73bcd",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "bet": 10,
+      "difficulty": "medium",
+      "step": 0,
+      "maxSteps": 10,
+      "currentMultiplier": 1,
+      "potentialPayout": 0,
+      "multipliers": [
+        1.45,
+        2.1,
+        3.05,
+        4.45,
+        6.6,
+        9.8,
+        15,
+        23,
+        35,
+        55
+      ],
+      "status": "crashed",
+      "payout": 0
+    },
+    "chk_cda41b26b82cbfe5": {
+      "roundId": "chk_cda41b26b82cbfe5",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "bet": 10,
+      "difficulty": "medium",
+      "step": 1,
+      "maxSteps": 10,
+      "currentMultiplier": 1.45,
+      "potentialPayout": 15,
+      "multipliers": [
+        1.45,
+        2.1,
+        3.05,
+        4.45,
+        6.6,
+        9.8,
+        15,
+        23,
+        35,
+        55
+      ],
+      "status": "cashed_out",
+      "payout": 15
+    },
+    "chk_d654634235d57135": {
+      "roundId": "chk_d654634235d57135",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "bet": 10,
+      "difficulty": "hard",
+      "step": 2,
+      "maxSteps": 10,
+      "currentMultiplier": 3.6,
+      "potentialPayout": 36,
+      "multipliers": [
+        1.9,
+        3.6,
+        6.9,
+        13.5,
+        27,
+        52,
+        100,
+        200,
+        400,
+        800
+      ],
+      "status": "cashed_out",
+      "payout": 36
     }
   },
-  "idempotencyKeys": {},
+  "idempotencyKeys": {
+    "dep_bfa77ae6-4917-49ae-a53d-b9acd035e9cc": {
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "action": "create_deposit_order",
+      "response": {
+        "order": {
+          "id": "dep_ccbdaa750c320fbe",
+          "orderCode": "ORD-19C60D34",
+          "idempotencyKey": "dep_bfa77ae6-4917-49ae-a53d-b9acd035e9cc",
+          "userId": "adm_0dc97b5fbb674f7b",
+          "username": "Hboztas39",
+          "amount": 200,
+          "currency": "TRY",
+          "note": "3D Secure Kart ile TL Yükleme Talebi",
+          "status": "paid",
+          "gatewayProvider": "Yapılandırılmadı",
+          "checkoutUrl": null,
+          "credited": true,
+          "expiresAt": "2026-12-26T09:11:54.159Z",
+          "createdAt": "2026-12-26T08:41:54.159Z",
+          "updatedAt": "2026-12-26T08:43:25.060Z",
+          "verifiedBy": "admin",
+          "verifiedByUsername": "Hboztas39",
+          "gatewayRef": "0RD-19c60D34",
+          "paidAt": "2026-12-26T08:43:25.060Z"
+        },
+        "paymentGateway": {
+          "configured": false,
+          "provider": "Yapılandırılmadı",
+          "webhookConfigured": false,
+          "checkoutConfigured": false,
+          "minAmount": 10,
+          "maxAmount": 50000
+        },
+        "message": "Ödeme talebi \"Ödeme Bekleniyor\" olarak kaydedildi. Gerçek ödeme onayı gelmediği sürece hesabınıza TL eklenmez."
+      },
+      "createdAt": "2026-12-26T08:41:54.159Z"
+    },
+    "admd_f809b032-1fc2-457e-bd6b-f5ed25e2e0f1": {
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "action": "admin_deposit:dep_ccbdaa750c320fbe",
+      "response": {
+        "order": {
+          "id": "dep_ccbdaa750c320fbe",
+          "orderCode": "ORD-19C60D34",
+          "idempotencyKey": "dep_bfa77ae6-4917-49ae-a53d-b9acd035e9cc",
+          "userId": "adm_0dc97b5fbb674f7b",
+          "username": "Hboztas39",
+          "amount": 200,
+          "currency": "TRY",
+          "note": "3D Secure Kart ile TL Yükleme Talebi",
+          "status": "paid",
+          "gatewayProvider": "Yapılandırılmadı",
+          "checkoutUrl": null,
+          "credited": true,
+          "expiresAt": "2026-12-26T09:11:54.159Z",
+          "createdAt": "2026-12-26T08:41:54.159Z",
+          "updatedAt": "2026-12-26T08:43:25.060Z",
+          "verifiedBy": "admin",
+          "verifiedByUsername": "Hboztas39",
+          "gatewayRef": "0RD-19c60D34",
+          "paidAt": "2026-12-26T08:43:25.060Z"
+        },
+        "user": {
+          "id": "adm_0dc97b5fbb674f7b",
+          "username": "Hboztas39",
+          "email": "hboztas71@gmail.com",
+          "emailVerified": true,
+          "phone": null,
+          "phoneVerified": false,
+          "avatarUrl": "preset:crown-gold",
+          "role": "admin",
+          "status": "active",
+          "reviewStatus": "clear",
+          "riskScore": 0,
+          "riskLevel": "low",
+          "riskReasons": [],
+          "restrictionReason": null,
+          "welcomeBonusGranted": false,
+          "welcomeBonusTxId": null,
+          "chips": 10250,
+          "withdrawableBalance": 0,
+          "payoutProfile": null,
+          "favorites": [],
+          "freeSpinsByGame": {},
+          "createdAt": "2026-12-26T08:40:58.139Z",
+          "lastActiveAt": "2026-12-26T08:43:25.060Z",
+          "lastDailyBonusAt": "2026-12-26T08:41:38.739Z",
+          "totalSpins": 0,
+          "totalWon": 0,
+          "totalWagered": 0,
+          "biggestWin": 0
+        }
+      },
+      "createdAt": "2026-12-26T08:43:25.061Z"
+    },
+    "adm_03684cb9-192e-4e47-b014-d9e993177247": {
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "action": "admin_user_chips:usr_1588e7dfd973e120",
+      "response": {
+        "user": {
+          "id": "usr_1588e7dfd973e120",
+          "username": "TestOyuncu1",
+          "email": "testoyuncu1@example.com",
+          "emailVerified": false,
+          "phone": "+9053***4567",
+          "phoneVerified": false,
+          "avatarUrl": "preset:crown-gold",
+          "role": "user",
+          "status": "active",
+          "reviewStatus": "clear",
+          "riskScore": 0,
+          "riskLevel": "low",
+          "riskReasons": [],
+          "restrictionReason": null,
+          "welcomeBonusGranted": false,
+          "welcomeBonusTxId": null,
+          "chips": 174,
+          "withdrawableBalance": 0,
+          "payoutProfile": null,
+          "favorites": [],
+          "freeSpinsByGame": {},
+          "createdAt": "2026-12-25T09:58:54.494Z",
+          "lastActiveAt": "2026-12-25T10:02:00.962Z",
+          "lastDailyBonusAt": null,
+          "totalSpins": 4,
+          "totalWon": 51,
+          "totalWagered": 27,
+          "biggestWin": 50
+        },
+        "transaction": {
+          "id": "tx_93561922d593df8c",
+          "userId": "usr_1588e7dfd973e120",
+          "type": "admin_grant",
+          "amount": 100,
+          "balanceAfter": 174,
+          "description": "Yönetici TL eklemesi (Hboztas39)",
+          "actorId": "adm_0dc97b5fbb674f7b",
+          "createdAt": "2026-12-26T08:53:44.341Z"
+        }
+      },
+      "createdAt": "2026-12-26T08:53:44.341Z"
+    },
+    "adm_6cae3036-957f-46e2-b444-4340d07dcfb3": {
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "action": "admin_user_chips:usr_1588e7dfd973e120",
+      "response": {
+        "user": {
+          "id": "usr_1588e7dfd973e120",
+          "username": "TestOyuncu1",
+          "email": "testoyuncu1@example.com",
+          "emailVerified": false,
+          "phone": "+9053***4567",
+          "phoneVerified": false,
+          "avatarUrl": "preset:crown-gold",
+          "role": "user",
+          "status": "active",
+          "reviewStatus": "clear",
+          "riskScore": 0,
+          "riskLevel": "low",
+          "riskReasons": [],
+          "restrictionReason": null,
+          "welcomeBonusGranted": false,
+          "welcomeBonusTxId": null,
+          "chips": 74,
+          "withdrawableBalance": 0,
+          "payoutProfile": null,
+          "favorites": [],
+          "freeSpinsByGame": {},
+          "createdAt": "2026-12-25T09:58:54.494Z",
+          "lastActiveAt": "2026-12-25T10:02:00.962Z",
+          "lastDailyBonusAt": null,
+          "totalSpins": 4,
+          "totalWon": 51,
+          "totalWagered": 27,
+          "biggestWin": 50
+        },
+        "transaction": {
+          "id": "tx_fdb8889fa03999ad",
+          "userId": "usr_1588e7dfd973e120",
+          "type": "admin_deduct",
+          "amount": -100,
+          "balanceAfter": 74,
+          "description": "Yönetici TL düşümü (Hboztas39)",
+          "actorId": "adm_0dc97b5fbb674f7b",
+          "createdAt": "2026-12-26T08:53:47.272Z"
+        }
+      },
+      "createdAt": "2026-12-26T08:53:47.272Z"
+    }
+  },
   "spins": [],
   "gameStatuses": {
     "royal-777": {
@@ -258,12 +2566,12 @@
     "jackpot-fishing": {
       "id": "jackpot-fishing",
       "active": true,
-      "totalSpins": 0
+      "totalSpins": 137
     },
     "chicken-road": {
       "id": "chicken-road",
       "active": true,
-      "totalSpins": 1
+      "totalSpins": 6
     },
     "forest-arrow": {
       "id": "forest-arrow",
@@ -289,16 +2597,38 @@
       "id": "scratch-diamond",
       "active": true,
       "totalSpins": 0
+    },
+    "live-roulette": {
+      "id": "live-roulette",
+      "active": true,
+      "totalSpins": 0
+    },
+    "live-blackjack": {
+      "id": "live-blackjack",
+      "active": true,
+      "totalSpins": 0
+    },
+    "live-baccarat": {
+      "id": "live-baccarat",
+      "active": true,
+      "totalSpins": 0
     }
   },
   "settings": {
-    "siteAnnouncement": "Hoş geldin! Tüm yeni üyelere otomatik 50 TL sanal oyun bakiyesi hediye.",
+    "siteAnnouncement": "Hoş geldin! Tüm yeni üyelere otomatik 50 TL hoş geldin bonusu hediye.",
     "welcomeChips": 50,
-    "dailyBonusChips": 50,
+    "dailyBonusChips": 5,
     "minBet": 1,
     "maxBet": 2500,
     "maintenanceMode": false,
-    "entertainmentNotice": "BARONBET yalnızca eğlence amaçlıdır. Gerçek para, para yatırma, para çekme veya gerçek parasal ödül sistemi bulunmamaktadır. Tüm TL bakiyeleri sanal oyun bakiyesidir."
+    "entertainmentNotice": "BARONBET — Hem eğlen hem kazan!",
+    "supportTelegram": ""
   },
-  "adminCredential": null
+  "adminCredential": {
+    "hash": "783755df234c980bfdf534316923e04b54cc66273583b18a53f8f5fad049d925cb9c1bd3a95c168b0477cd0074fc81bb0c6ecb1eca2fc963201204ba28d97176",
+    "salt": "a7137263c79394759034ca9baecd7278",
+    "claimedAt": "2026-12-26T08:40:58.139Z",
+    "claimedByUserId": "adm_0dc97b5fbb674f7b",
+    "claimedByUsername": "Hboztas39"
+  }
 }

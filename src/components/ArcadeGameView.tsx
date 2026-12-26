@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Coins, Flame, Play, RotateCw, ShieldAlert, Target, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { ArrowShotResult, ChickenRoundState, SpecialGameDef, TwistSpinResult, UserPublic } from '../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -19,6 +19,19 @@ const BET_OPTIONS = [1, 5, 10, 25, 50, 100];
 const TWIST_COLORS = ['#334155', '#0ea5e9', '#10b981', '#22c55e', '#334155', '#a855f7', '#ec4899', '#f5c542'];
 const TWIST_LABELS = ['0x', '0.5x', '1.2x', '2x', '0x', '5x', '10x', '25x'];
 
+const ARCADE_COINS = Array.from({ length: 16 }, (_, idx) => {
+  const angle = (idx / 16) * Math.PI * 2;
+  const dist = 68 + (idx % 4) * 34;
+  return {
+    id: idx,
+    tx: `${Math.round(Math.cos(angle) * dist)}px`,
+    ty: `${Math.round(Math.sin(angle) * dist - 24)}px`,
+    rot: `${(idx % 2 === 0 ? 1 : -1) * (150 + idx * 18)}deg`,
+    delay: `${(idx % 5) * 0.04}s`,
+    dur: `${0.95 + (idx % 3) * 0.2}s`,
+  };
+});
+
 export function ArcadeGameView({
   game,
   user,
@@ -35,14 +48,37 @@ export function ArcadeGameView({
   // Chicken Road state
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
   const [chickenRound, setChickenRound] = useState<ChickenRoundState | null>(null);
+  const [hopAnimStep, setHopAnimStep] = useState<number>(0);
+  const [crashShake, setCrashShake] = useState(false);
 
   // Forest Arrow state
   const [lastArrow, setLastArrow] = useState<ArrowShotResult | null>(null);
   const [arrowFlying, setArrowFlying] = useState(false);
+  const [targetHitKey, setTargetHitKey] = useState(0);
 
   // Twist state
   const [wheelAngle, setWheelAngle] = useState(0);
+  const [twistSpinning, setTwistSpinning] = useState(false);
   const [lastTwist, setLastTwist] = useState<TwistSpinResult | null>(null);
+
+  // Shared win glow / coin burst
+  const [winBurstKey, setWinBurstKey] = useState(0);
+  const [showWinBurst, setShowWinBurst] = useState(false);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
+  const triggerWinBurst = () => {
+    setWinBurstKey((k) => k + 1);
+    setShowWinBurst(true);
+    const tid = window.setTimeout(() => setShowWinBurst(false), 1850);
+    timersRef.current.push(tid);
+  };
 
   const ensureAuth = () => {
     if (!user) {
@@ -78,11 +114,17 @@ export function ArcadeGameView({
       onUserUpdated(res.user);
       setChickenRound(res.round);
       if (!res.safe) {
+        setCrashShake(true);
+        const tid = window.setTimeout(() => setCrashShake(false), 420);
+        timersRef.current.push(tid);
         setMessage('🔥 Alev tuzağı! Bu tur kaybedildi.');
       } else if (res.round.status === 'cashed_out') {
+        setHopAnimStep(res.round.step);
         audioEngine.playBonus();
+        triggerWinBurst();
         setMessage(`🏆 Tüm yolu geçtin! +${res.round.payout.toLocaleString('tr-TR')} TL kazandın!`);
       } else {
+        setHopAnimStep(res.round.step);
         audioEngine.playWin();
         setMessage(`Güvenli adım! Şu anki çarpan: ${res.round.currentMultiplier}×`);
       }
@@ -101,6 +143,7 @@ export function ArcadeGameView({
       onUserUpdated(res.user);
       setChickenRound(res.round);
       audioEngine.playBonus();
+      triggerWinBurst();
       setMessage(`💰 Kazanç alındı: +${res.round.payout.toLocaleString('tr-TR')} TL!`);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Bozdurma başarısız oldu.');
@@ -118,18 +161,21 @@ export function ArcadeGameView({
     audioEngine.playClick();
     try {
       const res = await api.arrowShoot(bet);
-      window.setTimeout(() => {
+      const tid = window.setTimeout(() => {
         onUserUpdated(res.user);
         setLastArrow(res.result);
         setArrowFlying(false);
+        setTargetHitKey((k) => k + 1);
         setBusy(false);
         if (res.result.payout > 0) {
           audioEngine.playWin();
+          triggerWinBurst();
           setMessage(`🎯 ${res.result.label} isabet! +${res.result.payout.toLocaleString('tr-TR')} TL`);
         } else {
           setMessage('Ok hedef dışına düştü. Tekrar atış yap!');
         }
       }, 420);
+      timersRef.current.push(tid);
     } catch (err) {
       setArrowFlying(false);
       setBusy(false);
@@ -141,26 +187,31 @@ export function ArcadeGameView({
   const handleTwistSpin = async () => {
     if (!ensureAuth() || busy) return;
     setBusy(true);
+    setTwistSpinning(true);
     setMessage(null);
     audioEngine.playClick();
     try {
       const res = await api.twistSpin(bet);
       const segSize = 360 / 8;
       const targetAngle = 360 - (res.result.segmentIndex * segSize + segSize / 2);
-      setWheelAngle((prev) => prev + 360 * 5 + ((targetAngle - (prev % 360) + 360) % 360));
-      window.setTimeout(() => {
+      setWheelAngle((prev) => prev + 360 * 7 + ((targetAngle - (prev % 360) + 360) % 360));
+      const tid = window.setTimeout(() => {
         onUserUpdated(res.user);
         setLastTwist(res.result);
+        setTwistSpinning(false);
         setBusy(false);
         if (res.result.payout > 0) {
           if (res.result.multiplier >= 5) audioEngine.playBonus();
           else audioEngine.playWin();
+          triggerWinBurst();
           setMessage(`⚡ Twist ${res.result.label}! +${res.result.payout.toLocaleString('tr-TR')} TL`);
         } else {
           setMessage('Bu dönüşte 0x geldi. Bir daha çevir!');
         }
-      }, 1700);
+      }, 3300);
+      timersRef.current.push(tid);
     } catch (err) {
+      setTwistSpinning(false);
       setBusy(false);
       setMessage(err instanceof Error ? err.message : 'Dönüş başarısız.');
     }
@@ -196,7 +247,30 @@ export function ArcadeGameView({
       </div>
 
       {/* Main Stage */}
-      <div className="rounded-3xl bg-[#0d1327] border border-white/12 p-4 sm:p-7 shadow-2xl overflow-hidden relative">
+      <div
+        className={`rounded-3xl bg-[#0d1327] border border-white/12 p-4 sm:p-7 shadow-2xl overflow-hidden relative ${
+          crashShake ? 'animate-cabinet-shake' : ''
+        } ${showWinBurst ? 'animate-table-win-glow' : ''}`}
+      >
+        {showWinBurst && (
+          <div key={winBurstKey} className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
+            {ARCADE_COINS.map((c) => (
+              <span
+                key={c.id}
+                className="absolute w-3.5 h-3.5 rounded-full border border-[#fff3b0] animate-coin-burst"
+                style={{
+                  background: 'radial-gradient(circle at 30% 30%, #fef9c3, #f59e0b 68%, #b45309)',
+                  boxShadow: '0 0 10px rgba(245, 197, 66, 0.8)',
+                  ['--tx' as string]: c.tx,
+                  ['--ty' as string]: c.ty,
+                  ['--rot' as string]: c.rot,
+                  ['--delay' as string]: c.delay,
+                  ['--dur' as string]: c.dur,
+                }}
+              />
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
           <div className="text-xs sm:text-sm text-[#e2e8f0] font-medium">
             {message || game.tagline}
@@ -242,20 +316,27 @@ export function ArcadeGameView({
                 const crashedHere = chickenRound && chickenRound.status === 'crashed' && chickenRound.step + 1 === stepNum;
                 const isNext = chickenRound && chickenRound.status === 'active' && chickenRound.step + 1 === stepNum;
 
+                const isLatestChicken = passed && chickenRound.step === stepNum && hopAnimStep === stepNum;
+
                 return (
                   <div
                     key={stepNum}
-                    className={`aspect-square rounded-2xl border-2 flex flex-col items-center justify-center p-1 transition ${
+                    className={`aspect-square rounded-2xl border-2 flex flex-col items-center justify-center p-1 transition relative overflow-hidden ${
                       crashedHere
-                        ? 'bg-[#7f1d1d] border-[#ef4444] animate-pulse'
+                        ? 'bg-[#7f1d1d] border-[#ef4444] animate-flame-trap'
                         : passed
                           ? 'bg-[#065f46] border-[#34d399]'
                           : isNext
-                            ? 'bg-[#3b1c5a] border-[#f5c542] shadow-lg'
+                            ? 'bg-[#3b1c5a] border-[#f5c542] shadow-[0_0_18px_rgba(245,197,66,0.35)] animate-bulb'
                             : 'bg-[#141a33] border-white/10'
                     }`}
                   >
-                    <span className="text-lg sm:text-xl leading-none mb-1">
+                    <span
+                      key={isLatestChicken ? `hop-${stepNum}-${hopAnimStep}` : undefined}
+                      className={`text-lg sm:text-xl leading-none mb-1 ${
+                        isLatestChicken ? 'animate-chicken-hop' : ''
+                      }`}
+                    >
                       {crashedHere ? '🔥' : passed ? '🐔' : isNext ? '⭐' : '🪨'}
                     </span>
                     <span className="text-[10px] sm:text-[11px] font-mono-num font-bold text-white">
@@ -306,21 +387,56 @@ export function ArcadeGameView({
 
         {game.kind === 'arrow' && (
           <div className="flex flex-col items-center">
-            <div className="relative w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center mb-6 shadow-2xl border-4 border-[#14532d]" style={{
-              background: 'radial-gradient(circle, #fde047 0%, #fde047 11%, #ef4444 12%, #ef4444 26%, #3b82f6 27%, #3b82f6 44%, #f8fafc 45%, #f8fafc 64%, #334155 65%, #334155 100%)',
-            }}>
+            <div
+              key={targetHitKey}
+              className={`relative w-64 h-64 sm:w-72 sm:h-72 rounded-full flex items-center justify-center mb-6 shadow-2xl border-4 border-[#14532d] ${
+                targetHitKey > 0 && !arrowFlying ? 'animate-target-impact' : ''
+              }`}
+              style={{
+                background: 'radial-gradient(circle, #fde047 0%, #fde047 11%, #ef4444 12%, #ef4444 26%, #3b82f6 27%, #3b82f6 44%, #f8fafc 45%, #f8fafc 64%, #334155 65%, #334155 100%)',
+              }}
+            >
               <div className="text-center font-mono-num font-black text-[#171003] text-xs">x50</div>
               <span className="absolute top-5 text-[10px] font-bold text-white">x0</span>
               <span className="absolute top-12 text-[10px] font-bold text-[#0f172a]">x0.5</span>
               <span className="absolute top-[74px] text-[10px] font-bold text-white">x1.5</span>
               <span className="absolute top-[98px] text-[10px] font-bold text-white">x3</span>
-              {arrowFlying && (
-                <div className="absolute inset-0 flex items-center justify-center animate-ping">
-                  <Target className="w-12 h-12 text-[#fde047]" />
+
+              {/* Expanding impact ripple on hit */}
+              {targetHitKey > 0 && !arrowFlying && (
+                <div className="pointer-events-none absolute w-14 h-14 rounded-full border-4 border-[#fde047] animate-ripple-expand" />
+              )}
+
+              {/* Parabolic arrow flight & stuck arrow graphic */}
+              {(arrowFlying || lastArrow) && (
+                <div
+                  key={`arr-${targetHitKey}-${arrowFlying ? 'fly' : 'hit'}`}
+                  className="pointer-events-none absolute z-20 animate-arrow-flight"
+                  style={{
+                    top:
+                      arrowFlying || !lastArrow
+                        ? '42%'
+                        : lastArrow.multiplier >= 10
+                          ? '44%'
+                          : lastArrow.multiplier >= 3
+                            ? '34%'
+                            : lastArrow.multiplier >= 1
+                              ? '24%'
+                              : '14%',
+                    left: arrowFlying ? '46%' : '50%',
+                  }}
+                >
+                  <svg width="78" height="18" viewBox="0 0 78 18" className="drop-shadow-[0_4px_8px_rgba(0,0,0,0.65)]">
+                    <line x1="6" y1="9" x2="66" y2="9" stroke="#f8fafc" strokeWidth="3.5" strokeLinecap="round" />
+                    <polygon points="74,9 60,3 60,15" fill="#fde047" />
+                    <polygon points="10,9 2,2 18,4" fill="#ef4444" />
+                    <polygon points="10,9 2,16 18,14" fill="#ef4444" />
+                  </svg>
                 </div>
               )}
+
               {lastArrow && !arrowFlying && (
-                <div className="absolute -bottom-3 px-4 py-1.5 rounded-xl bg-[#0e1428] border border-[#f5c542] text-xs font-bold text-[#fde68a] shadow-xl">
+                <div className="absolute -bottom-3 px-4 py-1.5 rounded-xl bg-[#0e1428] border border-[#f5c542] text-xs font-bold text-[#fde68a] shadow-xl animate-win-banner-pop z-30">
                   Son Atış: {lastArrow.label} ({lastArrow.payout} TL)
                 </div>
               )}
@@ -330,7 +446,7 @@ export function ArcadeGameView({
               type="button"
               disabled={busy}
               onClick={() => void handleArrowShoot()}
-              className="w-full sm:w-72 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#a3e635] to-[#16a34a] text-[#052e16] font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-72 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#a3e635] to-[#16a34a] text-[#052e16] font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shadow-lg hover:brightness-105"
             >
               <Target className="w-5 h-5" />
               {busy ? 'Ok uçuyor...' : `Ok Fırlat (${bet} TL)`}
@@ -341,13 +457,35 @@ export function ArcadeGameView({
         {game.kind === 'twist' && (
           <div className="flex flex-col items-center">
             <div className="relative w-64 h-64 sm:w-72 sm:h-72 mb-6">
-              {/* Top Pointer */}
-              <div className="w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[20px] border-t-[#fde047] absolute -top-2 left-1/2 -translate-x-1/2 z-20 drop-shadow-lg" />
+              {/* Outer LED marquee ring */}
+              <div className="pointer-events-none absolute -inset-2 rounded-full border-2 border-[#e879f9]/35">
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className="absolute w-2 h-2 rounded-full bg-[#fde047] animate-bulb"
+                    style={{
+                      left: `${50 + Math.cos((i / 12) * Math.PI * 2) * 49}%`,
+                      top: `${50 + Math.sin((i / 12) * Math.PI * 2) * 49}%`,
+                      transform: 'translate(-50%, -50%)',
+                      animationDelay: `${i * (twistSpinning ? 0.04 : 0.14)}s`,
+                      animationDuration: twistSpinning ? '0.35s' : '1.2s',
+                    }}
+                  />
+                ))}
+              </div>
+              {/* Top Mechanical Flapper Pointer */}
               <div
-                className="w-full h-full rounded-full border-4 border-[#e879f9]/65 shadow-[0_0_40px_rgba(232,121,249,0.35)] relative overflow-hidden"
+                className={`w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-t-[20px] border-t-[#fde047] absolute -top-2 left-1/2 z-20 drop-shadow-lg ${
+                  twistSpinning ? 'animate-flapper-tick' : '-translate-x-1/2'
+                }`}
+              />
+              <div
+                className="w-full h-full rounded-full border-4 border-[#e879f9]/75 shadow-[0_0_46px_rgba(232,121,249,0.42)] relative overflow-hidden"
                 style={{
                   transform: `rotate(${wheelAngle}deg)`,
-                  transition: 'transform 1.65s cubic-bezier(0.18, 0.89, 0.22, 1)',
+                  transition: twistSpinning
+                    ? 'transform 3.25s cubic-bezier(0.10, 0.90, 0.16, 1)'
+                    : 'none',
                   background: `conic-gradient(${TWIST_COLORS.map((c, i) => `${c} ${i * 45}deg ${(i + 1) * 45}deg`).join(', ')})`,
                 }}
               >
@@ -365,9 +503,24 @@ export function ArcadeGameView({
                     </span>
                   );
                 })}
+                {/* Brass segment pegs */}
+                {TWIST_LABELS.map((_, idx) => (
+                  <span
+                    key={`peg-${idx}`}
+                    className="absolute left-1/2 top-1/2 w-2 h-2 rounded-full bg-[#fef3c7] shadow"
+                    style={{
+                      transform: `translate(-50%, -50%) rotate(${idx * 45}deg) translateY(-124px)`,
+                    }}
+                  />
+                ))}
               </div>
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-20 h-20 rounded-full bg-gradient-to-br from-[#fb923c] via-[#ef4444] to-[#9333ea] border-4 border-[#0d1327] flex items-center justify-center text-white font-mono-num font-black text-sm shadow-xl">
+                <div
+                  key={lastTwist && !twistSpinning ? `tw-${winBurstKey}-${lastTwist.label}` : 'idle'}
+                  className={`w-20 h-20 rounded-full bg-gradient-to-br from-[#fb923c] via-[#ef4444] to-[#9333ea] border-4 border-[#0d1327] flex items-center justify-center text-white font-mono-num font-black text-sm shadow-xl ${
+                    lastTwist && !twistSpinning ? 'animate-win-banner-pop' : ''
+                  }`}
+                >
                   {lastTwist ? lastTwist.label : 'TWIST'}
                 </div>
               </div>
@@ -377,7 +530,7 @@ export function ArcadeGameView({
               type="button"
               disabled={busy}
               onClick={() => void handleTwistSpin()}
-              className="w-full sm:w-72 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#e879f9] via-[#a855f7] to-[#38bdf8] text-white font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              className="w-full sm:w-72 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#e879f9] via-[#a855f7] to-[#38bdf8] text-white font-display font-bold text-base flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shadow-lg hover:brightness-105"
             >
               <RotateCw className={`w-5 h-5 ${busy ? 'animate-spin' : ''}`} />
               {busy ? 'Çark Dönüyor...' : `Çevir (${bet} TL)`}

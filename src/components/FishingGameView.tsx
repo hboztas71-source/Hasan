@@ -54,6 +54,7 @@ interface Particle {
   size: number;
   color: string;
   ring?: boolean;
+  coin?: boolean;
 }
 
 interface FloatingText {
@@ -203,18 +204,34 @@ export function FishingGameView({
       ctx.save();
       ctx.translate(f.x, f.y);
       const facing = f.vx >= 0 ? 1 : -1;
+      const pitch = Math.max(-0.22, Math.min(0.22, (f.vy + Math.cos(nowSec * 2 + f.phase) * 14) / 140));
       ctx.scale(facing, 1);
+      ctx.rotate(pitch * facing);
 
-      const wag = Math.sin(nowSec * 6 + f.phase) * 0.22;
+      const wag = Math.sin(nowSec * 7.5 + f.phase) * 0.28;
+      const finBeat = Math.sin(nowSec * 6.5 + f.phase) * 0.35;
       const flash = f.hitFlash > 0;
+      if (flash) {
+        const sq = 1 + f.hitFlash * 0.14;
+        ctx.scale(sq, 2 - sq);
+      }
+
+      // Soft contact shadow under fish for depth
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.ellipse(-4, f.radius * 0.95, f.radius * 0.85, f.radius * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Fast aura glow for bosses (avoids expensive per-frame shadowBlur)
       if (f.kind === 'dragon' || f.kind === 'shark' || f.kind === 'bomb_crab') {
         ctx.save();
-        ctx.globalAlpha = 0.22;
+        ctx.globalAlpha = 0.22 + Math.sin(nowSec * 3.5 + f.phase) * 0.08;
         ctx.fillStyle = f.kind === 'dragon' ? '#fde047' : f.kind === 'bomb_crab' ? '#ef4444' : '#38bdf8';
         ctx.beginPath();
-        ctx.ellipse(0, 0, f.radius * 1.4, f.radius * 0.92, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, f.radius * 1.45, f.radius * 0.96, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -226,9 +243,21 @@ export function FishingGameView({
       ctx.fillStyle = flash ? '#ffffff' : f.accent;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(-f.radius * 0.65, -f.radius * 0.5);
-      ctx.lineTo(-f.radius * 0.65, f.radius * 0.5);
+      ctx.lineTo(-f.radius * 0.72, -f.radius * 0.56);
+      ctx.lineTo(-f.radius * 0.52, 0);
+      ctx.lineTo(-f.radius * 0.72, f.radius * 0.56);
       ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Pectoral side fin flap
+      ctx.save();
+      ctx.translate(-f.radius * 0.05, f.radius * 0.2);
+      ctx.rotate(finBeat);
+      ctx.fillStyle = flash ? '#fff7ed' : f.accent;
+      ctx.globalAlpha = flash ? 0.9 : 0.72;
+      ctx.beginPath();
+      ctx.ellipse(-f.radius * 0.14, f.radius * 0.16, f.radius * 0.28, f.radius * 0.14, 0.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -329,20 +358,37 @@ export function FishingGameView({
       ctx.fillRect(0, 0, st.width, st.height);
 
       // Animated sunbeams from surface
-      for (let i = 0; i < 4; i += 1) {
-        const bx = st.width * (0.15 + i * 0.24) + Math.sin(nowSec * 0.7 + i) * 28;
-        const beam = ctx.createLinearGradient(bx, 0, bx + 40, st.height * 0.85);
-        beam.addColorStop(0, 'rgba(186,230,253,0.16)');
+      for (let i = 0; i < 5; i += 1) {
+        const bx = st.width * (0.1 + i * 0.21) + Math.sin(nowSec * 0.65 + i * 1.2) * 32;
+        const beam = ctx.createLinearGradient(bx, 0, bx + 48, st.height * 0.88);
+        beam.addColorStop(0, 'rgba(186,230,253,0.18)');
+        beam.addColorStop(0.55, 'rgba(125,211,252,0.06)');
         beam.addColorStop(1, 'rgba(186,230,253,0)');
         ctx.fillStyle = beam;
         ctx.beginPath();
-        ctx.moveTo(bx - 30, 0);
-        ctx.lineTo(bx + 36, 0);
-        ctx.lineTo(bx + 110, st.height);
-        ctx.lineTo(bx - 70, st.height);
+        ctx.moveTo(bx - 28, 0);
+        ctx.lineTo(bx + 34, 0);
+        ctx.lineTo(bx + 118, st.height);
+        ctx.lineTo(bx - 64, st.height);
         ctx.closePath();
         ctx.fill();
       }
+
+      // Undulating seabed caustic light shimmer
+      ctx.save();
+      ctx.strokeStyle = 'rgba(186,230,253,0.09)';
+      ctx.lineWidth = 2;
+      for (let c = 0; c < 3; c += 1) {
+        const baseY = st.height - 54 + c * 18;
+        ctx.beginPath();
+        for (let sx = 0; sx <= st.width; sx += 28) {
+          const sy = baseY + Math.sin(sx * 0.025 + nowSec * 1.8 + c * 2) * 7;
+          if (sx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
 
       // Rising bubbles
       ctx.fillStyle = 'rgba(224,242,254,0.28)';
@@ -391,24 +437,28 @@ export function FishingGameView({
           const ey = target ? target.y : b.y;
           const res = b.pendingResult;
 
-          if (b.weapon === 'bomb') {
-            st.particles.push({ x: ex, y: ey, vx: 0, vy: 0, life: 0.45, maxLife: 0.45, size: 12, color: '#fde047', ring: true });
-            st.shake = Math.max(st.shake, 9);
+          if (b.weapon === 'bomb' || res?.jackpotHit || res?.caught) {
+            st.particles.push({ x: ex, y: ey, vx: 0, vy: 0, life: 0.48, maxLife: 0.48, size: 12, color: b.weapon === 'bomb' ? '#fde047' : '#38bdf8', ring: true });
+            if (b.weapon === 'bomb' || res?.jackpotHit) {
+              st.shake = Math.max(st.shake, res?.jackpotHit ? 12 : 9);
+            }
           }
 
-          const count = b.weapon === 'bomb' ? 22 : res?.caught ? 16 : 8;
+          const count = b.weapon === 'bomb' ? 24 : res?.caught ? 18 : 8;
           for (let p = 0; p < count; p += 1) {
             const ang = Math.random() * Math.PI * 2;
-            const spd = 60 + Math.random() * (b.weapon === 'bomb' ? 190 : 120);
+            const spd = 65 + Math.random() * (b.weapon === 'bomb' ? 200 : 125);
+            const isCoin = Boolean(res?.caught) && p % 2 === 0;
             st.particles.push({
               x: ex,
               y: ey,
               vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd,
-              life: 0.45 + Math.random() * 0.35,
-              maxLife: 0.8,
-              size: 3 + Math.random() * 5,
-              color: res?.caught ? (p % 2 === 0 ? '#fde047' : '#f59e0b') : '#bae6fd',
+              vy: Math.sin(ang) * spd - (isCoin ? 55 : 0),
+              life: isCoin ? 0.95 + Math.random() * 0.25 : 0.45 + Math.random() * 0.35,
+              maxLife: isCoin ? 1.2 : 0.8,
+              size: isCoin ? 5 + Math.random() * 2.5 : 3 + Math.random() * 4.5,
+              color: res?.caught ? (isCoin ? '#fde047' : '#f59e0b') : '#bae6fd',
+              coin: isCoin,
             });
           }
 
@@ -440,8 +490,22 @@ export function FishingGameView({
           continue;
         }
 
+        // Glowing wake trail behind projectile
+        const bAngle = Math.atan2(b.vy, b.vx);
         ctx.save();
         ctx.translate(b.x, b.y);
+        ctx.rotate(bAngle);
+        const trail = ctx.createLinearGradient(-34, 0, 0, 0);
+        trail.addColorStop(0, 'rgba(253,224,71,0)');
+        trail.addColorStop(1, b.weapon === 'bomb' ? 'rgba(249,115,22,0.75)' : b.weapon === 'triple' ? 'rgba(56,189,248,0.8)' : 'rgba(253,224,71,0.8)');
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = b.weapon === 'bomb' ? 7 : 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-34, 0);
+        ctx.lineTo(0, 0);
+        ctx.stroke();
+
         if (b.weapon === 'bomb') {
           ctx.fillStyle = '#1f2937';
           ctx.beginPath();
@@ -482,12 +546,35 @@ export function FishingGameView({
         }
         const alpha = Math.max(0, p.life / p.maxLife);
         if (p.ring) {
-          const rad = 18 + (1 - alpha) * 110;
-          ctx.strokeStyle = `rgba(253,224,71,${alpha})`;
+          const rad = 18 + (1 - alpha) * 116;
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = alpha;
           ctx.lineWidth = 5 * alpha;
           ctx.beginPath();
           ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else if (p.coin) {
+          // Homing coin arc smoothly curving toward the bottom-center player cannon
+          const tx = st.width / 2;
+          const ty = st.height - 20;
+          p.vx += (tx - p.x) * dt * 4.5;
+          p.vy += (ty - p.y) * dt * 4.5 + 110 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const spinScale = Math.abs(Math.cos(nowSec * 12 + p.size));
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, alpha * 1.3);
+          ctx.translate(p.x, p.y);
+          ctx.scale(Math.max(0.28, spinScale), 1);
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = '#b45309';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         } else {
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -518,10 +605,29 @@ export function FishingGameView({
         ctx.fillText(t.text, t.x, t.y);
       }
 
-      // Cannon turret anchored bottom center
+      // Cannon turret origin and aim angle
       const cx = st.width / 2;
       const cy = st.height - 22;
       const angle = Math.atan2(st.aimY - cy, st.aimX - cx);
+
+      // Subtle laser sightline from cannon barrel to crosshair
+      ctx.save();
+      ctx.setLineDash([8, 9]);
+      ctx.lineDashOffset = -nowSec * 36;
+      ctx.strokeStyle =
+        st.weapon === 'bomb'
+          ? 'rgba(248,113,113,0.42)'
+          : st.weapon === 'triple'
+            ? 'rgba(56,189,248,0.45)'
+            : 'rgba(253,224,71,0.36)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * 44, cy + Math.sin(angle) * 44);
+      ctx.lineTo(st.aimX, st.aimY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Cannon turret anchored bottom center
       ctx.save();
       ctx.translate(cx, cy);
       // Base mount
@@ -535,25 +641,45 @@ export function FishingGameView({
 
       // Barrel
       ctx.rotate(angle);
-      const recoilPx = st.recoil * 10;
+      const recoilPx = st.recoil * 12;
       ctx.fillStyle = st.weapon === 'bomb' ? '#ef4444' : st.weapon === 'triple' ? '#38bdf8' : '#f5c542';
       ctx.fillRect(-recoilPx, -12, 48, 24);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(34 - recoilPx, -15, 10, 30);
+
+      // Muzzle flash burst on fire
+      if (st.recoil > 0.35) {
+        const flashAlpha = Math.min(1, (st.recoil - 0.35) / 0.65);
+        ctx.save();
+        ctx.globalAlpha = flashAlpha;
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(48 - recoilPx, 0, 14 + flashAlpha * 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.restore();
 
       // Crosshair reticle
-      ctx.strokeStyle = 'rgba(253,224,71,0.75)';
-      ctx.lineWidth = 1.5;
+      ctx.save();
+      ctx.translate(st.aimX, st.aimY);
+      ctx.rotate(nowSec * 0.6);
+      ctx.strokeStyle = 'rgba(253,224,71,0.8)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(st.aimX, st.aimY, 16, 0, Math.PI * 2);
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(st.aimX - 22, st.aimY);
-      ctx.lineTo(st.aimX + 22, st.aimY);
-      ctx.moveTo(st.aimX, st.aimY - 22);
-      ctx.lineTo(st.aimX, st.aimY + 22);
+      ctx.moveTo(-22, 0);
+      ctx.lineTo(-9, 0);
+      ctx.moveTo(9, 0);
+      ctx.lineTo(22, 0);
+      ctx.moveTo(0, -22);
+      ctx.lineTo(0, -9);
+      ctx.moveTo(0, 9);
+      ctx.lineTo(0, 22);
       ctx.stroke();
+      ctx.restore();
 
       ctx.restore();
       rafId = requestAnimationFrame(tick);

@@ -155,6 +155,9 @@ export function SlotMachineView({
   const [autoChoice, setAutoChoice] = useState(10);
   const [showParticles, setShowParticles] = useState(false);
   const [bonusBusy, setBonusBusy] = useState(false);
+  const [reelFlashes, setReelFlashes] = useState<boolean[]>(() => Array(cols).fill(false));
+  const [anticipation, setAnticipation] = useState(false);
+  const [displayWin, setDisplayWin] = useState(0);
 
   // Differentiated mechanic states
   const [cascadeWinning, setCascadeWinning] = useState<Set<string>>(new Set());
@@ -190,6 +193,9 @@ export function SlotMachineView({
     setErrorMsg(null);
     setInsufficientAlert(false);
     setShowParticles(false);
+    setReelFlashes(Array(game.grid.cols).fill(false));
+    setAnticipation(false);
+    setDisplayWin(0);
     setCascadeWinning(new Set());
     setCascadeDropping(false);
     setActiveMultiplier(1);
@@ -329,9 +335,25 @@ export function SlotMachineView({
         setShowParticles(true);
         const pt = window.setTimeout(() => {
           if (mountedRef.current) setShowParticles(false);
-        }, 2500);
+        }, 2600);
         timersRef.current.push(pt);
+        // Smooth rolling win counter
+        const target = spin.totalWin;
+        const duration = tier === 'jackpot' || tier === 'mega' ? 1150 : tier === 'big' ? 820 : 520;
+        const startAt = performance.now();
+        setDisplayWin(0);
+        const stepCount = (now: number) => {
+          if (!mountedRef.current) return;
+          const p = Math.min(1, (now - startAt) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          setDisplayWin(Math.round(target * eased));
+          if (p < 1) {
+            requestAnimationFrame(stepCount);
+          }
+        };
+        requestAnimationFrame(stepCount);
       } else {
+        setDisplayWin(0);
         audioEngine.playLoss();
         setLossShake(true);
         const st = window.setTimeout(() => {
@@ -417,6 +439,13 @@ export function SlotMachineView({
     setLastSpin(null);
     setShowParticles(false);
     setLossShake(false);
+    setDisplayWin(0);
+    setReelFlashes(Array(cols).fill(false));
+    setAnticipation(true);
+    const antTid = window.setTimeout(() => {
+      if (mountedRef.current) setAnticipation(false);
+    }, 460);
+    timersRef.current.push(antTid);
     setCascadeWinning(new Set());
     setCascadeDropping(false);
     setActiveMultiplier(1);
@@ -465,6 +494,20 @@ export function SlotMachineView({
             next[reelIdx] = true;
             return next;
           });
+          setReelFlashes((prev) => {
+            const next = [...prev];
+            next[reelIdx] = true;
+            return next;
+          });
+          const flashTid = window.setTimeout(() => {
+            if (!mountedRef.current) return;
+            setReelFlashes((prev) => {
+              const next = [...prev];
+              next[reelIdx] = false;
+              return next;
+            });
+          }, 340);
+          timersRef.current.push(flashTid);
           audioEngine.playReelStop(reelIdx, game.audio);
 
           if (reelIdx === cols - 1) {
@@ -561,18 +604,21 @@ export function SlotMachineView({
 
   const particles = useMemo(
     () =>
-      Array.from({ length: 24 }, (_, idx) => {
-        const angle = (idx / 24) * Math.PI * 2;
-        const dist = 105 + (idx % 4) * 52;
+      Array.from({ length: 32 }, (_, idx) => {
+        const angle = (idx / 32) * Math.PI * 2 + (idx % 3) * 0.08;
+        const dist = 95 + (idx % 5) * 48;
+        const isCoin = idx % 3 === 0;
         return {
           id: idx,
+          isCoin,
           tx: `${Math.round(Math.cos(angle) * dist)}px`,
-          ty: `${Math.round(Math.sin(angle) * dist + 36)}px`,
-          rot: `${(idx % 2 === 0 ? 1 : -1) * (180 + idx * 14)}deg`,
-          delay: `${(idx % 6) * 0.045}s`,
-          dur: `${1.3 + (idx % 4) * 0.22}s`,
-          color:
-            game.winEffect === 'flames'
+          ty: `${Math.round(Math.sin(angle) * dist + (isCoin ? -40 : 42))}px`,
+          rot: `${(idx % 2 === 0 ? 1 : -1) * (200 + idx * 16)}deg`,
+          delay: `${(idx % 7) * 0.04}s`,
+          dur: `${1.2 + (idx % 4) * 0.22}s`,
+          color: isCoin
+            ? '#fde047'
+            : game.winEffect === 'flames'
               ? idx % 2 === 0
                 ? '#f97316'
                 : '#fde047'
@@ -854,7 +900,9 @@ export function SlotMachineView({
 
             {/* Dynamic Reel Matrix Frame */}
             <div
-              className="relative rounded-2xl p-1.5 sm:p-2.5 overflow-hidden"
+              className={`relative rounded-2xl p-1.5 sm:p-2.5 overflow-hidden ${
+                anticipation ? 'animate-spin-anticipation' : ''
+              } ${!isSpinning && lastSpin && lastSpin.totalWin > 0 ? 'animate-table-win-glow' : ''}`}
               style={{
                 background: game.theme.reelBg,
                 border: `2px solid ${game.theme.reelBorder}`,
@@ -863,16 +911,22 @@ export function SlotMachineView({
                   : `inset 0 0 40px rgba(0,0,0,0.85), 0 0 28px ${game.theme.primary}24`,
               }}
             >
-              {/* Particle Win Explosion */}
+              {/* Particle & Coin Win Explosion */}
               {showParticles && (
                 <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
                   {particles.map((p) => (
                     <span
                       key={p.id}
-                      className="absolute w-3 h-3 rounded-sm animate-particle"
+                      className={
+                        p.isCoin
+                          ? 'absolute w-4 h-4 rounded-full border border-[#fff3b0] animate-coin-burst'
+                          : 'absolute w-2.5 h-3.5 rounded-sm animate-particle'
+                      }
                       style={{
-                        backgroundColor: p.color,
-                        boxShadow: `0 0 10px ${p.color}`,
+                        background: p.isCoin
+                          ? 'radial-gradient(circle at 30% 30%, #fef9c3, #f59e0b 65%, #b45309)'
+                          : p.color,
+                        boxShadow: `0 0 12px ${p.color}`,
                         ['--tx' as string]: p.tx,
                         ['--ty' as string]: p.ty,
                         ['--rot' as string]: p.rot,
@@ -905,7 +959,8 @@ export function SlotMachineView({
                         strokeWidth={cols === 3 ? '7' : '5'}
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        opacity="0.9"
+                        className="animate-payline-draw"
+                        style={{ filter: `drop-shadow(0 0 6px ${stroke})`, animationDelay: `${i * 0.08}s` }}
                       />
                     );
                   })}
@@ -933,6 +988,16 @@ export function SlotMachineView({
                           : `linear-gradient(180deg, #06070c 0%, ${game.theme.reelBg} 30%, ${game.theme.reelBg} 70%, #06070c 100%)`,
                       }}
                     >
+                      {/* Crisp Vertical Impact Flash on Mechanical Reel Stop */}
+                      {reelFlashes[reelIdx] && (
+                        <div
+                          className="pointer-events-none absolute inset-0 z-20 animate-reel-flash-stop"
+                          style={{
+                            background: `linear-gradient(180deg, transparent 0%, ${game.theme.accent}70 50%, transparent 100%)`,
+                          }}
+                        />
+                      )}
+
                       {/* Expanding Wild Vertical Beam Overlay */}
                       {!spinning && isExpanded && (
                         <div
@@ -996,13 +1061,13 @@ export function SlotMachineView({
                             return (
                               <div
                                 key={rowIdx}
-                                className={`flex flex-col items-center justify-center p-0.5 sm:p-1 relative transition-opacity duration-200 ${
+                                className={`flex flex-col items-center justify-center p-0.5 sm:p-1 relative overflow-hidden transition-opacity duration-200 ${
                                   hasAnyWin && !isWinner ? 'opacity-40' : 'opacity-100'
                                 } ${
                                   isPopping
                                     ? 'animate-cell-pop z-20'
                                     : isWinner
-                                      ? 'animate-win-cell z-10'
+                                      ? 'animate-win-cell animate-win-shimmer z-10'
                                       : cascadeDropping
                                         ? 'animate-cell-drop'
                                         : ''
@@ -1083,7 +1148,7 @@ export function SlotMachineView({
                   </div>
                 ) : lastSpin ? (
                   lastSpin.totalWin > 0 ? (
-                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 animate-win-banner-pop">
                       <span
                         className="font-display text-base sm:text-lg font-extrabold tracking-wide"
                         style={{
@@ -1103,8 +1168,8 @@ export function SlotMachineView({
                               ? 'BÜYÜK KAZANÇ!'
                               : 'TEBRİKLER, KAZANDIN!'}
                       </span>
-                      <span className="font-mono-num text-base sm:text-lg font-bold text-[#f5c542]">
-                        +{lastSpin.totalWin.toLocaleString('tr-TR')} TL
+                      <span className="font-mono-num text-base sm:text-lg font-bold text-[#f5c542] animate-count-pop">
+                        +{(displayWin || lastSpin.totalWin).toLocaleString('tr-TR')} TL
                       </span>
                       {lastSpin.withdrawableAdded && lastSpin.withdrawableAdded > 0 ? (
                         <span className="font-mono-num text-xs font-semibold text-[#4ade80]">

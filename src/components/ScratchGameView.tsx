@@ -28,6 +28,29 @@ function calcBundlePricing(unitPrice: number, rawQty: number) {
   return { unitPrice: safeUnit, quantity, grossTotal, discountRate, discountAmount, totalCost };
 }
 
+const SCRATCH_COINS = Array.from({ length: 18 }, (_, idx) => {
+  const angle = (idx / 18) * Math.PI * 2;
+  const dist = 64 + (idx % 4) * 32;
+  return {
+    id: idx,
+    tx: `${Math.round(Math.cos(angle) * dist)}px`,
+    ty: `${Math.round(Math.sin(angle) * dist - 22)}px`,
+    rot: `${(idx % 2 === 0 ? 1 : -1) * (160 + idx * 14)}deg`,
+    delay: `${(idx % 5) * 0.04}s`,
+    dur: `${0.95 + (idx % 3) * 0.18}s`,
+  };
+});
+
+interface DustParticle {
+  id: number;
+  xPct: number;
+  yPct: number;
+  dx: string;
+  dy: string;
+  dr: string;
+  color: string;
+}
+
 export function ScratchGameView({
   game,
   user,
@@ -39,15 +62,34 @@ export function ScratchGameView({
 }: ScratchGameViewProps) {
   const foilCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const scratchingRef = useRef(false);
+  const dustSeqRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
   const [bet, setBet] = useState(10);
   const [quantity, setQuantity] = useState(1);
   const [bundle, setBundle] = useState<ScratchBundleResult | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [revealedMap, setRevealedMap] = useState<Record<number, boolean>>({});
+  const [dustParticles, setDustParticles] = useState<DustParticle[]>([]);
+  const [winBurstKey, setWinBurstKey] = useState(0);
+  const [showWinBurst, setShowWinBurst] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>(
     'Tekli veya 10+ (%10 indirimli) toplu kart al ve folyoyu kazı!'
   );
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    };
+  }, []);
+
+  const triggerWinBurst = () => {
+    setWinBurstKey((k) => k + 1);
+    setShowWinBurst(true);
+    const tid = window.setTimeout(() => setShowWinBurst(false), 1800);
+    timersRef.current.push(tid);
+  };
 
   const pricing = useMemo(() => calcBundlePricing(bet, quantity), [bet, quantity]);
   const cards: ScratchCardResult[] = bundle?.cards ?? [];
@@ -79,15 +121,45 @@ export function ScratchGameView({
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.font = '800 22px system-ui, sans-serif';
+
+    // Subtle brushed-metal horizontal grain lines
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let y = 0; y < h; y += 4) {
+      if ((y / 4) % 2 === 0) ctx.fillRect(0, y, w, 1);
+    }
+
+    // Glossy diagonal holographic sheen ribbons
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(-0.42);
+    const sheen = ctx.createLinearGradient(-160, 0, 160, 0);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.34)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(-160, -h, 320, h * 2);
+    ctx.restore();
+
+    // Recessed metallic frame border
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, 16, w - 32, h - 32);
+
+    // Embossed stamp
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.font = '900 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.fillText('BURAYI KAZI', w / 2 + 1, h / 2 - 3);
+    ctx.fillStyle = 'rgba(15,23,42,0.52)';
     ctx.fillText('BURAYI KAZI', w / 2, h / 2 - 4);
-    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.font = '700 13px system-ui, sans-serif';
     ctx.fillText(
       cards.length > 1 ? `Kart ${activeIndex + 1} / ${cards.length}` : '3 aynı sembolü eşleştir!',
       w / 2,
-      h / 2 + 20
+      h / 2 + 22
     );
   };
 
@@ -138,6 +210,7 @@ export function ScratchGameView({
     setRevealedMap((prev) => ({ ...prev, [idx]: true }));
     if (target.won) {
       audioEngine.playBonus();
+      triggerWinBurst();
       setMessage(
         `🎉 Kart ${idx + 1}: 3× ${target.matchedSymbol} eşleşti → +${target.payout.toLocaleString('tr-TR')} TL!`
       );
@@ -153,6 +226,7 @@ export function ScratchGameView({
     setRevealedMap(next);
     if (bundle.totalWin > 0) {
       audioEngine.playBonus();
+      triggerWinBurst();
       setMessage(
         `🎉 ${bundle.winningCount}/${bundle.cards.length} kazanan kart! Toplam kazanç: +${bundle.totalWin.toLocaleString('tr-TR')} TL (Net: ${bundle.netDelta >= 0 ? '+' : ''}${bundle.netDelta.toLocaleString('tr-TR')} TL)`
       );
@@ -166,14 +240,44 @@ export function ScratchGameView({
     const canvas = foilCanvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = ((clientX - rect.left) / rect.width) * canvas.width;
-    const y = ((clientY - rect.top) / rect.height) * canvas.height;
+    const xPct = ((clientX - rect.left) / rect.width) * 100;
+    const yPct = ((clientY - rect.top) / rect.height) * 100;
+    const x = (xPct / 100) * canvas.width;
+    const y = (yPct / 100) * canvas.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.beginPath();
     ctx.arc(x, y, 28, 0, Math.PI * 2);
     ctx.fill();
+
+    // Spawn lightweight metallic foil dust shavings
+    if (Math.random() < 0.65) {
+      const dustColor =
+        game.id === 'scratch-emerald'
+          ? '#6ee7b7'
+          : game.id === 'scratch-diamond'
+            ? '#e879f9'
+            : '#fde68a';
+      const newDust: DustParticle[] = [0, 1].map(() => {
+        dustSeqRef.current += 1;
+        return {
+          id: dustSeqRef.current,
+          xPct,
+          yPct,
+          dx: `${Math.round((Math.random() - 0.5) * 44)}px`,
+          dy: `${Math.round(14 + Math.random() * 28)}px`,
+          dr: `${Math.round((Math.random() - 0.5) * 260)}deg`,
+          color: dustColor,
+        };
+      });
+      setDustParticles((prev) => [...prev.slice(-18), ...newDust]);
+      const idsToDrop = new Set(newDust.map((d) => d.id));
+      const tid = window.setTimeout(() => {
+        setDustParticles((prev) => prev.filter((d) => !idsToDrop.has(d.id)));
+      }, 500);
+      timersRef.current.push(tid);
+    }
 
     if (Math.random() < 0.16) {
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -230,15 +334,40 @@ export function ScratchGameView({
         </div>
 
         {/* Card Scratch Surface */}
-        <div className="relative rounded-2xl overflow-hidden border-2 border-[#f5c542]/45 bg-[#121936] aspect-[4/3] max-w-md mx-auto select-none">
+        <div
+          key={`card-stage-${activeIndex}-${activeRevealed ? 'open' : 'foil'}`}
+          className={`relative rounded-2xl overflow-hidden border-2 border-[#f5c542]/45 bg-[#121936] aspect-[4/3] max-w-md mx-auto select-none ${
+            activeRevealed ? 'animate-scratch-reveal' : ''
+          } ${showWinBurst && activeCard?.won ? 'animate-table-win-glow' : ''}`}
+        >
+          {showWinBurst && (
+            <div key={winBurstKey} className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-hidden">
+              {SCRATCH_COINS.map((c) => (
+                <span
+                  key={c.id}
+                  className="absolute w-3.5 h-3.5 rounded-full border border-[#fff3b0] animate-coin-burst"
+                  style={{
+                    background: 'radial-gradient(circle at 30% 30%, #fef9c3, #f59e0b 68%, #b45309)',
+                    boxShadow: '0 0 10px rgba(245, 197, 66, 0.8)',
+                    ['--tx' as string]: c.tx,
+                    ['--ty' as string]: c.ty,
+                    ['--rot' as string]: c.rot,
+                    ['--delay' as string]: c.delay,
+                    ['--dur' as string]: c.dur,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
           {activeCard ? (
             <div className="grid grid-cols-3 gap-2 p-3 w-full h-full">
               {activeCard.cells.map((cell, i) => (
                 <div
                   key={i}
-                  className={`rounded-xl border flex flex-col items-center justify-center p-2 transition ${
+                  className={`rounded-xl border flex flex-col items-center justify-center p-2 transition relative overflow-hidden ${
                     activeRevealed && cell.matched
-                      ? 'bg-[#f5c542]/20 border-[#f5c542] scale-[1.03]'
+                      ? 'bg-[#f5c542]/20 border-[#f5c542] scale-[1.03] animate-win-cell animate-win-shimmer'
                       : 'bg-[#0b1024] border-white/10'
                   }`}
                 >
@@ -271,25 +400,42 @@ export function ScratchGameView({
           )}
 
           {activeCard && !activeRevealed && (
-            <canvas
-              ref={foilCanvasRef}
-              width={400}
-              height={300}
-              onPointerDown={(e) => {
-                scratchingRef.current = true;
-                scratchAt(e.clientX, e.clientY);
-              }}
-              onPointerMove={(e) => {
-                if (scratchingRef.current) scratchAt(e.clientX, e.clientY);
-              }}
-              onPointerUp={() => {
-                scratchingRef.current = false;
-              }}
-              onPointerLeave={() => {
-                scratchingRef.current = false;
-              }}
-              className="absolute inset-0 w-full h-full cursor-pointer touch-none"
-            />
+            <>
+              <canvas
+                ref={foilCanvasRef}
+                width={400}
+                height={300}
+                onPointerDown={(e) => {
+                  scratchingRef.current = true;
+                  scratchAt(e.clientX, e.clientY);
+                }}
+                onPointerMove={(e) => {
+                  if (scratchingRef.current) scratchAt(e.clientX, e.clientY);
+                }}
+                onPointerUp={() => {
+                  scratchingRef.current = false;
+                }}
+                onPointerLeave={() => {
+                  scratchingRef.current = false;
+                }}
+                className="absolute inset-0 w-full h-full cursor-pointer touch-none"
+              />
+              {/* Live metallic foil dust particles */}
+              {dustParticles.map((d) => (
+                <span
+                  key={d.id}
+                  className="pointer-events-none absolute w-2 h-1.5 rounded-[2px] animate-foil-dust z-20"
+                  style={{
+                    left: `${d.xPct}%`,
+                    top: `${d.yPct}%`,
+                    backgroundColor: d.color,
+                    ['--dx' as string]: d.dx,
+                    ['--dy' as string]: d.dy,
+                    ['--dr' as string]: d.dr,
+                  }}
+                />
+              ))}
+            </>
           )}
         </div>
 
