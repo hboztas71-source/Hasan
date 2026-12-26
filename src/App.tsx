@@ -20,12 +20,17 @@ import {
   Send,
   Database,
   Dices,
+  Megaphone,
+  ShoppingCart,
+  MessageCircle,
+  Zap,
 } from 'lucide-react';
 import { GAME_MAP, SLOT_GAMES } from './shared/gamesCatalog.ts';
 import {
   ARCADE_GAMES,
   FISHING_GAMES,
   LIVE_CASINO_GAMES,
+  MINI_GAMES,
   SCRATCH_GAMES,
   SPECIAL_GAME_MAP,
 } from './shared/arcadeCatalog.ts';
@@ -46,9 +51,20 @@ import { audioEngine } from './lib/audioEngine.ts';
 import { BaronCrownLogo } from './components/SlotGlyphs.tsx';
 import { GameCardArtwork } from './components/GameCardArtwork.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
+import { resolveSpecialCover } from './components/miniGameAssets.ts';
+import {
+  DealerTopupModal,
+  NewsModal,
+  ReferralModal,
+  ShopModal,
+  WithdrawModal,
+} from './components/RoyalModals.tsx';
 
 const SlotMachineView = lazy(() =>
   import('./components/SlotMachineView.tsx').then((m) => ({ default: m.SlotMachineView }))
+);
+const MiniGameView = lazy(() =>
+  import('./components/MiniGameView.tsx').then((m) => ({ default: m.MiniGameView }))
 );
 const FishingGameView = lazy(() =>
   import('./components/FishingGameView.tsx').then((m) => ({ default: m.FishingGameView }))
@@ -121,12 +137,13 @@ const CATEGORY_TABS: Array<{ id: 'all' | SlotCategory; label: string }> = [
 ];
 
 const LOBBY_TABS: Array<{ id: LobbyCategory; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'for-u', label: 'For U', icon: Sparkles },
-  { id: 'scratch', label: 'Kazı Kazan', icon: Ticket },
+  { id: 'for-u', label: 'Tümü', icon: Sparkles },
+  { id: 'mini', label: 'Mini Oyunlar', icon: Zap },
   { id: 'slots', label: 'Slotlar', icon: Gamepad2 },
   { id: 'fishing', label: 'Balık Avı', icon: Fish },
   { id: 'arcade', label: 'Arcade', icon: Flame },
   { id: 'casino', label: 'Canlı Casino', icon: Dices },
+  { id: 'scratch', label: 'Kazı Kazan', icon: Ticket },
 ];
 
 export default function App() {
@@ -146,6 +163,12 @@ export default function App() {
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
+  const [urlRefCode, setUrlRefCode] = useState('');
+  const [shopOpen, setShopOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [dealersOpen, setDealersOpen] = useState(false);
+  const [referralOpen, setReferralOpen] = useState(false);
+  const [newsOpen, setNewsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | SlotCategory>('all');
   const [toast, setToast] = useState<string | null>(null);
@@ -156,6 +179,17 @@ export default function App() {
   const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
   const [sessionSecretPersistent, setSessionSecretPersistent] = useState<boolean>(false);
   const [unreadMessages, setUnreadMessages] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const refParam = new URLSearchParams(window.location.search).get('ref');
+      if (refParam && /^[a-zA-Z0-9]{5,16}$/.test(refParam.trim())) {
+        setUrlRefCode(refParam.trim().toUpperCase());
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -382,7 +416,7 @@ export default function App() {
       }`}
     >
       <img
-        src={sp.coverImage}
+        src={resolveSpecialCover(sp.id, sp.coverImage)}
         alt={sp.name}
         loading="lazy"
         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
@@ -487,22 +521,35 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col text-[#f5f3ef]">
-      {/* Sticky Single-Row Top Bar */}
-      <header className="sticky top-0 z-40 h-16 bg-[#07080f]/90 backdrop-blur-md border-b border-[#f5c542]/18">
-        <div className="max-w-7xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-4">
-          {/* Brand Logo */}
-          <button
-            onClick={() => navigate('home')}
-            className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <BaronCrownLogo className="w-7 h-7 sm:w-8 sm:h-8" />
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-wider text-gold-gradient">
-              BARONBET
-            </span>
-          </button>
+      {/* Sticky Single-Row Top Bar (Screenshot-4 Mobile HUD + Clean Desktop Nav) */}
+      <header className="sticky top-0 z-40 h-14 sm:h-16 bg-[#070a16]/95 backdrop-blur-md border-b border-[#f5c542]/20">
+        <div className="max-w-7xl mx-auto h-full px-2.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+          {/* Brand / Mobile Profile Hub */}
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              onClick={() => navigate('home')}
+              className="flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BaronCrownLogo className="w-7 h-7 sm:w-8 sm:h-8" />
+              <span className="font-display text-sm sm:text-xl font-extrabold tracking-wider text-gold-gradient">
+                ROYALORA VİP
+              </span>
+            </button>
+            {user && (
+              <button
+                onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
+                className="sm:hidden min-h-[32px] px-2 rounded-full bg-[#13182f] border border-[#f5c542]/45 flex items-center gap-1 shrink-0"
+              >
+                <Coins className="w-3 h-3 text-[#f5c542]" />
+                <span className="font-mono-num text-[11px] font-bold text-[#fde68a]">
+                  {user.chips.toLocaleString('tr-TR')}
+                </span>
+              </button>
+            )}
+          </div>
 
           {/* Primary Navigation (Desktop) */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#b5bdd2]">
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-[#b5bdd2]">
             <button
               onClick={() => navigate('home')}
               className={`whitespace-nowrap shrink-0 transition hover:text-[#f5c542] cursor-pointer ${
@@ -517,7 +564,7 @@ export default function App() {
                 view === 'games' || view === 'game' ? 'text-[#f5c542]' : ''
               }`}
             >
-              Slot Oyunları
+              Oyunlar
             </button>
             <button
               onClick={() => navigate('favorites')}
@@ -525,23 +572,19 @@ export default function App() {
                 view === 'favorites' ? 'text-[#f5c542]' : ''
               }`}
             >
-              Favorilerim
+              Favoriler
             </button>
             <button
-              onClick={() => (user ? navigate('profile') : openAuth('login'))}
-              className={`whitespace-nowrap shrink-0 transition hover:text-[#f5c542] cursor-pointer ${
-                view === 'profile' ? 'text-[#f5c542]' : ''
-              }`}
+              onClick={() => setReferralOpen(true)}
+              className="whitespace-nowrap shrink-0 transition hover:text-[#f5c542] cursor-pointer"
             >
-              Profilim
+              Eğlenerek Kazan
             </button>
             <button
-              onClick={() => navigate('sellers-directory')}
-              className={`whitespace-nowrap shrink-0 transition hover:text-[#f5c542] flex items-center gap-1 cursor-pointer ${
-                view === 'sellers-directory' ? 'text-[#f5c542]' : ''
-              }`}
+              onClick={() => setDealersOpen(true)}
+              className="whitespace-nowrap shrink-0 transition hover:text-[#f5c542] flex items-center gap-1 cursor-pointer"
             >
-              Çip Satıcıları
+              Bayiler
               {unreadMessages > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-[#ef4444] text-white text-[10px] font-bold leading-none">
                   {unreadMessages}
@@ -555,7 +598,7 @@ export default function App() {
                   view === 'seller' ? 'text-[#f5c542]' : ''
                 }`}
               >
-                Satıcı Paneli
+                Satıcı
               </button>
             )}
             {(user?.role === 'admin' || adminSetup.requiresBootstrap) && (
@@ -570,48 +613,54 @@ export default function App() {
             )}
           </nav>
 
-          {/* Right TL Balance / Auth Action */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right Quick Actions (Haberler, Para Yatır, Para Çek) + Balance / Auth */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setNewsOpen(true)}
+              className="flex flex-col items-center justify-center min-w-[44px] min-h-[40px] px-1 rounded-lg hover:bg-white/5 text-[#fde68a] cursor-pointer"
+              title="Haberler"
+            >
+              <Megaphone className="w-4 h-4" />
+              <span className="text-[9px] font-semibold text-[#cbd5e1] leading-tight mt-0.5">Haberler</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShopOpen(true)}
+              className="flex flex-col items-center justify-center min-w-[48px] min-h-[40px] px-1 rounded-lg hover:bg-white/5 text-[#fbbf24] cursor-pointer"
+              title="Para Yatır / Mağaza"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              <span className="text-[9px] font-semibold text-[#cbd5e1] leading-tight mt-0.5">Para Yatır</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWithdrawOpen(true)}
+              className="flex flex-col items-center justify-center min-w-[44px] min-h-[40px] px-1 rounded-lg hover:bg-white/5 text-[#34d399] cursor-pointer"
+              title="Para Çek"
+            >
+              <Wallet className="w-4 h-4" />
+              <span className="text-[9px] font-semibold text-[#cbd5e1] leading-tight mt-0.5">Para Çek</span>
+            </button>
+
             {user ? (
-              <>
-                <button
-                  onClick={() => {
-                    setWalletTab('deposit');
-                    navigate('wallet');
-                  }}
-                  className="hidden sm:inline-flex min-h-[40px] px-3 rounded-xl bg-[#7c3aed]/25 border border-[#a855f7]/50 hover:bg-[#7c3aed]/40 text-xs font-semibold text-[#e9d5ff] items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
-                  title="Cüzdan — Para Yatır & Çek"
-                >
-                  <Wallet className="w-3.5 h-3.5" />
-                  Cüzdan
-                </button>
-                <button
-                  onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
-                  className="min-h-[40px] px-3 sm:px-3.5 rounded-xl bg-[#13182f] border border-[#f5c542]/35 hover:border-[#f5c542] flex items-center gap-2 whitespace-nowrap shrink-0 transition cursor-pointer"
-                  title="Hem eğlen hem kazan"
-                >
-                  <Coins className="w-4 h-4 text-[#f5c542]" />
-                  <span className="font-mono-num text-xs sm:text-sm font-bold text-[#f5c542]">
-                    {user.chips.toLocaleString('tr-TR')}
-                  </span>
-                  <span className="text-xs text-[#f5c542]/90 font-semibold">TL</span>
-                </button>
-              </>
+              <button
+                onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
+                className="hidden sm:flex min-h-[38px] px-3 rounded-xl bg-[#13182f] border border-[#f5c542]/40 hover:border-[#f5c542] items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
+                title="Profil & Bakiye"
+              >
+                <Coins className="w-4 h-4 text-[#f5c542]" />
+                <span className="font-mono-num text-xs font-bold text-[#f5c542]">
+                  {user.chips.toLocaleString('tr-TR')} TL
+                </span>
+              </button>
             ) : (
-              <>
-                <button
-                  onClick={() => openAuth('login')}
-                  className="hidden sm:inline-flex min-h-[40px] px-3.5 rounded-xl border border-white/15 text-sm font-medium text-[#e2e8f0] hover:border-[#f5c542]/50 items-center whitespace-nowrap shrink-0 transition cursor-pointer"
-                >
-                  Giriş Yap
-                </button>
-                <button
-                  onClick={() => openAuth('register')}
-                  className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-gradient-to-r from-[#fde68a] to-[#f5c542] text-[#171003] font-semibold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:brightness-105 transition cursor-pointer"
-                >
-                  Kayıt Ol
-                </button>
-              </>
+              <button
+                onClick={() => openAuth('register')}
+                className="hidden sm:inline-flex min-h-[38px] px-3.5 rounded-xl bg-gradient-to-r from-[#fde68a] to-[#f5c542] text-[#171003] font-bold text-xs items-center whitespace-nowrap shrink-0 hover:brightness-105 transition cursor-pointer"
+              >
+                Giriş / Kayıt
+              </button>
             )}
           </div>
         </div>
@@ -625,7 +674,7 @@ export default function App() {
           <span className="inline-flex items-center gap-2 justify-center flex-wrap">
             <AlertCircle className="w-4 h-4 text-[#f5c542] shrink-0" />
             <span>
-              Sunucu API bağlantısı şu anda bağlı değil — 22 slot ve 9 özel oyunu inceleyebilirsin; giriş, kayıt, dönüş ve cüzdan işlemleri için backend sunucusunun bağlı olması gerekir.
+              Sunucu API bağlantısı şu anda bağlı değil — 6 mini oyun, 22 slot ve 12 özel oyunu inceleyebilirsin; giriş, kayıt, oyun ve cüzdan işlemleri için backend sunucusunun bağlı olması gerekir.
             </span>
           </span>
         </div>
@@ -684,6 +733,19 @@ export default function App() {
                 onRequireAuth={() => openAuth('register')}
                 sfxMuted={sfxMuted}
                 onToggleSfx={toggleSfx}
+              />
+            ) : activeSpecialGame.kind === 'horse-race' ||
+              activeSpecialGame.kind === 'card-match' ||
+              activeSpecialGame.kind === 'rocket' ||
+              activeSpecialGame.kind === 'fruit-pop' ||
+              activeSpecialGame.kind === 'memory' ||
+              activeSpecialGame.kind === 'lucky-wheel' ? (
+              <MiniGameView
+                game={activeSpecialGame}
+                user={user}
+                onBack={() => navigate('home')}
+                onUserChange={setUser}
+                onRequireAuth={() => openAuth('register')}
               />
             ) : (
               <ArcadeGameView
@@ -819,135 +881,86 @@ export default function App() {
           </div>
         ) : (
           <div className="pb-24 lg:pb-12">
-            {/* Hero Banner (on Home view) */}
+            {/* ROYALORA VİP Original Mini-Game Platform Hub (Screenshot 4 Layout — ZERO Okey) */}
             {view === 'home' && (
-              <section className="relative overflow-hidden border-b border-[#f5c542]/18">
-                {/* Ambient attached imagery collage */}
-                <div className="pointer-events-none absolute inset-0 grid grid-cols-2 md:grid-cols-4 opacity-[0.22]">
-                  <img
-                    src="/assets/aistudio/1798096611520_0b0e6b6e.jpg"
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    fetchPriority="low"
-                    className="w-full h-full object-cover"
-                  />
-                  <img
-                    src="/assets/aistudio/1798096613698_7d571264.jpg"
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    fetchPriority="low"
-                    className="w-full h-full object-cover"
-                  />
-                  <img
-                    src="/assets/aistudio/1798096615590_915e64fa.jpg"
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    fetchPriority="low"
-                    className="hidden md:block w-full h-full object-cover"
-                  />
-                  <img
-                    src="/assets/aistudio/1798096617708_0a41797f.jpg"
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    decoding="async"
-                    fetchPriority="low"
-                    className="hidden md:block w-full h-full object-cover"
-                  />
-                </div>
-                <div
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background:
-                      'linear-gradient(110deg, rgba(7,8,15,0.96) 0%, rgba(16,12,34,0.86) 52%, rgba(7,8,15,0.94) 100%)',
-                  }}
-                />
-
-                <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-16 lg:py-20">
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                    <div className="lg:col-span-7">
-                      {settings.siteAnnouncement && (
-                        <p className="text-xs sm:text-sm text-[#fde68a] mb-3 max-w-2xl">
-                          {settings.siteAnnouncement}
-                        </p>
-                      )}
-                      <h1 className="font-display text-3xl sm:text-5xl lg:text-[3.25rem] font-extrabold leading-[1.12] text-gold-gradient [text-wrap:balance]">
-                        👑 BARONBET SLOT DÜNYASINA HOŞ GELDİN!
+              <section className="relative overflow-hidden border-b border-[#f5c542]/18 bg-gradient-to-b from-[#121933] via-[#0c1126] to-[#080b18]">
+                <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-7 space-y-4">
+                  {/* Compact Brand & Action Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div>
+                      <h1 className="font-display text-lg sm:text-2xl lg:text-3xl font-extrabold text-gold-gradient leading-tight">
+                        ROYALORA VİP
                       </h1>
-                      <p className="text-base sm:text-lg text-[#cbd5e1] mt-4 max-w-xl leading-relaxed">
-                        22 slot oyunu, Canlı Casino, Balık Avı, Arcade ve Kazı Kazan seni bekliyor. Hem eğlen hem kazan!
+                      <p className="text-[11px] sm:text-sm text-[#cbd5e1] mt-0.5">
+                        6 yeni özgün mini oyun, 22 slot ve her davette otomatik +25 TL ödül · Hem eğlen hem kazan
                       </p>
-                      <div className="mt-7 flex flex-wrap items-center gap-3">
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!user ? (
                         <button
-                          onClick={() => openGame('royal-777')}
-                          className="spin-btn-3d min-h-[52px] px-7 rounded-2xl font-display font-bold text-sm sm:text-base text-[#171003] flex items-center gap-2 cursor-pointer"
-                          style={{
-                            background: 'linear-gradient(180deg, #fff3b8 0%, #f5c542 48%, #c7931b 100%)',
-                          }}
+                          onClick={() => openAuth('register')}
+                          className="min-h-[38px] px-4 rounded-full bg-gradient-to-r from-[#fde68a] to-[#f59e0b] text-[#171003] font-black text-xs flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Play className="w-4 h-4 fill-current" />
-                          Hemen Oyna
+                          <Gift className="w-3.5 h-3.5" />
+                          {settings.welcomeChips.toLocaleString('tr-TR')} TL ile Başla
                         </button>
-                        {!user ? (
-                          <button
-                            onClick={() => openAuth('register')}
-                            className="min-h-[52px] px-6 rounded-2xl bg-[#7c3aed]/30 border border-[#a855f7]/60 text-white font-semibold text-sm flex items-center gap-2 hover:bg-[#7c3aed]/45 transition cursor-pointer"
-                          >
-                            <Gift className="w-4 h-4 text-[#fde68a]" />
-                            Ücretsiz {settings.welcomeChips.toLocaleString('tr-TR')} TL Al
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => void handleClaimDailyBonus().catch((e) => showToast(e.message))}
-                            className="min-h-[52px] px-6 rounded-2xl bg-[#7c3aed]/30 border border-[#a855f7]/60 text-white font-semibold text-sm flex items-center gap-2 hover:bg-[#7c3aed]/45 transition cursor-pointer"
-                          >
-                            <Gift className="w-4 h-4 text-[#fde68a]" />
-                            Günlük Bonus Al
-                          </button>
-                        )}
-                      </div>
-                      <p className="mt-4 text-xs text-[#94a3b8]">
-                        Hem eğlen hem kazan
-                      </p>
+                      ) : (
+                        <button
+                          onClick={() => void handleClaimDailyBonus().catch((e) => showToast(e.message))}
+                          className="min-h-[38px] px-4 rounded-full bg-[#7c3aed]/35 border border-[#a855f7]/60 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Gift className="w-3.5 h-3.5 text-[#fde68a]" />
+                          Günlük Bonus
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setReferralOpen(true)}
+                        className="min-h-[38px] px-3.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-200 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Davet Et
+                      </button>
                     </div>
+                  </div>
 
-                    {/* Featured 2x2 Cabinet Showcase */}
-                    <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-                      {['gates-of-olympus', 'gates-of-olympus-super-scatter', 'royal-777', 'fruit-party'].map((id) => {
-                        const g = GAME_MAP[id];
-                        if (!g) return null;
-                        return (
-                          <button
-                            key={id}
-                            onClick={() => openGame(id)}
-                            className="group relative aspect-[4/3] rounded-2xl overflow-hidden border border-[#f5c542]/30 hover:border-[#f5c542] transition text-left cursor-pointer shadow-xl"
-                          >
-                            <GameCardArtwork game={g} compact />
-                            <div className="absolute bottom-0 inset-x-0 p-2.5 z-10">
-                              <div lang="en" className="font-display text-xs sm:text-sm font-bold text-[#fff3c4] leading-tight line-clamp-2">
-                                {g.name}
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                  {/* Screenshot-4 Rounded-Square Mini-Game Icon Grid (3-col mobile / 6-col desktop) */}
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4 pt-1">
+                    {MINI_GAMES.map((mg) => (
+                      <button
+                        key={mg.id}
+                        type="button"
+                        onClick={() => openSpecialGame(mg.id)}
+                        className="group flex flex-col items-center gap-1.5 text-center cursor-pointer"
+                      >
+                        <div className="relative w-full aspect-square transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95">
+                          <div className="w-full h-full rounded-[22%] overflow-hidden border-2 border-white/15 group-hover:border-[#f5c542] shadow-lg bg-[#161c36]">
+                            <img
+                              src={resolveSpecialCover(mg.id, mg.coverImage)}
+                              alt={mg.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          {mg.badge && (
+                            <span className="absolute -top-1.5 -right-1 z-10 px-1.5 py-0.5 rounded-md bg-rose-600 text-[9px] font-black text-white shadow ring-1 ring-black/30 whitespace-nowrap leading-none">
+                              {mg.badge}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] sm:text-xs font-extrabold text-white leading-tight uppercase tracking-normal line-clamp-2">
+                          {mg.name}
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </div>
               </section>
             )}
 
             <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-5 sm:pt-8 space-y-8 sm:space-y-12">
-              {/* Screenshot-Matched Category Navigation Strip */}
+              {/* Category Navigation Strip */}
               {view === 'home' && (
                 <section aria-label="Oyun Kategorileri" className="space-y-7">
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 sm:gap-2.5 bg-[#0b1021] border border-white/10 p-1.5 rounded-2xl">
+                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2 bg-[#0b1021] border border-white/10 p-1.5 rounded-2xl">
                     {LOBBY_TABS.map((tab) => {
                       const Icon = tab.icon;
                       const active = lobbyCategory === tab.id;
@@ -956,7 +969,7 @@ export default function App() {
                           key={tab.id}
                           type="button"
                           onClick={() => setLobbyCategory(tab.id)}
-                          className={`min-h-[54px] sm:min-h-[58px] px-1 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] sm:text-xs font-bold transition border cursor-pointer ${
+                          className={`min-h-[52px] sm:min-h-[56px] px-1 rounded-xl flex flex-col items-center justify-center gap-1 text-[10px] sm:text-xs font-bold transition border cursor-pointer ${
                             active
                               ? 'bg-[#1a2240] text-[#f5c542] border-[#f5c542]/65 shadow-inner'
                               : 'bg-transparent text-[#9aa3b8] border-transparent hover:text-white hover:bg-white/5'
@@ -968,6 +981,21 @@ export default function App() {
                       );
                     })}
                   </div>
+
+                  {/* Mini Oyunlar Tab Highlight */}
+                  {lobbyCategory === 'mini' && (
+                    <div>
+                      <div className="flex items-center justify-between gap-3 mb-3">
+                        <h2 className="font-display text-lg sm:text-2xl font-bold text-white flex items-center gap-2">
+                          <Zap className="w-5 h-5 text-[#f5c542]" />
+                          Özgün Mini Oyunlar (6)
+                        </h2>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                        {MINI_GAMES.map(renderSpecialCard)}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Slotlar Featured Row (Gates of Olympus, Super Scatter, Fruit Party) */}
                   {(lobbyCategory === 'for-u' || lobbyCategory === 'slots') && (
@@ -1237,7 +1265,7 @@ export default function App() {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <BaronCrownLogo className="w-6 h-6" />
-                  <span className="font-display text-base font-bold text-gold-gradient">BARONBET</span>
+                  <span className="font-display text-base font-bold text-gold-gradient">ROYALORA VİP</span>
                 </div>
                 <p className="text-xs text-[#94a3b8] max-w-2xl leading-relaxed">
                   {settings.entertainmentNotice}
@@ -1271,36 +1299,112 @@ export default function App() {
         </footer>
       )}
 
-      {/* Mobile Bottom Navigation Bar (Android Thumb Ergonomics) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080a14]/95 backdrop-blur-md border-t border-[#f5c542]/20 pb-safe">
-        <div className="grid grid-cols-5 h-16 items-center">
-          {[
-            { id: 'home', label: 'Ana Sayfa', icon: Home },
-            { id: 'games', label: 'Oyunlar', icon: Gamepad2 },
-            { id: 'favorites', label: 'Favoriler', icon: Heart },
-            { id: 'profile', label: 'Profil', icon: UserIcon },
-            { id: 'admin', label: 'Yönetici', icon: ShieldCheck },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = view === item.id || (item.id === 'games' && (view === 'game' || view === 'special'));
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  if (item.id === 'profile' && !user) return openAuth('login');
-                  navigate(item.id as ViewMode);
-                }}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition ${
-                  active ? 'text-[#f5c542]' : 'text-[#9aa3b8]'
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+      {/* Mobile Bottom Navigation Bar (Screenshot-4: Ana Sayfa / Oyunlar / Eğlenerek Kazan / Pazar / Mesajlar) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080d1d]/95 backdrop-blur-md border-t border-[#f5c542]/25 pb-safe">
+        <div className="grid grid-cols-5 h-16 items-center px-1">
+          <button
+            type="button"
+            onClick={() => navigate('home')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+              view === 'home' ? 'text-[#f5c542]' : 'text-[#9aa3b8]'
+            }`}
+          >
+            <Home className="w-5 h-5" />
+            <span>Ana Sayfa</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('games')}
+            className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+              view === 'games' || view === 'game' || view === 'special' ? 'text-[#f5c542]' : 'text-[#9aa3b8]'
+            }`}
+          >
+            <Gamepad2 className="w-5 h-5" />
+            <span>Oyunlar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setReferralOpen(true)}
+            className="flex flex-col items-center justify-end -mt-5 gap-0.5"
+          >
+            <span className="w-12 h-12 rounded-2xl bg-gradient-to-b from-[#fde68a] via-[#f5c542] to-[#d97706] text-[#171003] flex items-center justify-center shadow-[0_6px_18px_rgba(245,197,66,0.45)] border-2 border-[#080d1d]">
+              <Gift className="w-6 h-6" />
+            </span>
+            <span className="text-[9px] font-extrabold text-[#fde68a] whitespace-nowrap">Eğlenerek Kazan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShopOpen(true)}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-[#9aa3b8] hover:text-[#f5c542]"
+          >
+            <Store className="w-5 h-5" />
+            <span>Pazar</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('sellers-directory')}
+            className={`relative min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold ${
+              view === 'sellers-directory' ? 'text-[#f5c542]' : 'text-[#9aa3b8]'
+            }`}
+          >
+            <MessageCircle className="w-5 h-5" />
+            {unreadMessages > 0 && (
+              <span className="absolute top-1 right-3 px-1 min-w-[16px] h-4 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                {unreadMessages}
+              </span>
+            )}
+            <span>Mesajlar</span>
+          </button>
         </div>
       </nav>
+
+      {/* ROYALORA VİP Modals */}
+      {shopOpen && (
+        <ShopModal
+          user={user}
+          supportTelegram={settings.supportTelegram}
+          onClose={() => setShopOpen(false)}
+          onRequireAuth={() => openAuth('register')}
+          onOpenDealers={() => setDealersOpen(true)}
+          onOpenHistory={() => {
+            if (!user) return openAuth('login');
+            setWalletTab('deposit');
+            navigate('wallet');
+          }}
+        />
+      )}
+      {withdrawOpen && (
+        <WithdrawModal
+          user={user}
+          onClose={() => setWithdrawOpen(false)}
+          onRequireAuth={() => openAuth('login')}
+          onOpenDealers={() => setDealersOpen(true)}
+          onOpenHistory={() => {
+            if (!user) return openAuth('login');
+            setWalletTab('withdraw');
+            navigate('wallet');
+          }}
+          onUserChange={setUser}
+        />
+      )}
+      {dealersOpen && (
+        <DealerTopupModal
+          user={user}
+          onClose={() => setDealersOpen(false)}
+          onRequireAuth={() => openAuth('login')}
+          onOpenChat={() => navigate('sellers-directory')}
+        />
+      )}
+      {referralOpen && (
+        <ReferralModal
+          user={user}
+          onClose={() => setReferralOpen(false)}
+          onRequireAuth={() => openAuth('register')}
+        />
+      )}
+      {newsOpen && (
+        <NewsModal settings={settings} onClose={() => setNewsOpen(false)} />
+      )}
 
       {/* Auth Modal */}
       {authModalOpen && (
@@ -1308,6 +1412,7 @@ export default function App() {
           initialMode={authMode}
           welcomeChips={settings.welcomeChips}
           smsStatus={smsStatus}
+          initialReferralCode={urlRefCode}
           onClose={() => setAuthModalOpen(false)}
           onSuccess={(u) => {
             setUser(u);

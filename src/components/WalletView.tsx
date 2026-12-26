@@ -343,58 +343,46 @@ export function WalletView({
       {/* Balance Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-[#101529] border border-[#f5c542]/30 p-5">
-          <p className="text-xs text-[#a8b0c6]">Hem eğlen hem kazan</p>
+          <p className="text-xs text-[#a8b0c6]">Ücretsiz Sosyal Oyun Bakiyesi</p>
           <p className="font-mono-num text-3xl font-extrabold text-[#f5c542] mt-1">
             {user.chips.toLocaleString('tr-TR')} TL
           </p>
           <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Hem eğlen hem kazan — tüm oyunlarda kullanabileceğin bakiyen
+            Hem eğlen hem kazan — tüm oyunlarda kullanılan, nakde çevrilemeyen ücretsiz sosyal oyun çipi
           </p>
         </div>
-        <div className="rounded-2xl bg-[#101529] border border-[#22c55e]/35 p-5">
+        <div className="rounded-2xl bg-[#101529] border border-white/15 p-5">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-[#bbf7d0] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#4ade80]" />
-              Çekilebilir TL Bakiyesi
+            <p className="text-xs text-[#cbd5e1] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#94a3b8]" />
+              Ayrılmış Eski Bakiye
             </p>
-            <span className="text-[11px] font-semibold text-[#4ade80]">Kazançların %20’si</span>
+            <span className="text-[11px] font-semibold text-[#94a3b8]">Salt Okunur</span>
           </div>
-          <p className="font-mono-num text-3xl font-extrabold text-[#4ade80] mt-1">
+          <p className="font-mono-num text-3xl font-extrabold text-[#cbd5e1] mt-1">
             {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL
           </p>
           <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Oyunlarda otomatik harcanmaz; yalnızca çekim talebi (200/300/500/1.000 TL) veya satıcı işlemleri (min 200 TL) için ayrı tutulur.
+            %20 çekilebilir kazanç bonusu kapatılmıştır. Mevcut kayıtlar korunur; oyunlarda otomatik harcanmaz ve yeni tutar eklenmez.
           </p>
         </div>
       </div>
 
-      {/* PCI & Verification Notice */}
-      <div
-        className={`px-4 py-3 rounded-xl text-xs flex items-start gap-2.5 border ${
-          paymentGateway.configured
-            ? 'bg-[#16a34a]/12 border-[#22c55e]/35 text-[#bbf7d0]'
-            : 'bg-[#f59e0b]/12 border-[#f59e0b]/35 text-[#fde68a]'
-        }`}
-      >
-        {paymentGateway.configured ? (
-          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#4ade80]" />
-        ) : (
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#fbbf24]" />
-        )}
+      {/* Social-Only Mode Notice */}
+      <div className="px-4 py-3.5 rounded-xl text-xs flex items-start gap-2.5 border bg-[#7c3aed]/15 border-[#a855f7]/40 text-[#e9d5ff]">
+        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#c084fc]" />
         <span>
-          {paymentGateway.configured
-            ? `3D Secure ödeme sağlayıcısı (${paymentGateway.provider}) bağlı. Kart bilgileriniz sitemizde istenmez; doğrudan ödeme sağlayıcının güvenli 3D ekranında girilir ve yalnızca onaylı ödeme bildirimi geldiğinde TL eklenir.`
-            : 'Ödeme sağlayıcısı (ör. iyzico, PayTR, Stripe) henüz yapılandırılmamıştır. Güvenliğiniz için kart numarası veya CVV sitemizde alınmaz. Oluşturulan talepler "Ödeme Bekleniyor" olarak kaydedilir; doğrulanmış ödeme gelmediğinde hesabınıza kesinlikle TL eklenmez.'}
+          <strong>Sanal / Yönetici Onaylı Talep Sistemi:</strong> ROYALORA VİP bu bölümde geçmiş kayıtlarınızı salt okunur olarak korur. Yeni yükleme, çekim ve bayi talepleri için üst menüdeki <strong>Para Yatır / Para Çek</strong> pencerelerini kullanabilirsiniz; tüm talepler yönetici onaylıdır, gerçek banka/USDT transferi otomatik yapılmaz.
         </span>
       </div>
 
       {/* Tabs */}
       <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0c1020] border border-white/10 overflow-x-auto no-scrollbar w-fit max-w-full">
         {[
-          { id: 'deposit', label: '3D Para Yatır', icon: CreditCard },
-          { id: 'withdraw', label: 'Para Çek', icon: Banknote },
-          { id: 'sell', label: 'Satıcıya Sat (Min 200)', icon: Store },
-          { id: 'iban', label: 'IBAN / Ad Soyad', icon: Landmark },
+          { id: 'deposit', label: 'Yükleme Geçmişi (Kapalı)', icon: CreditCard },
+          { id: 'withdraw', label: 'Çekim Geçmişi (Kapalı)', icon: Banknote },
+          { id: 'sell', label: 'Satıcıya Satış (Kapalı)', icon: Store },
+          { id: 'iban', label: 'IBAN Bilgisi (Kapalı)', icon: Landmark },
         ].map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -450,7 +438,7 @@ export function WalletView({
                   <div className="flex items-center gap-2">
                     <BaronCrownLogo className="w-7 h-7" />
                     <span className="font-display font-bold tracking-wider text-gold-gradient text-sm">
-                      BARONBET 3D
+                      ROYALORA VİP 3D
                     </span>
                   </div>
                   <span
@@ -578,7 +566,8 @@ export function WalletView({
 
                   <button
                     type="submit"
-                    disabled={depositBusy}
+                    disabled={true}
+                    title="Sosyal oyun modunda devre dışıdır"
                     className="w-full min-h-[48px] rounded-xl font-semibold text-sm text-[#171003] bg-gradient-to-r from-[#fde68a] to-[#f5c542] hover:brightness-105 disabled:opacity-60 flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <CreditCard className="w-4 h-4" />
@@ -843,7 +832,8 @@ export function WalletView({
 
             <button
               type="submit"
-              disabled={withdrawBusy || user.role !== 'user'}
+              disabled={true}
+              title="Sosyal oyun modunda devre dışıdır"
               className="w-full min-h-[48px] rounded-xl font-semibold text-sm text-[#052e16] bg-[#4ade80] hover:brightness-105 disabled:opacity-55 flex items-center justify-center gap-2 transition cursor-pointer"
             >
               <Banknote className="w-4 h-4" />
@@ -958,7 +948,8 @@ export function WalletView({
 
               <button
                 type="submit"
-                disabled={sellBusy || user.role !== 'user'}
+                disabled={true}
+                title="Sosyal oyun modunda devre dışıdır"
                 className="w-full min-h-[48px] rounded-xl font-semibold text-sm text-[#171003] bg-[#f5c542] hover:brightness-105 disabled:opacity-55 flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 <Store className="w-4 h-4" />
@@ -1019,7 +1010,8 @@ export function WalletView({
 
           <button
             type="submit"
-            disabled={ibanBusy}
+            disabled={true}
+            title="Sosyal oyun modunda devre dışıdır"
             className="w-full min-h-[46px] rounded-xl font-semibold text-sm text-[#171003] bg-[#f5c542] hover:brightness-105 disabled:opacity-60 flex items-center justify-center gap-2 transition cursor-pointer"
           >
             <Landmark className="w-4 h-4" />

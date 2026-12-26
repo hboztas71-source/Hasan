@@ -87,3 +87,13 @@ test('sanitizeChatBody strips control characters and trims cleanly', () => {
   assert.equal(sanitizeChatBody('  Merhaba\u0000\r\nDünya  '), 'Merhaba\nDünya');
   assert.equal(sanitizeChatBody(null), '');
 });
+
+test('calculateWithdrawableWinBonus always returns 0 in social-only mode', async () => {
+  const { calculateWithdrawableWinBonus } = await import('./walletRules.ts');
+  const { WITHDRAWABLE_WIN_RATE, SOCIAL_ONLY_MODE } = await import('../src/shared/types.ts');
+  assert.equal(SOCIAL_ONLY_MODE, true);
+  assert.equal(WITHDRAWABLE_WIN_RATE, 0);
+  assert.equal(calculateWithdrawableWinBonus(10000, 0.2), 0);
+  assert.equal(calculateWithdrawableWinBonus(500, WITHDRAWABLE_WIN_RATE), 0);
+});
+

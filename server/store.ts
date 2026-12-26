@@ -12,8 +12,11 @@ import type {
   ChickenRoundState,
   ChipTransaction,
   DepositOrder,
+  FruitPopTile,
+  MemorySymbolId,
   PayoutProfilePublic,
   PublicGameStatus,
+  ReferralRewardRecord,
   ReviewStatus,
   RiskLevel,
   RiskSignal,
@@ -116,6 +119,10 @@ export interface StoredUser {
   totalWon: number;
   totalWagered: number;
   biggestWin: number;
+  referralCode?: string;
+  referredByUserId?: string | null;
+  referralCount?: number;
+  referralEarnedChips?: number;
 }
 
 export interface DatabaseSchema {
@@ -136,6 +143,10 @@ export interface DatabaseSchema {
   adminAuditLogs: AdminAuditLog[];
   revokedSessions: Record<string, number>;
   chickenRounds: Record<string, ChickenRoundState & { userId: string }>;
+  rocketRounds: Record<string, { roundId: string; userId: string; bet: number; crashPoint: number; status: 'active' | 'crashed' | 'cashed_out'; payout: number; startedAt: number }>;
+  fruitPopRounds: Record<string, { roundId: string; userId: string; bet: number; board: FruitPopTile[]; revealed: Record<number, FruitPopTile>; safeHits: number; status: 'active' | 'busted' | 'cashed_out'; payout: number }>;
+  memoryRounds: Record<string, { roundId: string; userId: string; bet: number; board: MemorySymbolId[]; maxMoves: number; status: 'active' | 'completed' | 'failed'; payout: number }>;
+  referralRewards: ReferralRewardRecord[];
   idempotencyKeys: Record<string, IdempotencyRecord>;
   spins: SpinRecord[];
   gameStatuses: Record<string, PublicGameStatus>;
@@ -205,6 +216,10 @@ function createEmptyDb(): DatabaseSchema {
     adminAuditLogs: [],
     revokedSessions: {},
     chickenRounds: {},
+    rocketRounds: {},
+    fruitPopRounds: {},
+    memoryRounds: {},
+    referralRewards: [],
     idempotencyKeys: {},
     spins: [],
     gameStatuses: buildInitialGameStatuses(),
@@ -276,6 +291,13 @@ function parseDbJson(raw: string): DatabaseSchema {
           withdrawableBalance,
           ...(u.role === 'seller' ? { chipStock, chips: chipStock ?? 0 } : {}),
           payoutProfile: u.payoutProfile ?? null,
+          referralCode:
+            typeof u.referralCode === 'string' && u.referralCode.trim()
+              ? u.referralCode.trim().toUpperCase()
+              : `RYL${crypto.createHash('sha256').update(u.id).digest('hex').slice(0, 6).toUpperCase()}`,
+          referredByUserId: u.referredByUserId ?? null,
+          referralCount: typeof u.referralCount === 'number' ? u.referralCount : 0,
+          referralEarnedChips: typeof u.referralEarnedChips === 'number' ? u.referralEarnedChips : 0,
         };
       })
     : [];
@@ -313,6 +335,19 @@ function parseDbJson(raw: string): DatabaseSchema {
       parsed.chickenRounds && typeof parsed.chickenRounds === 'object'
         ? parsed.chickenRounds
         : {},
+    rocketRounds:
+      parsed.rocketRounds && typeof parsed.rocketRounds === 'object'
+        ? parsed.rocketRounds
+        : {},
+    fruitPopRounds:
+      parsed.fruitPopRounds && typeof parsed.fruitPopRounds === 'object'
+        ? parsed.fruitPopRounds
+        : {},
+    memoryRounds:
+      parsed.memoryRounds && typeof parsed.memoryRounds === 'object'
+        ? parsed.memoryRounds
+        : {},
+    referralRewards: Array.isArray(parsed.referralRewards) ? parsed.referralRewards : [],
     idempotencyKeys:
       parsed.idempotencyKeys && typeof parsed.idempotencyKeys === 'object'
         ? parsed.idempotencyKeys
@@ -603,6 +638,13 @@ export function toPublicUser(user: StoredUser): UserPublic {
     totalWon: user.totalWon,
     totalWagered: user.totalWagered,
     biggestWin: user.biggestWin,
+    referralCode:
+      typeof user.referralCode === 'string' && user.referralCode.trim()
+        ? user.referralCode.trim().toUpperCase()
+        : `RYL${crypto.createHash('sha256').update(user.id).digest('hex').slice(0, 6).toUpperCase()}`,
+    referredByUserId: user.referredByUserId ?? null,
+    referralCount: typeof user.referralCount === 'number' ? user.referralCount : 0,
+    referralEarnedChips: typeof user.referralEarnedChips === 'number' ? user.referralEarnedChips : 0,
   };
 }
 

@@ -116,3 +116,14 @@ export function sanitizeChatBody(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   return raw.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 }
+
+export const SOCIAL_ONLY_DISABLED_MESSAGE =
+  'BARONBET yalnızca ücretsiz, nakde çevrilemeyen sosyal oyun çipi kullanır. Para yatırma, para çekme, IBAN kaydı ve nakit karşılığı çip alım/satım işlemleri devre dışıdır.';
+
+/**
+ * In social-only mode, game wins NEVER create withdrawable or real-money balance.
+ */
+export function calculateWithdrawableWinBonus(_totalWin: number, _rate = 0): number {
+  return 0;
+}
+

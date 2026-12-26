@@ -31,7 +31,7 @@ function renderBootError(message: string) {
     'max-width:480px;width:100%;background:#101529;border:1px solid rgba(245,197,66,0.35);border-radius:16px;padding:24px;text-align:center;';
 
   const brand = document.createElement('div');
-  brand.textContent = 'BARONBET';
+  brand.textContent = 'ROYALORA VİP';
   brand.style.cssText = 'color:#f5c542;font-weight:800;font-size:22px;margin-bottom:8px;';
 
   const title = document.createElement('h1');

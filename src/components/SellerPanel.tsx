@@ -314,6 +314,14 @@ export function SellerPanel({
         </div>
       </div>
 
+      {/* Social-Only Mode Notice */}
+      <div className="px-4 py-3 rounded-xl text-xs flex items-start gap-2.5 border bg-[#7c3aed]/15 border-[#a855f7]/40 text-[#e9d5ff]">
+        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#c084fc]" />
+        <span>
+          <strong>Sosyal Oyun Modu:</strong> Nakit karşılığı çip alım/satım ve para çekme onay işlemleri devre dışıdır. Satıcı mesajlaşması ve geçmiş işlem kayıtları salt okunur olarak korunmaktadır.
+        </span>
+      </div>
+
       {/* Tabs */}
       <div className="flex items-center gap-1 p-1 rounded-xl bg-[#0c1020] border border-white/10 overflow-x-auto no-scrollbar w-fit max-w-full">
         {[

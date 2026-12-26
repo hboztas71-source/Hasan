@@ -1171,11 +1171,6 @@ export function SlotMachineView({
                       <span className="font-mono-num text-base sm:text-lg font-bold text-[#f5c542] animate-count-pop">
                         +{(displayWin || lastSpin.totalWin).toLocaleString('tr-TR')} TL
                       </span>
-                      {lastSpin.withdrawableAdded && lastSpin.withdrawableAdded > 0 ? (
-                        <span className="font-mono-num text-xs font-semibold text-[#4ade80]">
-                          (+{lastSpin.withdrawableAdded.toLocaleString('tr-TR')} TL çekilebilir)
-                        </span>
-                      ) : null}
                       <span className="text-xs text-[#cbd5e1]">
                         {lastSpin.bonusLabel
                           ? lastSpin.bonusLabel

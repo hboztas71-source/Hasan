@@ -178,9 +178,11 @@ export interface PublicGameStatus {
 
 export type UserRole = 'user' | 'seller' | 'admin';
 
-export const WITHDRAWAL_LIMITS = [200, 300, 500, 1000] as const;
+export const WITHDRAWAL_LIMITS = [200, 300, 500, 1000, 2000, 5000] as const;
 export const MIN_MEMBER_CHIP_SELL = 200;
-export const WITHDRAWABLE_WIN_RATE = 0.2;
+export const WITHDRAWABLE_WIN_RATE = 0;
+export const SOCIAL_ONLY_MODE = true;
+export const REFERRAL_REWARD_CHIPS = 25;
 
 export interface PayoutProfilePublic {
   fullName: string;
@@ -290,6 +292,10 @@ export interface UserPublic {
   totalWon: number;
   totalWagered: number;
   biggestWin: number;
+  referralCode?: string;
+  referredByUserId?: string | null;
+  referralCount?: number;
+  referralEarnedChips?: number;
 }
 
 export interface ChipTransaction {
@@ -312,7 +318,8 @@ export interface ChipTransaction {
     | 'withdraw_refund'
     | 'withdrawable_bonus'
     | 'arcade_bet'
-    | 'arcade_win';
+    | 'arcade_win'
+    | 'referral_bonus';
   amount: number;
   balanceAfter: number;
   description: string;
@@ -478,7 +485,7 @@ export interface AdminOverview {
 
 // -------------------- Lobby Categories, SMS OTP & Arcade/Fishing/Scratch Types --------------------
 
-export type LobbyCategory = 'for-u' | 'scratch' | 'slots' | 'fishing' | 'arcade' | 'casino';
+export type LobbyCategory = 'for-u' | 'mini' | 'scratch' | 'slots' | 'fishing' | 'arcade' | 'casino';
 
 export type SpecialGameKind =
   | 'fishing'
@@ -488,14 +495,20 @@ export type SpecialGameKind =
   | 'scratch'
   | 'roulette'
   | 'blackjack'
-  | 'baccarat';
+  | 'baccarat'
+  | 'horse-race'
+  | 'card-match'
+  | 'rocket'
+  | 'fruit-pop'
+  | 'memory'
+  | 'lucky-wheel';
 
 export interface SpecialGameDef {
   id: string;
   name: string;
   shortTitle: string;
   kind: SpecialGameKind;
-  category: 'fishing' | 'arcade' | 'scratch' | 'casino';
+  category: 'mini' | 'fishing' | 'arcade' | 'scratch' | 'casino';
   tagline: string;
   description: string;
   coverImage: string;
@@ -503,6 +516,111 @@ export interface SpecialGameDef {
   accentColor: string;
   badge?: string;
   highlighted?: boolean;
+}
+
+// -------------------- Original Mini Games (Horse Race, Card Match, Rocket, Fruit Pop, Memory, Lucky Wheel) --------------------
+
+export interface HorseDefinition {
+  id: string;
+  number: number;
+  name: string;
+  odds: number;
+  weight: number;
+  color: string;
+}
+
+export interface HorseRaceResult {
+  bet: number;
+  selectedHorseId: string;
+  winnerHorseId: string;
+  winnerHorseName: string;
+  odds: number;
+  won: boolean;
+  payout: number;
+  finishOrder: string[];
+  frames: Array<Record<string, number>>;
+}
+
+export interface CardMatchResult {
+  bet: number;
+  guess: 'high' | 'low' | 'same';
+  baseCard: PlayingCard;
+  drawnCard: PlayingCard;
+  won: boolean;
+  multiplier: number;
+  payout: number;
+}
+
+export interface RocketRoundState {
+  roundId: string;
+  bet: number;
+  status: 'active' | 'crashed' | 'cashed_out';
+  crashPoint?: number;
+  cashoutMultiplier?: number;
+  payout: number;
+}
+
+export type FruitPopTile = 'cherry' | 'lemon' | 'grape' | 'star' | 'bomb';
+
+export interface FruitPopRoundState {
+  roundId: string;
+  bet: number;
+  status: 'active' | 'busted' | 'cashed_out';
+  revealed: Record<number, FruitPopTile>;
+  safeHits: number;
+  currentMultiplier: number;
+  potentialPayout: number;
+  multipliers: number[];
+  payout: number;
+}
+
+export type MemorySymbolId = 'star' | 'crown' | 'gem' | 'clover' | 'cherry' | 'bolt';
+
+export interface MemoryRoundState {
+  roundId: string;
+  bet: number;
+  board: MemorySymbolId[];
+  maxMoves: number;
+  status: 'active' | 'completed' | 'failed';
+  movesUsed?: number;
+  multiplier?: number;
+  payout: number;
+}
+
+export interface LuckyWheelSegment {
+  index: number;
+  label: string;
+  multiplier: number;
+  weight: number;
+  color: string;
+}
+
+export interface LuckyWheelResult {
+  bet: number;
+  segmentIndex: number;
+  label: string;
+  multiplier: number;
+  payout: number;
+}
+
+export interface ReferralRewardRecord {
+  id: string;
+  referrerUserId: string;
+  referrerUsername: string;
+  inviteeUserId: string;
+  inviteeUsername: string;
+  referralCode: string;
+  amount: number;
+  txId: string;
+  createdAt: string;
+}
+
+export interface ReferralOverview {
+  referralCode: string;
+  rewardPerInvite: number;
+  referralCount: number;
+  totalEarned: number;
+  rewards: ReferralRewardRecord[];
 }
 
 export interface PlayingCard {

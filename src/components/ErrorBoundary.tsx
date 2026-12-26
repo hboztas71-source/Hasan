@@ -22,7 +22,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('BARONBET ErrorBoundary caught an error:', error, info.componentStack);
+    console.error('ROYALORA VİP ErrorBoundary caught an error:', error, info.componentStack);
   }
 
   private handleReload = (): void => {
@@ -35,7 +35,7 @@ export class ErrorBoundary extends React.Component<
         <div className="min-h-screen bg-[#07080f] text-[#f5f3ef] flex items-center justify-center p-4">
           <div className="max-w-lg w-full rounded-2xl bg-[#101529] border border-[#f5c542]/35 p-6 sm:p-8 text-center shadow-2xl">
             <div className="font-display text-2xl font-extrabold text-[#f5c542] mb-2">
-              BARONBET
+              ROYALORA VİP
             </div>
             <h1 className="text-lg font-bold text-white mb-2">
               Uygulama açılırken bir hata oluştu

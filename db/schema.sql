@@ -206,6 +206,8 @@ CREATE TABLE IF NOT EXISTS chip_transactions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chip_tx_user_created ON chip_transactions(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_chip_tx_created ON chip_transactions(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_game_statuses_active ON game_statuses(active);
 
 CREATE TABLE IF NOT EXISTS spin_records (
   id          TEXT PRIMARY KEY,
@@ -216,11 +218,26 @@ CREATE TABLE IF NOT EXISTS spin_records (
   total_win   INTEGER NOT NULL,
   net_delta   INTEGER NOT NULL,
   win_tier    VARCHAR(16) NOT NULL,
+  is_free_spin BOOLEAN NOT NULL DEFAULT FALSE,
   payload     JSONB NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Eski kurulumlarda spin_records.is_free_spin kolonunu güvenle ekle
+ALTER TABLE spin_records ADD COLUMN IF NOT EXISTS is_free_spin BOOLEAN NOT NULL DEFAULT FALSE;
+
 CREATE INDEX IF NOT EXISTS idx_spin_records_user ON spin_records(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_spin_records_game_created ON spin_records(game_id, created_at DESC);
+
+-- Sosyal oyun istatistikleri özeti (yalnızca ücretsiz, nakde çevrilemeyen sosyal oyun çipi)
+CREATE TABLE IF NOT EXISTS social_game_stats (
+  game_id         TEXT PRIMARY KEY,
+  total_rounds    BIGINT NOT NULL DEFAULT 0,
+  total_wagered   BIGINT NOT NULL DEFAULT 0,
+  total_won       BIGINT NOT NULL DEFAULT 0,
+  biggest_win     BIGINT NOT NULL DEFAULT 0,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- Parça 3 Bağımlılık Kontrolü
 DO $$
@@ -243,7 +260,10 @@ BEGIN
   IF to_regclass('public.spin_records') IS NULL THEN
     RAISE EXCEPTION 'PARÇA 3 HATASI: public.spin_records tablosu oluşturulamadı.';
   END IF;
-  RAISE NOTICE 'PARÇA 3 OK: system_settings (korundu), game_statuses, chip_transactions, spin_records ve indexler hazır.';
+  IF to_regclass('public.social_game_stats') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 3 HATASI: public.social_game_stats tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 3 OK: system_settings (korundu), game_statuses, chip_transactions, spin_records, social_game_stats ve indexler hazır.';
 END $$;
 
 -- ============================================================================
@@ -470,4 +490,38 @@ BEGIN
   END IF;
   RAISE NOTICE 'PARÇA 6 OK: seller_applications, chat_messages, abuse_reports ve indexler hazır.';
 END $$;
+
+-- =========================================================================
+-- PARÇA 7: ROYALORA VİP Otomatik Davet Ödülleri (Referral Rewards)
+-- =========================================================================
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code VARCHAR(24);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_user_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_earned_chips INTEGER NOT NULL DEFAULT 0;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS referral_rewards (
+  id                TEXT PRIMARY KEY,
+  referrer_user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  referrer_username VARCHAR(24) NOT NULL,
+  invitee_user_id   TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  invitee_username  VARCHAR(24) NOT NULL,
+  referral_code     VARCHAR(24) NOT NULL,
+  amount            INTEGER NOT NULL CHECK (amount > 0),
+  tx_id             TEXT NOT NULL UNIQUE,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_referral_rewards_referrer ON referral_rewards(referrer_user_id, created_at DESC);
+
+DO $$
+BEGIN
+  IF to_regclass('public.referral_rewards') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 7 HATASI: public.referral_rewards tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 7 OK: referral_rewards tablosu ve users davet alanları hazır.';
+END $$;
+
 

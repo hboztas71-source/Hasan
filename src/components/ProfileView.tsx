@@ -35,6 +35,7 @@ const TX_LABELS: Record<ChipTransaction['type'], string> = {
   withdrawable_bonus: '%20 Çekilebilir TL',
   arcade_bet: 'Arcade / Balık Avı Bahsi',
   arcade_win: 'Arcade / Balık Avı Kazancı',
+  referral_bonus: 'Otomatik Davet Ödülü',
 };
 
 export function ProfileView({
@@ -171,7 +172,7 @@ export function ProfileView({
             className="min-h-[44px] px-4 rounded-xl bg-[#16a34a]/20 border border-[#22c55e]/50 text-[#bbf7d0] hover:bg-[#16a34a]/30 text-sm font-medium flex items-center gap-2 transition cursor-pointer"
           >
             <Wallet className="w-4 h-4" />
-            Para Yatır &amp; Çek
+            Oyun Cüzdanı
           </button>
           {user.role === 'seller' && (
             <button
@@ -209,10 +210,10 @@ export function ProfileView({
         </div>
         <button
           onClick={() => onOpenWallet('withdraw')}
-          className="text-left rounded-2xl bg-[#0d1122] border border-[#22c55e]/30 hover:border-[#4ade80] p-4 transition cursor-pointer"
+          className="text-left rounded-2xl bg-[#0d1122] border border-white/15 hover:border-[#f5c542]/50 p-4 transition cursor-pointer"
         >
-          <p className="text-xs text-[#bbf7d0]">Çekilebilir TL (%20)</p>
-          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#4ade80] mt-1">
+          <p className="text-xs text-[#cbd5e1]">Ayrılmış Eski Bakiye</p>
+          <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#94a3b8] mt-1">
             {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL
           </p>
         </button>

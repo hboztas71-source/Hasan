@@ -12,6 +12,7 @@ import type {
   RiskLevel,
   RiskSignal,
   SellerApplication,
+  SpinRecord,
   SystemSettings,
   UserRole,
   WelcomeBonusGrant,
@@ -563,6 +564,90 @@ export async function hydrateFromPostgres(db: DatabaseSchema): Promise<boolean> 
       db.chatMessages = Array.from(seen.values());
     }
 
+    // Chip Transactions (social game balance ledger — chronological ascending)
+    const txRes = await querySafe('SELECT * FROM chip_transactions ORDER BY created_at DESC LIMIT 5000', []);
+    if (txRes && txRes.rows.length > 0) {
+      const seen = new Map<string, ChipTransaction>(db.transactions.map((t) => [t.id, t]));
+      for (const row of txRes.rows.slice().reverse()) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        seen.set(id, {
+          id,
+          userId: String(r.user_id),
+          type: String(r.type) as ChipTransaction['type'],
+          amount: Number(r.amount ?? 0),
+          balanceAfter: Number(r.balance_after ?? 0),
+          description: String(r.description ?? ''),
+          gameId: typeof r.game_id === 'string' ? r.game_id : undefined,
+          actorId: typeof r.actor_id === 'string' ? r.actor_id : undefined,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+        });
+      }
+      db.transactions = Array.from(seen.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    }
+
+    // Spin Records (social game statistics — chronological ascending)
+    const spinsRes = await querySafe('SELECT * FROM spin_records ORDER BY created_at DESC LIMIT 3000', []);
+    if (spinsRes && spinsRes.rows.length > 0) {
+      const seen = new Map<string, SpinRecord>(db.spins.map((s) => [s.id, s]));
+      for (const row of spinsRes.rows.slice().reverse()) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        const payload =
+          r.payload && typeof r.payload === 'object' ? (r.payload as Partial<SpinRecord>) : {};
+        seen.set(id, {
+          ...(payload as SpinRecord),
+          id,
+          userId: String(r.user_id),
+          gameId: String(r.game_id),
+          gameName: String(r.game_name),
+          bet: Number(r.bet ?? payload.bet ?? 0),
+          totalWin: Number(r.total_win ?? payload.totalWin ?? 0),
+          netDelta: Number(r.net_delta ?? payload.netDelta ?? 0),
+          winTier: (String(r.win_tier ?? payload.winTier ?? 'none') as SpinRecord['winTier']),
+          isFreeSpin:
+            typeof r.is_free_spin === 'boolean'
+              ? r.is_free_spin
+              : Boolean(payload.isFreeSpin),
+          cols: Number(payload.cols ?? 5),
+          rows: Number(payload.rows ?? 3),
+          mechanic: (payload.mechanic ?? 'paylines') as SpinRecord['mechanic'],
+          grid: Array.isArray(payload.grid) ? payload.grid : [],
+          winningLines: Array.isArray(payload.winningLines) ? payload.winningLines : [],
+          scatterWin: payload.scatterWin ?? null,
+          withdrawableAdded: 0,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+        });
+      }
+      db.spins = Array.from(seen.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    }
+
+    // Active Email OTP Verification Codes (survives serverless cold starts)
+    const emailRes = await querySafe(
+      'SELECT * FROM email_verification_codes WHERE used = FALSE AND expires_at > NOW() ORDER BY created_at DESC LIMIT 500',
+      []
+    );
+    if (emailRes && emailRes.rows.length > 0) {
+      for (const row of emailRes.rows) {
+        const r = row as Record<string, unknown>;
+        const id = String(r.id);
+        db.emailCodes[id] = {
+          id,
+          userId: typeof r.user_id === 'string' ? r.user_id : null,
+          emailLower: String(r.email_lower),
+          codeHash: String(r.code_hash),
+          codeSalt: String(r.code_salt),
+          purpose: r.purpose === 'password_reset' ? 'password_reset' : 'register',
+          attempts: Number(r.attempts ?? 0),
+          maxAttempts: Number(r.max_attempts ?? 5),
+          used: Boolean(r.used),
+          ipHash: typeof r.ip_hash === 'string' ? r.ip_hash : null,
+          createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+          expiresAt: r.expires_at instanceof Date ? r.expires_at.toISOString() : String(r.expires_at),
+        };
+      }
+    }
+
     // Abuse Reports (Parça 6)
     const repRes = await querySafe('SELECT * FROM abuse_reports ORDER BY created_at DESC LIMIT 1000', []);
     if (repRes && repRes.rows.length > 0) {
@@ -816,8 +901,8 @@ export async function syncUserToPostgres(user: StoredUser): Promise<boolean> {
   return Boolean(res);
 }
 
-export async function syncTransactionToPostgres(tx: ChipTransaction): Promise<void> {
-  await querySafe(
+export async function syncTransactionToPostgres(tx: ChipTransaction): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO chip_transactions (id, user_id, type, amount, balance_after, description, game_id, actor_id, created_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      ON CONFLICT (id) DO NOTHING`,
@@ -833,23 +918,47 @@ export async function syncTransactionToPostgres(tx: ChipTransaction): Promise<vo
       tx.createdAt,
     ]
   );
+  return Boolean(res);
 }
 
-export async function syncSessionToPostgres(jti: string, userId: string, expiresAtMs: number): Promise<void> {
-  await querySafe(
+export async function syncSpinRecordToPostgres(spin: SpinRecord): Promise<boolean> {
+  const res = await querySafe(
+    `INSERT INTO spin_records (id, user_id, game_id, game_name, bet, total_win, net_delta, win_tier, payload, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      spin.id,
+      spin.userId,
+      spin.gameId,
+      spin.gameName,
+      spin.bet,
+      spin.totalWin,
+      spin.netDelta,
+      spin.winTier,
+      JSON.stringify({ ...spin, withdrawableAdded: 0 }),
+      spin.createdAt,
+    ]
+  );
+  return Boolean(res);
+}
+
+export async function syncSessionToPostgres(jti: string, userId: string, expiresAtMs: number): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO user_sessions (jti, user_id, revoked, expires_at)
      VALUES ($1,$2,FALSE,$3)
      ON CONFLICT (jti) DO NOTHING`,
     [jti, userId, new Date(expiresAtMs).toISOString()]
   );
+  return Boolean(res);
 }
 
-export async function revokeSessionInPostgres(jti: string): Promise<void> {
-  await querySafe(`UPDATE user_sessions SET revoked = TRUE WHERE jti = $1`, [jti]);
+export async function revokeSessionInPostgres(jti: string): Promise<boolean> {
+  const res = await querySafe(`UPDATE user_sessions SET revoked = TRUE WHERE jti = $1`, [jti]);
+  return Boolean(res);
 }
 
-export async function syncEmailCodeToPostgres(rec: EmailOtpChallenge): Promise<void> {
-  await querySafe(
+export async function syncEmailCodeToPostgres(rec: EmailOtpChallenge): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO email_verification_codes (id, user_id, email_lower, code_hash, code_salt, purpose, attempts, max_attempts, used, ip_hash, created_at, expires_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
      ON CONFLICT (id) DO UPDATE SET attempts = EXCLUDED.attempts, used = EXCLUDED.used`,
@@ -868,10 +977,11 @@ export async function syncEmailCodeToPostgres(rec: EmailOtpChallenge): Promise<v
       rec.expiresAt,
     ]
   );
+  return Boolean(res);
 }
 
-export async function syncWelcomeBonusGrantToPostgres(grant: WelcomeBonusGrant): Promise<void> {
-  await querySafe(
+export async function syncWelcomeBonusGrantToPostgres(grant: WelcomeBonusGrant): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO welcome_bonus_grants (id, user_id, verified_email_lower, verified_phone_e164, amount, tx_id, granted_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (id) DO NOTHING`,
@@ -885,10 +995,11 @@ export async function syncWelcomeBonusGrantToPostgres(grant: WelcomeBonusGrant):
       grant.grantedAt,
     ]
   );
+  return Boolean(res);
 }
 
-export async function syncAppealToPostgres(appeal: AccountAppeal): Promise<void> {
-  await querySafe(
+export async function syncAppealToPostgres(appeal: AccountAppeal): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO account_appeals (id, user_id, username, reason_shown, message, status, admin_note, resolved_by, created_at, resolved_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, admin_note = EXCLUDED.admin_note, resolved_by = EXCLUDED.resolved_by, resolved_at = EXCLUDED.resolved_at`,
@@ -905,10 +1016,11 @@ export async function syncAppealToPostgres(appeal: AccountAppeal): Promise<void>
       appeal.resolvedAt ?? null,
     ]
   );
+  return Boolean(res);
 }
 
-export async function syncRiskSignalToPostgres(sig: RiskSignal): Promise<void> {
-  await querySafe(
+export async function syncRiskSignalToPostgres(sig: RiskSignal): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO risk_signals (id, user_id, signal_type, severity, score_delta, detail, meta, created_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)
      ON CONFLICT (id) DO NOTHING`,
@@ -923,10 +1035,11 @@ export async function syncRiskSignalToPostgres(sig: RiskSignal): Promise<void> {
       sig.createdAt,
     ]
   );
+  return Boolean(res);
 }
 
-export async function syncAuditLogToPostgres(log: AdminAuditLog): Promise<void> {
-  await querySafe(
+export async function syncAuditLogToPostgres(log: AdminAuditLog): Promise<boolean> {
+  const res = await querySafe(
     `INSERT INTO admin_audit_logs (id, admin_id, admin_name, action, target_id, target_name, note, created_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
      ON CONFLICT (id) DO NOTHING`,
@@ -941,6 +1054,7 @@ export async function syncAuditLogToPostgres(log: AdminAuditLog): Promise<void> 
       log.createdAt,
     ]
   );
+  return Boolean(res);
 }
 
 export async function atomicWelcomeBonusInPostgres(grant: WelcomeBonusGrant): Promise<boolean> {

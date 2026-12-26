@@ -21,17 +21,25 @@ interface AuthModalProps {
   initialMode: 'login' | 'register';
   welcomeChips: number;
   smsStatus?: SmsStatus;
+  initialReferralCode?: string;
   onClose: () => void;
   onSuccess: (user: UserPublic) => void;
 }
 
-export function AuthModal({ initialMode, welcomeChips, onClose, onSuccess }: AuthModalProps) {
+export function AuthModal({
+  initialMode,
+  welcomeChips,
+  initialReferralCode = '',
+  onClose,
+  onSuccess,
+}: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>(initialMode);
   const [identifier, setIdentifier] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [referralCode, setReferralCode] = useState(initialReferralCode);
   const [newPassword, setNewPassword] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(`preset:${PRESET_AVATARS[0].id}`);
   const [consentDeviceId, setConsentDeviceId] = useState(true);
@@ -170,6 +178,7 @@ export function AuthModal({ initialMode, welcomeChips, onClose, onSuccess }: Aut
         password,
         phone: phone.trim() || undefined,
         avatarUrl,
+        referralCode: referralCode.trim() || undefined,
         consentDeviceId,
         deviceId,
       });
@@ -203,14 +212,14 @@ export function AuthModal({ initialMode, welcomeChips, onClose, onSuccess }: Aut
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="BARONBET Hesap Girişi ve Kayıt"
+      aria-label="ROYALORA VİP Hesap Girişi ve Kayıt"
     >
       <div className="w-full sm:max-w-md max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0e1224] border border-[#f5c542]/35 p-4 sm:p-5 shadow-2xl">
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center gap-2.5">
             <BaronCrownLogo className="w-8 h-8" />
             <div>
-              <h2 className="font-display text-xl font-bold text-gold-gradient">BARONBET</h2>
+              <h2 className="font-display text-xl font-bold text-gold-gradient">ROYALORA VİP</h2>
               <p className="text-xs text-[#a8b0c6]">
                 {mode === 'register'
                   ? `E-posta doğrulamalı üyelik ve ${welcomeChips.toLocaleString('tr-TR')} TL hoş geldin bonusu`
@@ -448,6 +457,24 @@ export function AuthModal({ initialMode, welcomeChips, onClose, onSuccess }: Aut
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="En az 6 karakter"
                     className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="auth-referral" className="block text-xs font-medium text-[#cbd5e1] mb-1">
+                  Davet Kodu (İsteğe Bağlı)
+                </label>
+                <div className="relative">
+                  <Gift className="w-4 h-4 text-[#f5c542] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-referral"
+                    type="text"
+                    maxLength={16}
+                    value={referralCode}
+                    onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    placeholder="Örn. RYL1A2B3C"
+                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm font-mono-num uppercase text-white"
                   />
                 </div>
               </div>

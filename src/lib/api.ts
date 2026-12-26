@@ -12,6 +12,7 @@ import type {
   BaccaratBetType,
   BaccaratRoundResult,
   BlackjackRoundState,
+  CardMatchResult,
   ChatConversationSummary,
   ChatMessage,
   ChickenRoundState,
@@ -20,9 +21,15 @@ import type {
   DepositOrder,
   EmailStatus,
   FishingShotResult,
+  FruitPopRoundState,
+  HorseRaceResult,
+  LuckyWheelResult,
+  MemoryRoundState,
   PaymentGatewayStatus,
   PublicGameStatus,
   PublicSellerDirectoryItem,
+  ReferralOverview,
+  RocketRoundState,
   RouletteBetType,
   RouletteRoundResult,
   ScratchBundleResult,
@@ -206,6 +213,7 @@ export const api = {
     password: string;
     phone?: string;
     avatarUrl: string;
+    referralCode?: string;
     consentDeviceId?: boolean;
     deviceId?: string;
   }) {
@@ -289,6 +297,7 @@ export const api = {
     password: string;
     email?: string;
     avatarUrl: string;
+    referralCode?: string;
   }) {
     return request<{ token: string; user: UserPublic }>('/api/auth/phone/verify-register', {
       method: 'POST',
@@ -433,6 +442,81 @@ export const api = {
     return request<{ result: BaccaratRoundResult; user: UserPublic }>('/api/casino/baccarat/bet', {
       method: 'POST',
       body: JSON.stringify({ bet, betType }),
+    });
+  },
+
+  // -------------------- ROYALORA VİP Referrals & Mini Games --------------------
+  getReferrals() {
+    return request<ReferralOverview>('/api/me/referrals');
+  },
+
+  miniHorseRaceRun(bet: number, horseId: string) {
+    return request<{ result: HorseRaceResult; user: UserPublic }>('/api/minigames/horse-race/run', {
+      method: 'POST',
+      body: JSON.stringify({ bet, horseId }),
+    });
+  },
+
+  miniCardMatchPlay(bet: number, guess: 'high' | 'low' | 'same', previousValue?: number) {
+    return request<{ result: CardMatchResult; user: UserPublic }>('/api/minigames/card-match/play', {
+      method: 'POST',
+      body: JSON.stringify({ bet, guess, previousValue }),
+    });
+  },
+
+  miniRocketStart(bet: number) {
+    return request<{ round: { id: string; bet: number; status: 'active' }; crashAt: number; user: UserPublic }>(
+      '/api/minigames/rocket/start',
+      { method: 'POST', body: JSON.stringify({ bet }) }
+    );
+  },
+
+  miniRocketCashout(roundId: string, multiplier: number) {
+    return request<{ round: RocketRoundState; user: UserPublic }>('/api/minigames/rocket/cashout', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, multiplier }),
+    });
+  },
+
+  miniFruitPopStart(bet: number) {
+    return request<{ round: FruitPopRoundState; user: UserPublic }>('/api/minigames/fruit-pop/start', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
+    });
+  },
+
+  miniFruitPopPick(roundId: string, tileIndex: number) {
+    return request<{ round: FruitPopRoundState; user: UserPublic }>('/api/minigames/fruit-pop/pick', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, tileIndex }),
+    });
+  },
+
+  miniFruitPopCashout(roundId: string) {
+    return request<{ round: FruitPopRoundState; user: UserPublic }>('/api/minigames/fruit-pop/cashout', {
+      method: 'POST',
+      body: JSON.stringify({ roundId }),
+    });
+  },
+
+  miniMemoryStart(bet: number) {
+    return request<{ round: MemoryRoundState; user: UserPublic }>('/api/minigames/memory/start', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
+    });
+  },
+
+  miniMemoryComplete(roundId: string, moves: number, won: boolean) {
+    return request<{ round: MemoryRoundState; user: UserPublic }>('/api/minigames/memory/complete', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, moves, won }),
+    });
+  },
+
+  miniLuckyWheelSpin(bet: number) {
+    return request<{ result: LuckyWheelResult; user: UserPublic }>('/api/minigames/lucky-wheel/spin', {
+      method: 'POST',
+      body: JSON.stringify({ bet }),
     });
   },
 

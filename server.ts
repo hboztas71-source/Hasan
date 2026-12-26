@@ -28,6 +28,7 @@ import {
   type PaymentGatewayStatus,
   type PlayingCard,
   type PublicSellerDirectoryItem,
+  type ReferralRewardRecord,
   type RiskSignal,
   type RouletteBetType,
   type ScratchBundleResult,
@@ -39,6 +40,27 @@ import {
   type WithdrawalRequest,
 } from './src/shared/types.ts';
 import { runSlotSpin } from './server/slotEngine.ts';
+import {
+  FRUIT_POP_MULTIPLIERS,
+  HORSE_ROSTER,
+  LUCKY_WHEEL_SEGMENTS,
+  MEMORY_MAX_MOVES,
+  MEMORY_SYMBOLS,
+  createFruitPopBoard,
+  createMemoryBoard,
+  isRocketCashoutValid,
+  rollCardMatch,
+  rollHorseRace,
+  rollLuckyWheel,
+  rollRocketCrashPoint,
+  scoreMemoryCompletion,
+} from './server/miniGamesEngine.ts';
+import {
+  DEFAULT_REFERRAL_REWARD_CHIPS,
+  checkReferralEligibility,
+  generateReferralCode,
+  normalizeReferralCode,
+} from './server/referralEngine.ts';
 import {
   CHICKEN_MULTIPLIERS,
   FISHING_TARGETS,
@@ -129,12 +151,15 @@ import {
   syncSellerApplicationToPostgres,
   syncSessionToPostgres,
   syncSettingsToPostgres,
+  syncSpinRecordToPostgres,
   syncTransactionToPostgres,
   syncUserToPostgres,
   syncWelcomeBonusGrantToPostgres,
 } from './server/postgres.ts';
 import {
+  SOCIAL_ONLY_DISABLED_MESSAGE,
   buildConversationId,
+  calculateWithdrawableWinBonus,
   canUsersExchangeDirectMessages,
   deductPlayableBalance,
   formatPlayableBetNote,
@@ -535,6 +560,12 @@ app.get('/api/bootstrap', async (req, res) => {
           // Rolling session refresh if token is older than 1 day
           if (Date.now() - payload.iat > 24 * 60 * 60 * 1000) {
             refreshedToken = signSessionToken(found);
+            if (isPostgresConnected()) {
+              const parsedRefresh = verifySessionToken(refreshedToken);
+              if (parsedRefresh?.jti) {
+                await syncSessionToPostgres(parsedRefresh.jti, found.id, parsedRefresh.exp);
+              }
+            }
             setSessionCookie(res, refreshedToken, req);
           }
         }
@@ -678,7 +709,13 @@ app.post('/api/auth/email/send-code', rateLimit('email-otp', 12, 15 * 60 * 1000)
     await withDbWrite((d) => {
       d.emailCodes[challengeId] = record;
     });
-    void syncEmailCodeToPostgres(record);
+    if (isPostgresConnected()) {
+      const codeSaved = await syncEmailCodeToPostgres(record);
+      if (!codeSaved) {
+        res.status(500).json({ error: 'Doğrulama kodu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+        return;
+      }
+    }
 
     res.json({
       challengeId,
@@ -712,6 +749,7 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
   const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
   const rawDeviceId = req.body?.deviceId;
   const consentDeviceId = Boolean(req.body?.consentDeviceId);
+  const rawReferralCode = normalizeReferralCode(req.body?.referralCode);
   const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
 
   if (!challengeId || !/^\d{6}$/.test(code)) {
@@ -812,6 +850,10 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
         chips: 0,
         withdrawableBalance: 0,
         payoutProfile: null,
+        referralCode: generateReferralCode(userId),
+        referredByUserId: null,
+        referralCount: 0,
+        referralEarnedChips: 0,
         favorites: [],
         createdAt: nowIso,
         lastActiveAt: nowIso,
@@ -881,8 +923,54 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
         db.transactions.push(bonusTx);
       }
 
+      // Automatic referral reward for valid verified invite (atomic, once per unique invitee)
+      let referrerUser: StoredUser | null = null;
+      let referralTx: ChipTransaction | null = null;
+      if (rawReferralCode) {
+        const candidateReferrer = db.users.find(
+          (u) => u.referralCode && u.referralCode.toUpperCase() === rawReferralCode
+        ) ?? null;
+        const refCheck = checkReferralEligibility({
+          newUserId: user.id,
+          newUserStatus: user.status,
+          referrer: candidateReferrer,
+          existingRewards: db.referralRewards,
+          rewardAmount: DEFAULT_REFERRAL_REWARD_CHIPS,
+        });
+        if (candidateReferrer && refCheck.eligible && refCheck.amount > 0) {
+          user.referredByUserId = candidateReferrer.id;
+          candidateReferrer.chips += refCheck.amount;
+          candidateReferrer.referralCount = (candidateReferrer.referralCount ?? 0) + 1;
+          candidateReferrer.referralEarnedChips = (candidateReferrer.referralEarnedChips ?? 0) + refCheck.amount;
+          const refTxId = newId('tx');
+          const refRecord: ReferralRewardRecord = {
+            id: newId('ref'),
+            referrerUserId: candidateReferrer.id,
+            referrerUsername: candidateReferrer.username,
+            inviteeUserId: user.id,
+            inviteeUsername: user.username,
+            referralCode: candidateReferrer.referralCode ?? rawReferralCode,
+            amount: refCheck.amount,
+            txId: refTxId,
+            createdAt: nowIso,
+          };
+          db.referralRewards.push(refRecord);
+          referralTx = {
+            id: refTxId,
+            userId: candidateReferrer.id,
+            type: 'referral_bonus',
+            amount: refCheck.amount,
+            balanceAfter: candidateReferrer.chips,
+            description: `Davet ödülü: ${user.username} katıldı (+${refCheck.amount} TL)`,
+            createdAt: nowIso,
+          };
+          db.transactions.push(referralTx);
+          referrerUser = candidateReferrer;
+        }
+      }
+
       const token = user.status === 'active' ? signSessionToken(user) : null;
-      return { user, token, challenge, savedSignals, bonusGrant, bonusTx };
+      return { user, token, challenge, savedSignals, bonusGrant, bonusTx, referrerUser, referralTx };
     });
 
     if ('error' in result) {
@@ -890,13 +978,29 @@ app.post('/api/auth/email/verify-register', rateLimit('email-verify', 20, 15 * 6
       return;
     }
 
-    void syncUserToPostgres(result.user);
-    void syncEmailCodeToPostgres(result.challenge);
-    for (const sig of result.savedSignals) void syncRiskSignalToPostgres(sig);
-    if (result.bonusGrant) {
-      void atomicWelcomeBonusInPostgres(result.bonusGrant);
+    if (isPostgresConnected()) {
+      const userSaved = await syncUserToPostgres(result.user);
+      const codeSaved = await syncEmailCodeToPostgres(result.challenge);
+      if (!userSaved || !codeSaved) {
+        res.status(500).json({ error: 'Hesap veritabanına kaydedilemedi. Kayıt tamamlanmadı.' });
+        return;
+      }
+      for (const sig of result.savedSignals) {
+        await syncRiskSignalToPostgres(sig);
+      }
+      if (result.bonusGrant) {
+        await atomicWelcomeBonusInPostgres(result.bonusGrant);
+      }
+      if (result.bonusTx) {
+        await syncTransactionToPostgres(result.bonusTx);
+      }
+      if (result.referrerUser) {
+        await syncUserToPostgres(result.referrerUser);
+      }
+      if (result.referralTx) {
+        await syncTransactionToPostgres(result.referralTx);
+      }
     }
-    if (result.bonusTx) void syncTransactionToPostgres(result.bonusTx);
 
     if (result.user.status === 'under_review') {
       res.status(201).json({
@@ -993,9 +1097,15 @@ app.post('/api/auth/password-reset/confirm', rateLimit('pw-reset', 15, 15 * 60 *
     return;
   }
 
-  void syncUserToPostgres(result.user);
-  void syncEmailCodeToPostgres(result.challenge);
-  void syncRiskSignalToPostgres(result.sig);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(result.user);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Şifre değişikliği veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await syncEmailCodeToPostgres(result.challenge);
+    await syncRiskSignalToPostgres(result.sig);
+  }
   clearSessionCookie(res, req);
   res.json({
     ok: true,
@@ -1081,6 +1191,7 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
   const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
   const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
   const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const rawReferralCode = normalizeReferralCode(req.body?.referralCode);
   const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
 
   if (!challengeId || !/^\d{6}$/.test(code)) {
@@ -1133,8 +1244,9 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
       const now = new Date().toISOString();
       const { hash, salt } = hashPassword(rawPassword);
       const welcomeAmount = Math.max(0, Math.round(db.settings.welcomeChips));
+      const phoneUserId = newId('usr');
       const user: StoredUser = {
-        id: newId('usr'),
+        id: phoneUserId,
         username: rawUsername,
         usernameLower,
         email: rawEmail || maskPhoneE164(challenge.phoneE164),
@@ -1150,6 +1262,10 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
         chips: welcomeAmount,
         withdrawableBalance: 0,
         payoutProfile: null,
+        referralCode: generateReferralCode(phoneUserId),
+        referredByUserId: null,
+        referralCount: 0,
+        referralEarnedChips: 0,
         favorites: [],
         createdAt: now,
         lastActiveAt: now,
@@ -1171,7 +1287,51 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
         createdAt: now,
       });
 
-      return { user, token: signSessionToken(user) };
+      let referrerUser: StoredUser | null = null;
+      let referralTx: ChipTransaction | null = null;
+      if (rawReferralCode) {
+        const candidateReferrer = db.users.find(
+          (u) => u.referralCode && u.referralCode.toUpperCase() === rawReferralCode
+        ) ?? null;
+        const refCheck = checkReferralEligibility({
+          newUserId: user.id,
+          newUserStatus: user.status,
+          referrer: candidateReferrer,
+          existingRewards: db.referralRewards,
+          rewardAmount: DEFAULT_REFERRAL_REWARD_CHIPS,
+        });
+        if (candidateReferrer && refCheck.eligible && refCheck.amount > 0) {
+          user.referredByUserId = candidateReferrer.id;
+          candidateReferrer.chips += refCheck.amount;
+          candidateReferrer.referralCount = (candidateReferrer.referralCount ?? 0) + 1;
+          candidateReferrer.referralEarnedChips = (candidateReferrer.referralEarnedChips ?? 0) + refCheck.amount;
+          const refTxId = newId('tx');
+          db.referralRewards.push({
+            id: newId('ref'),
+            referrerUserId: candidateReferrer.id,
+            referrerUsername: candidateReferrer.username,
+            inviteeUserId: user.id,
+            inviteeUsername: user.username,
+            referralCode: candidateReferrer.referralCode ?? rawReferralCode,
+            amount: refCheck.amount,
+            txId: refTxId,
+            createdAt: now,
+          });
+          referralTx = {
+            id: refTxId,
+            userId: candidateReferrer.id,
+            type: 'referral_bonus',
+            amount: refCheck.amount,
+            balanceAfter: candidateReferrer.chips,
+            description: `Davet ödülü: ${user.username} katıldı (+${refCheck.amount} TL)`,
+            createdAt: now,
+          };
+          db.transactions.push(referralTx);
+          referrerUser = candidateReferrer;
+        }
+      }
+
+      return { user, token: signSessionToken(user), referrerUser, referralTx };
     });
 
     if ('error' in result) {
@@ -1180,6 +1340,9 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
     }
 
     if (isPostgresConnected()) {
+      await syncUserToPostgres(result.user);
+      if (result.referrerUser) await syncUserToPostgres(result.referrerUser);
+      if (result.referralTx) await syncTransactionToPostgres(result.referralTx);
       const parsed = verifySessionToken(result.token);
       if (parsed?.jti) await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
     }
@@ -1340,7 +1503,9 @@ app.post('/api/auth/appeals/submit', rateLimit('appeal-submit', 10, 15 * 60 * 10
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncAppealToPostgres(outcome.appeal);
+  if (isPostgresConnected()) {
+    await syncAppealToPostgres(outcome.appeal);
+  }
   res.status(201).json({ appeal: outcome.appeal, message: 'İtirazınız alındı ve yönetici incelemesine iletildi.' });
 });
 
@@ -1432,10 +1597,14 @@ app.post('/api/me/welcome-bonus/claim', requireAuth, async (req: AuthedRequest, 
     return;
   }
 
-  const pgOk = await atomicWelcomeBonusInPostgres(outcome.grant);
-  if (pgOk) {
-    void syncTransactionToPostgres(outcome.tx);
-    void syncWelcomeBonusGrantToPostgres(outcome.grant);
+  if (isPostgresConnected()) {
+    const pgOk = await atomicWelcomeBonusInPostgres(outcome.grant);
+    if (!pgOk) {
+      res.status(500).json({ error: 'Hoş geldin bonusu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.tx);
+    await syncWelcomeBonusGrantToPostgres(outcome.grant);
   }
   res.json({ user: toPublicUser(outcome.user), grant: outcome.grant });
 });
@@ -1470,7 +1639,9 @@ app.post('/api/me/appeals', requireAuth, async (req: AuthedRequest, res) => {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncAppealToPostgres(outcome.appeal);
+  if (isPostgresConnected()) {
+    await syncAppealToPostgres(outcome.appeal);
+  }
   res.status(201).json({ appeal: outcome.appeal });
 });
 
@@ -1505,6 +1676,13 @@ app.patch('/api/me/profile', requireAuth, async (req: AuthedRequest, res) => {
   if ('error' in result) {
     res.status(400).json({ error: result.error });
     return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(result.user);
+    if (!saved) {
+      res.status(500).json({ error: 'Profil güncellemesi veritabanına kaydedilemedi.' });
+      return;
+    }
   }
   res.json({ user: toPublicUser(result.user) });
 });
@@ -1567,14 +1745,22 @@ app.post('/api/me/daily-bonus', requireAuth, async (req: AuthedRequest, res) => 
     };
     db.transactions.push(tx);
 
-    return { user: toPublicUser(user), bonus, transaction: tx };
+    return { user: toPublicUser(user), rawUser: user, bonus, transaction: tx };
   });
 
   if ('error' in result) {
     res.status(result.status ?? 400).json({ error: result.error, remainingMs: result.remainingMs });
     return;
   }
-  res.json(result);
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(result.rawUser);
+    if (!saved) {
+      res.status(500).json({ error: 'Günlük bonus veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(result.transaction);
+  }
+  res.json({ user: result.user, bonus: result.bonus, transaction: result.transaction });
 });
 
 app.get('/api/me/transactions', requireAuth, (req: AuthedRequest, res) => {
@@ -1641,18 +1827,19 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
 
     if (!user.freeSpinsByGame) user.freeSpinsByGame = {};
 
+    const spinTransactions: ChipTransaction[] = [];
     if (useFreeSpin) {
       user.freeSpinsByGame[gameId] = Math.max(0, currentFree - 1);
     } else {
       const deducted = deductPlayableBalance(user, rawBet);
       if (!deducted.ok) {
         return {
-          error: 'Yetersiz bakiye! Bahsi düşürün veya günlük bonusunuzu alın.' as const,
+          error: 'Yetersiz sosyal oyun bakiyesi! Bahsi düşürün veya günlük bonusunuzu alın.' as const,
           status: 400,
           code: 'INSUFFICIENT_CHIPS' as const,
         };
       }
-      db.transactions.push({
+      const betTx: ChipTransaction = {
         id: newId('tx'),
         userId: user.id,
         type: 'spin_bet',
@@ -1661,7 +1848,9 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
         description: formatPlayableBetNote(`${game.name} bahis`, deducted.fromWithdrawable),
         gameId: game.id,
         createdAt: now,
-      });
+      };
+      db.transactions.push(betTx);
+      spinTransactions.push(betTx);
     }
 
     // Execute independent cryptographically random spin tailored to this game's mechanic
@@ -1671,11 +1860,11 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
       user.freeSpinsByGame[gameId] = (user.freeSpinsByGame[gameId] ?? 0) + evaluated.freeSpinsAwarded;
     }
 
-    // Credit win atomically + add 20% to withdrawableBalance (withdrawable-only TL wallet)
-    let withdrawableAdded = 0;
+    // Credit free non-cashable social game win atomically (20% withdrawable bonus is DISABLED)
+    const withdrawableAdded = calculateWithdrawableWinBonus(evaluated.totalWin, WITHDRAWABLE_WIN_RATE);
     if (evaluated.totalWin > 0) {
       user.chips += evaluated.totalWin;
-      db.transactions.push({
+      const winTx: ChipTransaction = {
         id: newId('tx'),
         userId: user.id,
         type: 'spin_win',
@@ -1684,24 +1873,9 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
         description: evaluated.bonusLabel ? `${game.name} — ${evaluated.bonusLabel}` : `${game.name} kazanç`,
         gameId: game.id,
         createdAt: now,
-      });
-
-      withdrawableAdded = Math.max(0, Math.round(evaluated.totalWin * WITHDRAWABLE_WIN_RATE));
-      if (withdrawableAdded > 0 && user.role === 'user') {
-        user.withdrawableBalance = Math.max(0, Math.round(user.withdrawableBalance ?? 0)) + withdrawableAdded;
-        db.transactions.push({
-          id: newId('tx'),
-          userId: user.id,
-          type: 'withdrawable_bonus',
-          amount: withdrawableAdded,
-          balanceAfter: user.withdrawableBalance,
-          description: `${game.name} kazancının %20'si çekilebilir TL olarak eklendi`,
-          gameId: game.id,
-          createdAt: now,
-        });
-      } else {
-        withdrawableAdded = 0;
-      }
+      };
+      db.transactions.push(winTx);
+      spinTransactions.push(winTx);
     }
 
     user.totalSpins += 1;
@@ -1746,6 +1920,9 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
     return {
       spin: record,
       user: toPublicUser(user),
+      rawUser: user,
+      spinTransactions,
+      gameStatus: { ...status },
     };
   });
 
@@ -1754,7 +1931,20 @@ app.post('/api/games/:gameId/spin', requireAuth, async (req: AuthedRequest, res)
     return;
   }
 
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await Promise.all([
+      ...outcome.spinTransactions.map((tx) => syncTransactionToPostgres(tx)),
+      syncSpinRecordToPostgres(outcome.spin),
+      syncGameStatusToPostgres(outcome.gameStatus),
+    ]);
+  }
+
+  res.json({ spin: outcome.spin, user: outcome.user });
 });
 
 // -------------------- Server-Authoritative Fishing, Arcade & Scratch Card Routes --------------------
@@ -1794,7 +1984,7 @@ app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedReq
     if (!deducted.ok) {
       return { error: 'Yetersiz bakiye! Silahı veya bahsi düşürün.' as const, status: 400 };
     }
-    db.transactions.push({
+    const betTx: ChipTransaction = {
       id: newId('tx'),
       userId: user.id,
       type: 'arcade_bet',
@@ -1806,14 +1996,16 @@ app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedReq
       ),
       gameId,
       createdAt: now,
-    });
+    };
+    db.transactions.push(betTx);
 
     const result = rollFishingShot(gameId, bet, targetKind, weapon);
+    let winTx: ChipTransaction | null = null;
     if (result.payout > 0) {
       user.chips += result.payout;
       user.totalWon += result.payout;
       if (result.payout > user.biggestWin) user.biggestWin = result.payout;
-      db.transactions.push({
+      winTx = {
         id: newId('tx'),
         userId: user.id,
         type: 'arcade_win',
@@ -1822,7 +2014,8 @@ app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedReq
         description: `${special.name} — ${result.targetLabel} yakalandı`,
         gameId,
         createdAt: now,
-      });
+      };
+      db.transactions.push(winTx);
     }
 
     user.totalSpins += 1;
@@ -1830,14 +2023,23 @@ app.post('/api/arcade/fishing/:gameId/shoot', requireAuth, async (req: AuthedReq
     user.lastActiveAt = now;
     if (db.gameStatuses[gameId]) db.gameStatuses[gameId].totalSpins += 1;
 
-    return { result, user: toPublicUser(user) };
+    return { result, user: toPublicUser(user), rawUser: user, betTx, winTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
 });
 
 app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, res) => {
@@ -1873,7 +2075,7 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
     user.totalWagered += bet;
     user.totalSpins += 1;
     user.lastActiveAt = now;
-    db.transactions.push({
+    const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
@@ -1882,7 +2084,8 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
       description: formatPlayableBetNote('Chicken Road oyun başlangıcı', deducted.fromWithdrawable),
       gameId: 'chicken-road',
       createdAt: now,
-    });
+    };
+    db.transactions.push(betTx);
     if (db.gameStatuses['chicken-road']) db.gameStatuses['chicken-road'].totalSpins += 1;
 
     const multipliers = CHICKEN_MULTIPLIERS[difficulty];
@@ -1902,14 +2105,22 @@ app.post('/api/arcade/chicken/start', requireAuth, async (req: AuthedRequest, re
     };
     db.chickenRounds[roundId] = round;
     const { userId: _hidden, ...publicRound } = round;
-    return { round: publicRound, user: toPublicUser(user) };
+    return { round: publicRound, user: toPublicUser(user), rawUser: user, betTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
 });
 
 app.post('/api/arcade/chicken/step', requireAuth, async (req: AuthedRequest, res) => {
@@ -1938,6 +2149,7 @@ app.post('/api/arcade/chicken/step', requireAuth, async (req: AuthedRequest, res
     round.currentMultiplier = round.multipliers[round.step - 1] ?? round.currentMultiplier;
     round.potentialPayout = Math.round(round.bet * round.currentMultiplier);
 
+    let winTx: ChipTransaction | null = null;
     if (round.step >= round.maxSteps) {
       round.status = 'cashed_out';
       round.payout = round.potentialPayout;
@@ -1945,7 +2157,7 @@ app.post('/api/arcade/chicken/step', requireAuth, async (req: AuthedRequest, res
       user.totalWon += round.payout;
       if (round.payout > user.biggestWin) user.biggestWin = round.payout;
       user.lastActiveAt = now;
-      db.transactions.push({
+      winTx = {
         id: newId('tx'),
         userId,
         type: 'arcade_win',
@@ -1954,18 +2166,27 @@ app.post('/api/arcade/chicken/step', requireAuth, async (req: AuthedRequest, res
         description: `Chicken Road tam geçiş (${round.currentMultiplier}×)`,
         gameId: 'chicken-road',
         createdAt: now,
-      });
+      };
+      db.transactions.push(winTx);
     }
 
     const { userId: _hidden, ...publicRound } = round;
-    return { round: publicRound, safe: true, user: toPublicUser(user) };
+    return { round: publicRound, safe: true, user: toPublicUser(user), rawUser: user, winTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected() && 'rawUser' in outcome && outcome.rawUser && outcome.winTx) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, safe: outcome.safe, user: outcome.user });
 });
 
 app.post('/api/arcade/chicken/cashout', requireAuth, async (req: AuthedRequest, res) => {
@@ -1987,7 +2208,7 @@ app.post('/api/arcade/chicken/cashout', requireAuth, async (req: AuthedRequest, 
     user.totalWon += round.payout;
     if (round.payout > user.biggestWin) user.biggestWin = round.payout;
     user.lastActiveAt = now;
-    db.transactions.push({
+    const winTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_win',
@@ -1996,17 +2217,26 @@ app.post('/api/arcade/chicken/cashout', requireAuth, async (req: AuthedRequest, 
       description: `Chicken Road kazanç alındı (${round.currentMultiplier}×)`,
       gameId: 'chicken-road',
       createdAt: now,
-    });
+    };
+    db.transactions.push(winTx);
 
     const { userId: _hidden, ...publicRound } = round;
-    return { round: publicRound, user: toPublicUser(user) };
+    return { round: publicRound, user: toPublicUser(user), rawUser: user, winTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
 });
 
 app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res) => {
@@ -2026,7 +2256,7 @@ app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res)
     const now = new Date().toISOString();
     const deducted = deductPlayableBalance(user, bet);
     if (!deducted.ok) return { error: 'Yetersiz bakiye!' as const, status: 400 };
-    db.transactions.push({
+    const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
@@ -2035,14 +2265,16 @@ app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res)
       description: formatPlayableBetNote('Forest Arrow atışı', deducted.fromWithdrawable),
       gameId: 'forest-arrow',
       createdAt: now,
-    });
+    };
+    db.transactions.push(betTx);
 
     const result = rollForestArrow(bet);
+    let winTx: ChipTransaction | null = null;
     if (result.payout > 0) {
       user.chips += result.payout;
       user.totalWon += result.payout;
       if (result.payout > user.biggestWin) user.biggestWin = result.payout;
-      db.transactions.push({
+      winTx = {
         id: newId('tx'),
         userId,
         type: 'arcade_win',
@@ -2051,21 +2283,31 @@ app.post('/api/arcade/arrow/shoot', requireAuth, async (req: AuthedRequest, res)
         description: `Forest Arrow isabet (${result.label})`,
         gameId: 'forest-arrow',
         createdAt: now,
-      });
+      };
+      db.transactions.push(winTx);
     }
     user.totalSpins += 1;
     user.totalWagered += bet;
     user.lastActiveAt = now;
     if (db.gameStatuses['forest-arrow']) db.gameStatuses['forest-arrow'].totalSpins += 1;
 
-    return { result, user: toPublicUser(user) };
+    return { result, user: toPublicUser(user), rawUser: user, betTx, winTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
 });
 
 app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) => {
@@ -2085,7 +2327,7 @@ app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) 
     const now = new Date().toISOString();
     const deducted = deductPlayableBalance(user, bet);
     if (!deducted.ok) return { error: 'Yetersiz bakiye!' as const, status: 400 };
-    db.transactions.push({
+    const betTx: ChipTransaction = {
       id: newId('tx'),
       userId,
       type: 'arcade_bet',
@@ -2094,14 +2336,16 @@ app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) 
       description: formatPlayableBetNote('Twist çark dönüşü', deducted.fromWithdrawable),
       gameId: 'twist',
       createdAt: now,
-    });
+    };
+    db.transactions.push(betTx);
 
     const result = rollTwistSpin(bet);
+    let winTx: ChipTransaction | null = null;
     if (result.payout > 0) {
       user.chips += result.payout;
       user.totalWon += result.payout;
       if (result.payout > user.biggestWin) user.biggestWin = result.payout;
-      db.transactions.push({
+      winTx = {
         id: newId('tx'),
         userId,
         type: 'arcade_win',
@@ -2110,21 +2354,31 @@ app.post('/api/arcade/twist/spin', requireAuth, async (req: AuthedRequest, res) 
         description: `Twist çarpan kazancı (${result.label})`,
         gameId: 'twist',
         createdAt: now,
-      });
+      };
+      db.transactions.push(winTx);
     }
     user.totalSpins += 1;
     user.totalWagered += bet;
     user.lastActiveAt = now;
     if (db.gameStatuses.twist) db.gameStatuses.twist.totalSpins += 1;
 
-    return { result, user: toPublicUser(user) };
+    return { result, user: toPublicUser(user), rawUser: user, betTx, winTx };
   });
 
   if ('error' in outcome) {
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.json(outcome);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
 });
 
 app.post('/api/arcade/scratch/:gameId/play', requireAuth, async (req: AuthedRequest, res) => {
@@ -2242,9 +2496,15 @@ app.post('/api/arcade/scratch/:gameId/play', requireAuth, async (req: AuthedRequ
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncUserToPostgres(outcome.rawUser);
-  void syncTransactionToPostgres(outcome.betTx);
-  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
   res.json({ result: outcome.result, bundle: outcome.bundle, user: outcome.user });
 });
 
@@ -2362,9 +2622,15 @@ app.post('/api/casino/roulette/bet', requireAuth, async (req: AuthedRequest, res
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncUserToPostgres(outcome.rawUser);
-  void syncTransactionToPostgres(outcome.betTx);
-  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
   res.json({ result: outcome.result, user: outcome.user });
 });
 
@@ -2474,9 +2740,15 @@ app.post('/api/casino/blackjack/start', requireAuth, async (req: AuthedRequest, 
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncUserToPostgres(outcome.rawUser);
-  void syncTransactionToPostgres(outcome.betTx);
-  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
   res.json({ round: outcome.round, user: outcome.user });
 });
 
@@ -2587,9 +2859,15 @@ app.post('/api/casino/blackjack/action', requireAuth, async (req: AuthedRequest,
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncUserToPostgres(outcome.rawUser);
-  if (outcome.extraBetTx) void syncTransactionToPostgres(outcome.extraBetTx);
-  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    if (outcome.extraBetTx) await syncTransactionToPostgres(outcome.extraBetTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
   res.json({ round: outcome.round, user: outcome.user });
 });
 
@@ -2665,11 +2943,812 @@ app.post('/api/casino/baccarat/bet', requireAuth, async (req: AuthedRequest, res
     res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  void syncUserToPostgres(outcome.rawUser);
-  void syncTransactionToPostgres(outcome.betTx);
-  if (outcome.winTx) void syncTransactionToPostgres(outcome.winTx);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(outcome.rawUser);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
   res.json({ result: outcome.result, user: outcome.user });
 });
+
+// -------------------- ROYALORA VİP Referral Overview Route --------------------
+
+app.get('/api/me/referrals', requireAuth, (req: AuthedRequest, res) => {
+  const db = loadDb();
+  const me = db.users.find((u) => u.id === req.user!.id);
+  if (!me) {
+    res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+    return;
+  }
+  const code = me.referralCode || generateReferralCode(me.id);
+  const rewards = db.referralRewards
+    .filter((r) => r.referrerUserId === me.id)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  res.json({
+    referralCode: code,
+    rewardPerInvite: DEFAULT_REFERRAL_REWARD_CHIPS,
+    referralCount: me.referralCount ?? rewards.length,
+    totalEarned: me.referralEarnedChips ?? rewards.reduce((s, r) => s + r.amount, 0),
+    rewards,
+  });
+});
+
+// -------------------- ROYALORA VİP Original Mini Games --------------------
+
+app.post('/api/minigames/horse-race/run', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-horse-race';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  const horseId = typeof req.body?.horseId === 'string' ? req.body.horseId : '';
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  if (!HORSE_ROSTER.some((h) => h.id === horseId)) {
+    res.status(400).json({ error: 'Geçerli bir at seçin.' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (db.gameStatuses[gameId] && !db.gameStatuses[gameId].active) {
+      return { error: 'Bu oyun şu anda bakımda.' as const, status: 403 };
+    }
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const rolled = rollHorseRace(bet, horseId);
+    const now = new Date().toISOString();
+    user.chips = spent.chipsAfter;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote(`At Yarışı (${horseId})`, spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    let winTx: ChipTransaction | null = null;
+    if (rolled.payout > 0) {
+      user.chips += rolled.payout;
+      user.totalWon += rolled.payout;
+      if (rolled.payout > user.biggestWin) user.biggestWin = rolled.payout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.payout,
+        balanceAfter: user.chips,
+        description: `At Yarışı kazancı (${rolled.winnerHorseName} · ${rolled.odds}×)`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return { result: rolled, user: toPublicUser(user), rawUser: user, betTx, winTx };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(outcome.rawUser);
+    if (!saved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
+});
+
+app.post('/api/minigames/card-match/play', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-card-match';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  const guess = req.body?.guess;
+  const previousValue = typeof req.body?.previousValue === 'number' ? req.body.previousValue : undefined;
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  if (guess !== 'high' && guess !== 'low' && guess !== 'same') {
+    res.status(400).json({ error: 'Geçerli bir tahmin seçin.' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (db.gameStatuses[gameId] && !db.gameStatuses[gameId].active) {
+      return { error: 'Bu oyun şu anda bakımda.' as const, status: 403 };
+    }
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const rolled = rollCardMatch(bet, guess, previousValue);
+    const now = new Date().toISOString();
+    user.chips = spent.chipsAfter;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote(`Kart Eşleştirme (${guess})`, spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    let winTx: ChipTransaction | null = null;
+    if (rolled.payout > 0) {
+      user.chips += rolled.payout;
+      user.totalWon += rolled.payout;
+      if (rolled.payout > user.biggestWin) user.biggestWin = rolled.payout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.payout,
+        balanceAfter: user.chips,
+        description: `Kart Eşleştirme kazancı (${rolled.multiplier}×)`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return { result: rolled, user: toPublicUser(user), rawUser: user, betTx, winTx };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(outcome.rawUser);
+    if (!saved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
+});
+
+app.post('/api/minigames/rocket/start', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-rocket';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (db.gameStatuses[gameId] && !db.gameStatuses[gameId].active) {
+      return { error: 'Bu oyun şu anda bakımda.' as const, status: 403 };
+    }
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    user.chips = spent.chipsAfter;
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    const roundId = newId('rkt');
+    const crashPoint = rollRocketCrashPoint();
+    db.rocketRounds[roundId] = {
+      roundId,
+      userId,
+      bet,
+      crashPoint,
+      status: 'active',
+      payout: 0,
+      startedAt: nowMs,
+    };
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote('Roket Macerası kalkışı', spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return {
+      round: { roundId, bet, status: 'active' as const, crashPointPreview: crashPoint },
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.betTx);
+  }
+  res.json({
+    round: { id: outcome.round.roundId, bet: outcome.round.bet, status: 'active' },
+    crashAt: outcome.round.crashPointPreview,
+    user: outcome.user,
+  });
+});
+
+app.post('/api/minigames/rocket/cashout', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId : '';
+  const multiplier = Number(req.body?.multiplier ?? 0);
+  const outcome = await withDbWrite((db) => {
+    const round = db.rocketRounds[roundId];
+    if (!round || round.userId !== userId) return { error: 'Tur bulunamadı.' as const, status: 404 };
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (round.status !== 'active') {
+      return {
+        round: {
+          roundId: round.roundId,
+          bet: round.bet,
+          status: round.status,
+          crashPoint: round.crashPoint,
+          payout: round.payout,
+        },
+        user: toPublicUser(user),
+        rawUser: null,
+        winTx: null,
+      };
+    }
+    const now = new Date().toISOString();
+    const safeMult = Number(multiplier.toFixed(2));
+    if (!isRocketCashoutValid(safeMult, round.crashPoint)) {
+      round.status = 'crashed';
+      round.payout = 0;
+      return {
+        round: {
+          roundId: round.roundId,
+          bet: round.bet,
+          status: 'crashed' as const,
+          crashPoint: round.crashPoint,
+          payout: 0,
+        },
+        user: toPublicUser(user),
+        rawUser: user,
+        winTx: null,
+      };
+    }
+    const payout = Math.round(round.bet * safeMult);
+    round.status = 'cashed_out';
+    round.payout = payout;
+    user.chips += payout;
+    user.totalWon += payout;
+    if (payout > user.biggestWin) user.biggestWin = payout;
+    user.lastActiveAt = now;
+    const winTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_win',
+      amount: payout,
+      balanceAfter: user.chips,
+      description: `Roket Macerası çıkışı (${safeMult.toFixed(2)}×)`,
+      gameId: 'mini-rocket',
+      createdAt: now,
+    };
+    db.transactions.push(winTx);
+    return {
+      round: {
+        roundId: round.roundId,
+        bet: round.bet,
+        status: 'cashed_out' as const,
+        cashoutMultiplier: safeMult,
+        crashPoint: round.crashPoint,
+        payout,
+      },
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected() && outcome.rawUser) {
+    await syncUserToPostgres(outcome.rawUser);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/fruit-pop/start', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-fruit-pop';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const now = new Date().toISOString();
+    user.chips = spent.chipsAfter;
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    const roundId = newId('frp');
+    const board = createFruitPopBoard();
+    db.fruitPopRounds[roundId] = {
+      roundId,
+      userId,
+      bet,
+      board,
+      revealed: {},
+      safeHits: 0,
+      status: 'active',
+      payout: 0,
+    };
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote('Meyve Patlatma turu', spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return {
+      round: {
+        roundId,
+        bet,
+        status: 'active' as const,
+        revealed: {},
+        safeHits: 0,
+        currentMultiplier: 1,
+        potentialPayout: bet,
+        multipliers: FRUIT_POP_MULTIPLIERS,
+        payout: 0,
+      },
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.betTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/fruit-pop/pick', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId : '';
+  const tileIndex = Math.round(Number(req.body?.tileIndex ?? -1));
+  if (tileIndex < 0 || tileIndex > 8) {
+    res.status(400).json({ error: 'Geçersiz kare.' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const round = db.fruitPopRounds[roundId];
+    if (!round || round.userId !== userId) return { error: 'Tur bulunamadı.' as const, status: 404 };
+    const user = db.users.find((u) => u.id === userId)!;
+    const revealedFull = (): Record<number, typeof round.board[number]> => {
+      const map: Record<number, typeof round.board[number]> = {};
+      round.board.forEach((t, i) => {
+        map[i] = t;
+      });
+      return map;
+    };
+    if (round.status !== 'active' || round.revealed[tileIndex] !== undefined) {
+      const m = round.safeHits > 0 ? FRUIT_POP_MULTIPLIERS[Math.min(FRUIT_POP_MULTIPLIERS.length - 1, round.safeHits - 1)] : 1;
+      return {
+        round: {
+          roundId: round.roundId,
+          bet: round.bet,
+          status: round.status,
+          revealed: round.status === 'active' ? round.revealed : revealedFull(),
+          safeHits: round.safeHits,
+          currentMultiplier: round.status === 'busted' ? 0 : m,
+          potentialPayout: round.status === 'busted' ? 0 : Math.round(round.bet * m),
+          multipliers: FRUIT_POP_MULTIPLIERS,
+          payout: round.payout,
+        },
+        user: toPublicUser(user),
+        rawUser: null,
+        winTx: null,
+      };
+    }
+    const tile = round.board[tileIndex];
+    round.revealed[tileIndex] = tile;
+    let winTx: ChipTransaction | null = null;
+    if (tile === 'bomb') {
+      round.status = 'busted';
+      round.payout = 0;
+      return {
+        round: {
+          roundId: round.roundId,
+          bet: round.bet,
+          status: 'busted' as const,
+          revealed: revealedFull(),
+          safeHits: round.safeHits,
+          currentMultiplier: 0,
+          potentialPayout: 0,
+          multipliers: FRUIT_POP_MULTIPLIERS,
+          payout: 0,
+        },
+        user: toPublicUser(user),
+        rawUser: user,
+        winTx: null,
+      };
+    }
+    round.safeHits += 1;
+    const mult = FRUIT_POP_MULTIPLIERS[Math.min(FRUIT_POP_MULTIPLIERS.length - 1, round.safeHits - 1)];
+    const potentialPayout = Math.round(round.bet * mult);
+    if (round.safeHits >= FRUIT_POP_MULTIPLIERS.length) {
+      round.status = 'cashed_out';
+      round.payout = potentialPayout;
+      user.chips += potentialPayout;
+      user.totalWon += potentialPayout;
+      if (potentialPayout > user.biggestWin) user.biggestWin = potentialPayout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: potentialPayout,
+        balanceAfter: user.chips,
+        description: `Meyve Patlatma tam temizlik (${mult}×)`,
+        gameId: 'mini-fruit-pop',
+        createdAt: new Date().toISOString(),
+      };
+      db.transactions.push(winTx);
+    }
+    return {
+      round: {
+        roundId: round.roundId,
+        bet: round.bet,
+        status: round.status,
+        revealed: round.status === 'active' ? round.revealed : revealedFull(),
+        safeHits: round.safeHits,
+        currentMultiplier: mult,
+        potentialPayout,
+        multipliers: FRUIT_POP_MULTIPLIERS,
+        payout: round.payout,
+      },
+      user: toPublicUser(user),
+      rawUser: winTx ? user : null,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected() && outcome.rawUser) {
+    await syncUserToPostgres(outcome.rawUser);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/fruit-pop/cashout', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId : '';
+  const outcome = await withDbWrite((db) => {
+    const round = db.fruitPopRounds[roundId];
+    if (!round || round.userId !== userId) return { error: 'Tur bulunamadı.' as const, status: 404 };
+    const user = db.users.find((u) => u.id === userId)!;
+    if (round.status !== 'active' || round.safeHits === 0) {
+      return { error: 'Önce en az bir meyve açmalısınız.' as const, status: 400 };
+    }
+    const mult = FRUIT_POP_MULTIPLIERS[Math.min(FRUIT_POP_MULTIPLIERS.length - 1, round.safeHits - 1)];
+    const payout = Math.round(round.bet * mult);
+    round.status = 'cashed_out';
+    round.payout = payout;
+    user.chips += payout;
+    user.totalWon += payout;
+    if (payout > user.biggestWin) user.biggestWin = payout;
+    const winTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_win',
+      amount: payout,
+      balanceAfter: user.chips,
+      description: `Meyve Patlatma kazancı (${mult}×)`,
+      gameId: 'mini-fruit-pop',
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.push(winTx);
+    const revealedFull: Record<number, typeof round.board[number]> = {};
+    round.board.forEach((t, i) => {
+      revealedFull[i] = t;
+    });
+    return {
+      round: {
+        roundId: round.roundId,
+        bet: round.bet,
+        status: 'cashed_out' as const,
+        revealed: revealedFull,
+        safeHits: round.safeHits,
+        currentMultiplier: mult,
+        potentialPayout: payout,
+        multipliers: FRUIT_POP_MULTIPLIERS,
+        payout,
+      },
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/memory/start', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-memory';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const now = new Date().toISOString();
+    user.chips = spent.chipsAfter;
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    const roundId = newId('mem');
+    const board = createMemoryBoard();
+    db.memoryRounds[roundId] = {
+      roundId,
+      userId,
+      bet,
+      board,
+      maxMoves: MEMORY_MAX_MOVES,
+      status: 'active',
+      payout: 0,
+    };
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote('Hafıza Oyunu turu', spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return {
+      round: {
+        roundId,
+        bet,
+        board,
+        maxMoves: MEMORY_MAX_MOVES,
+        status: 'active' as const,
+        payout: 0,
+      },
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.betTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/memory/complete', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = typeof req.body?.roundId === 'string' ? req.body.roundId : '';
+  const moves = Math.round(Number(req.body?.moves ?? 0));
+  const won = Boolean(req.body?.won);
+  const outcome = await withDbWrite((db) => {
+    const round = db.memoryRounds[roundId];
+    if (!round || round.userId !== userId) return { error: 'Tur bulunamadı.' as const, status: 404 };
+    const user = db.users.find((u) => u.id === userId)!;
+    if (round.status !== 'active') {
+      return {
+        round: {
+          roundId: round.roundId,
+          bet: round.bet,
+          board: round.board,
+          maxMoves: round.maxMoves,
+          status: round.status,
+          payout: round.payout,
+        },
+        user: toPublicUser(user),
+        rawUser: null,
+        winTx: null,
+      };
+    }
+    const scored = scoreMemoryCompletion(moves, round.bet, won);
+    round.payout = scored.payout;
+    round.status = scored.payout > 0 ? 'completed' : 'failed';
+    let winTx: ChipTransaction | null = null;
+    if (scored.payout > 0) {
+      user.chips += scored.payout;
+      user.totalWon += scored.payout;
+      if (scored.payout > user.biggestWin) user.biggestWin = scored.payout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: scored.payout,
+        balanceAfter: user.chips,
+        description: `Hafıza Oyunu kazancı (${moves} hamle · ${scored.multiplier}×)`,
+        gameId: 'mini-memory',
+        createdAt: new Date().toISOString(),
+      };
+      db.transactions.push(winTx);
+    }
+    return {
+      round: {
+        roundId: round.roundId,
+        bet: round.bet,
+        board: round.board,
+        maxMoves: round.maxMoves,
+        status: round.status,
+        movesUsed: moves,
+        multiplier: scored.multiplier,
+        payout: scored.payout,
+      },
+      user: toPublicUser(user),
+      rawUser: winTx ? user : null,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected() && outcome.rawUser) {
+    await syncUserToPostgres(outcome.rawUser);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/minigames/lucky-wheel/spin', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'mini-lucky-wheel';
+  const bet = Math.round(Number(req.body?.bet ?? 0));
+  if (!Number.isFinite(bet) || bet < 1 || bet > 50000) {
+    res.status(400).json({ error: 'Geçerli bir oyun tutarı girin (1 - 50.000 TL).' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const spent = deductPlayableBalance(user, bet);
+    if (!spent.ok) {
+      return { error: `Yetersiz oyun bakiyesi. Gerekli: ${bet} TL` as const, status: 400 };
+    }
+    const rolled = rollLuckyWheel(bet);
+    const now = new Date().toISOString();
+    user.chips = spent.chipsAfter;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -bet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote('Şans Çarkı çevirme', spent.fromChips),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    let winTx: ChipTransaction | null = null;
+    if (rolled.payout > 0) {
+      user.chips += rolled.payout;
+      user.totalWon += rolled.payout;
+      if (rolled.payout > user.biggestWin) user.biggestWin = rolled.payout;
+      winTx = {
+        id: newId('tx'),
+        userId,
+        type: 'arcade_win',
+        amount: rolled.payout,
+        balanceAfter: user.chips,
+        description: `Şans Çarkı kazancı (${rolled.label})`,
+        gameId,
+        createdAt: now,
+      };
+      db.transactions.push(winTx);
+    }
+    user.totalSpins += 1;
+    user.totalWagered += bet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    db.gameStatuses[gameId].totalSpins += 1;
+    return {
+      result: rolled,
+      segments: LUCKY_WHEEL_SEGMENTS,
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(outcome.rawUser);
+    if (!saved) {
+      res.status(500).json({ error: 'Oyun sonucu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncTransactionToPostgres(outcome.betTx);
+    if (outcome.winTx) await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ result: outcome.result, user: outcome.user });
+});
+
+// Keep references used for clean TS checking
+void MEMORY_SYMBOLS;
 
 // -------------------- Secure Admin Routes --------------------
 
@@ -2998,8 +4077,14 @@ app.post('/api/admin/users/:userId/chips', requireAdmin, async (req: AuthedReque
     return;
   }
   if ('target' in result && result.target) {
-    void syncUserToPostgres(result.target);
-    if (result.tx) void syncTransactionToPostgres(result.tx);
+    if (isPostgresConnected()) {
+      const userSaved = await syncUserToPostgres(result.target);
+      if (!userSaved) {
+        res.status(500).json({ error: 'Bakiye güncellemesi veritabanına kaydedilemedi.' });
+        return;
+      }
+      if (result.tx) await syncTransactionToPostgres(result.tx);
+    }
     res.json(result.payload);
     return;
   }
@@ -3294,139 +4379,104 @@ app.get('/api/wallet/overview', requireAuth, async (req: AuthedRequest, res) => 
 });
 
 app.put('/api/me/payout-profile', requireAuth, async (req: AuthedRequest, res) => {
-  const rawName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
-  const rawIban = typeof req.body?.iban === 'string' ? req.body.iban.replace(/\s+/g, '').toUpperCase() : '';
-
-  if (rawName.length < 4 || rawName.length > 80 || !/^[a-zA-ZğüşöçıİĞÜŞÖÇ\s.-]+$/.test(rawName)) {
-    res.status(400).json({ error: 'Geçerli bir ad soyad girin (4-80 karakter).' });
-    return;
-  }
-  if (!/^TR\d{24}$/.test(rawIban)) {
-    res.status(400).json({ error: 'Geçerli bir demo IBAN formatı girin (TR ile başlayan 26 karakter).' });
-    return;
-  }
-
   const userId = req.user!.id;
-  const result = await withDbWrite((db) => {
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim().slice(0, 80) : '';
+  const rawIban = typeof req.body?.iban === 'string' ? req.body.iban.replace(/\s+/g, '').toUpperCase() : '';
+  if (fullName.length < 3) {
+    res.status(400).json({ error: 'Geçerli bir ad soyad veya hesap etiketi girin.' });
+    return;
+  }
+  const isTrc = /^T[A-Z0-9]{20,40}$/.test(rawIban);
+  const isIban = /^TR\d{24}$/.test(rawIban);
+  if (!isIban && !isTrc) {
+    res.status(400).json({ error: 'Geçerli bir örnek TR IBAN (TR + 24 rakam) veya TRC20 adres etiketi girin.' });
+    return;
+  }
+  const masked = isIban ? maskIban(rawIban) : `${rawIban.slice(0, 4)} **** **** ${rawIban.slice(-4)}`;
+  const outcome = await withDbWrite((db) => {
     const user = db.users.find((u) => u.id === userId);
     if (!user) return null;
-    const now = new Date().toISOString();
-    // Store ONLY masked IBAN — never keep full raw IBAN plaintext
     user.payoutProfile = {
-      fullName: rawName,
-      maskedIban: maskIban(rawIban),
-      updatedAt: now,
+      fullName,
+      maskedIban: masked,
+      updatedAt: new Date().toISOString(),
     };
-    user.lastActiveAt = now;
-    return toPublicUser(user);
+    return user;
   });
-
-  if (!result) {
+  if (!outcome) {
     res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
     return;
   }
-  res.json({ user: result });
+  if (isPostgresConnected()) await syncUserToPostgres(outcome);
+  res.json({ user: toPublicUser(outcome) });
 });
 
 // Legacy self-approving 3D Demo OTP routes are permanently disabled (never credit without verified payment)
 app.post('/api/wallet/deposit/init', (_req, res) => {
   res.status(410).json({
-    error: 'Otomatik demo 3D bakiye ekleme kapatıldı. Ödeme onaylanmadan TL eklenmez. Lütfen yeni 3D ödeme siparişi oluşturun.',
+    error: 'Otomatik demo 3D bakiye ekleme kapatıldı. Ödeme onaylanmadan TL eklenmez. Lütfen yeni yükleme talebi oluşturun.',
   });
 });
 
 app.post('/api/wallet/deposit/confirm', (_req, res) => {
   res.status(410).json({
-    error: 'Manuel kodla bakiye ekleme kapatıldı. TL yalnızca doğrulanmış ödeme bildirimi veya onay sonrası eklenir.',
+    error: 'Manuel kodla bakiye ekleme kapatıldı. TL yalnızca yönetici onayı sonrası eklenir.',
   });
 });
 
-// Step 1: Create a strict pending_payment card deposit order (adds 0 TL until payment is confirmed!)
+// Step 1: Create a strict pending_payment virtual top-up order (adds 0 TL until admin confirms!)
 app.post('/api/wallet/deposit/orders', rateLimit('deposit-order', 25, 15 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
-  const checked = validateDepositAmount(req.body?.amount);
-  if (!checked.ok) {
-    res.status(400).json({ error: checked.error });
-    return;
-  }
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Geçerli işlem doğrulama anahtarı gereklidir.' });
-    return;
-  }
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : '3D Secure Kart ile TL Yükleme Talebi';
-
-  const gateway = getPaymentGatewayStatus();
-  const checkoutBase = (process.env.PAYMENT_GATEWAY_CHECKOUT_URL ?? '').trim();
   const userId = req.user!.id;
+  const amount = validateDepositAmount(req.body?.amount);
+  if (!amount.ok) {
+    res.status(400).json({ error: amount.error });
+    return;
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 180) : '';
+  const idempotencyKey =
+    typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim().length >= 8
+      ? req.body.idempotencyKey.trim().slice(0, 80)
+      : newId('depkey');
 
-  const result = await withDbWrite((db) => {
+  const outcome = await withDbWrite((db) => {
     expireStaleDepositOrders(db.depositOrders);
-
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === userId && existing.action === 'create_deposit_order') {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
+    const existing = db.depositOrders.find((o) => o.idempotencyKey === idempotencyKey && o.userId === userId);
+    if (existing) return { order: existing, duplicate: true };
     const user = db.users.find((u) => u.id === userId);
-    if (!user || user.status !== 'active') {
-      return { error: 'Aktif hesap bulunamadı.' as const, status: 403 };
-    }
-
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
     const nowMs = Date.now();
-    const nowIso = new Date(nowMs).toISOString();
-    const id = newId('dep');
-    const orderCode = generateOrderCode();
-    const checkoutUrl = validateHostedCheckoutUrl(checkoutBase, {
-      id,
-      orderCode,
-      amount: checked.amount,
-      currency: 'TRY',
-    });
-
     const order: DepositOrder = {
-      id,
-      orderCode,
+      id: newId('ord'),
+      orderCode: generateOrderCode(),
       idempotencyKey,
-      userId: user.id,
+      userId,
       username: user.username,
-      amount: checked.amount,
+      amount: amount.amount,
       currency: 'TRY',
-      note,
+      note: note || 'ROYALORA VİP Mağaza sanal yükleme talebi (yönetici onayı gerektirir).',
       status: 'pending_payment',
-      gatewayProvider: gateway.provider,
-      checkoutUrl,
+      gatewayProvider: 'Yönetici Onaylı Sanal Talep',
+      checkoutUrl: null,
       credited: false,
+      createdAt: new Date(nowMs).toISOString(),
+      updatedAt: new Date(nowMs).toISOString(),
       expiresAt: new Date(nowMs + DEPOSIT_ORDER_TTL_MS).toISOString(),
-      createdAt: nowIso,
-      updatedAt: nowIso,
     };
-
     db.depositOrders.push(order);
-
-    const message = checkoutUrl
-      ? '3D Secure ödeme siparişi oluşturuldu. Ödeme sağlayıcı ekranında ödemeyi tamamlayın; ödeme onaylanmadan hesabınıza TL eklenmez.'
-      : 'Ödeme talebi "Ödeme Bekleniyor" olarak kaydedildi. Gerçek ödeme onayı gelmediği sürece hesabınıza TL eklenmez.';
-
-    const payload = { order, paymentGateway: gateway, message };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: userId,
-      action: 'create_deposit_order',
-      response: payload,
-      createdAt: nowIso,
-    };
-    return payload;
+    return { order, duplicate: false };
   });
 
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.status(201).json(result);
+  res.status(201).json({
+    order: outcome.order,
+    paymentGateway: getPaymentGatewayStatus(),
+    duplicate: outcome.duplicate,
+    message:
+      'Sanal yükleme talebiniz oluşturuldu (Onay Bekliyor). Bu aşamada hesabınıza bakiye eklenmez; yönetici onayı gerekir.',
+  });
 });
 
 // Check current status of player's own deposit order (READ-ONLY — NEVER credits!)
@@ -3483,375 +4533,95 @@ app.post('/api/wallet/deposit/orders/:orderId/cancel', requireAuth, async (req: 
 
 // Signed server-to-server payment gateway webhook (HMAC-SHA256 + timestamp replay check)
 // Credits TL strictly when signature is valid, status === 'paid', amount & TRY match, and gatewayRef is present.
-app.post('/api/webhooks/payment', rateLimit('payment-webhook', 120, 15 * 60 * 1000), async (req: RawBodyRequest, res) => {
-  const secret = (process.env.PAYMENT_WEBHOOK_SECRET ?? '').trim();
-  const timestampHeader = typeof req.headers['x-payment-timestamp'] === 'string'
-    ? req.headers['x-payment-timestamp']
-    : undefined;
-  const signatureHeader = typeof req.headers['x-payment-signature'] === 'string'
-    ? req.headers['x-payment-signature']
-    : undefined;
-  const rawBody = req.rawBody ?? '';
-
-  const sigCheck = verifyPaymentWebhookSignature({
-    secret,
-    timestampHeader,
-    signatureHeader,
-    rawBody,
-  });
-  if (!sigCheck.ok) {
-    res.status(secret.length < 16 ? 503 : 401).json({ error: sigCheck.error });
-    return;
-  }
-
-  const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId.trim() : '';
-  const statusRaw = req.body?.status;
-  const gatewayRef = typeof req.body?.gatewayRef === 'string' ? req.body.gatewayRef.trim() : undefined;
-  const failureReason = typeof req.body?.failureReason === 'string' ? req.body.failureReason.trim() : undefined;
-  const amount = req.body?.amount !== undefined ? Number(req.body.amount) : undefined;
-  const currency = typeof req.body?.currency === 'string' ? req.body.currency.trim().toUpperCase() : undefined;
-
-  if (!orderId || !['paid', 'failed', 'cancelled', 'expired'].includes(statusRaw)) {
-    res.status(400).json({ error: 'Geçersiz webhook ödeme bildirimi.' });
-    return;
-  }
-
-  const result = await withDbWrite((db) => {
-    expireStaleDepositOrders(db.depositOrders);
-    const order = db.depositOrders.find((o) => o.id === orderId || o.orderCode === orderId);
-    if (!order) return { error: 'Ödeme siparişi bulunamadı.' as const, status: 404 };
-
-    const transition = evaluateOrderTransition(order, {
-      status: statusRaw,
-      amount,
-      currency,
-      gatewayRef,
-      failureReason,
-      verifiedBy: 'webhook',
-    });
-    if (!transition.ok) return { error: transition.error, status: transition.statusCode };
-
-    if (transition.duplicate) {
-      return { ok: true, duplicate: true, order };
-    }
-
-    const now = new Date().toISOString();
-    order.status = transition.nextStatus;
-    order.updatedAt = now;
-    if (transition.gatewayRef) order.gatewayRef = transition.gatewayRef;
-    if (transition.failureReason) order.failureReason = transition.failureReason;
-    order.verifiedBy = 'webhook';
-
-    if (transition.shouldCredit && !order.credited) {
-      const user = db.users.find((u) => u.id === order.userId);
-      if (!user) return { error: 'Siparişe ait kullanıcı bulunamadı.' as const, status: 404 };
-      user.chips += transition.creditAmount;
-      user.lastActiveAt = now;
-      order.credited = true;
-      order.paidAt = now;
-      db.transactions.push({
-        id: newId('tx'),
-        userId: user.id,
-        type: 'deposit_card_verified',
-        amount: transition.creditAmount,
-        balanceAfter: user.chips,
-        description: `3D Kart Ödeme Onaylandı (${order.orderCode} · Ref: ${transition.gatewayRef})`,
-        createdAt: now,
-      });
-    }
-
-    return { ok: true, duplicate: false, order };
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+app.post('/api/webhooks/payment', rateLimit('payment-webhook', 120, 15 * 60 * 1000), (_req, res) => {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 });
 
 // Admin manual payment verification (for external POS / bank receipt confirmation)
 // Strictly requires external paymentRef when marking paid, and NEVER credits on mark_failed.
-app.post('/api/admin/deposits/:orderId/decision', requireAdmin, async (req: AuthedRequest, res) => {
-  const orderId = req.params.orderId;
-  const decision = req.body?.decision;
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const gatewayRef = typeof req.body?.gatewayRef === 'string' ? req.body.gatewayRef.trim() : '';
-  const failureReason = typeof req.body?.failureReason === 'string' && req.body.failureReason.trim()
-    ? req.body.failureReason.trim().slice(0, 180)
-    : 'Ödeme teyit edilemedi / gelmedi';
-
-  if (decision !== 'mark_paid' && decision !== 'mark_failed') {
-    res.status(400).json({ error: 'Geçersiz ödeme doğrulama kararı.' });
-    return;
-  }
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Geçerli işlem doğrulama anahtarı gereklidir.' });
-    return;
-  }
-
-  const adminId = req.user!.id;
-  const adminUsername = req.user!.username;
-
-  const result = await withDbWrite((db) => {
-    expireStaleDepositOrders(db.depositOrders);
-
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === adminId && existing.action === `admin_deposit:${orderId}`) {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
-    const order = db.depositOrders.find((o) => o.id === orderId);
-    if (!order) return { error: 'Ödeme siparişi bulunamadı.' as const, status: 404 };
-
-    const transition = evaluateOrderTransition(order, {
-      status: decision === 'mark_paid' ? 'paid' : 'failed',
-      amount: order.amount,
-      currency: order.currency,
-      gatewayRef: decision === 'mark_paid' ? gatewayRef : undefined,
-      failureReason: decision === 'mark_failed' ? failureReason : undefined,
-      verifiedBy: 'admin',
-    });
-    if (!transition.ok) return { error: transition.error, status: transition.statusCode };
-
-    let updatedUser: ReturnType<typeof toPublicUser> | undefined;
-    if (!transition.duplicate) {
-      const now = new Date().toISOString();
-      order.status = transition.nextStatus;
-      order.updatedAt = now;
-      order.verifiedBy = 'admin';
-      order.verifiedByUsername = adminUsername;
-      if (transition.gatewayRef) order.gatewayRef = transition.gatewayRef;
-      if (transition.failureReason) order.failureReason = transition.failureReason;
-
-      if (transition.shouldCredit && !order.credited) {
-        const member = db.users.find((u) => u.id === order.userId);
-        if (!member) return { error: 'Üye hesabı bulunamadı.' as const, status: 404 };
-        member.chips += transition.creditAmount;
-        member.lastActiveAt = now;
-        order.credited = true;
-        order.paidAt = now;
-        db.transactions.push({
-          id: newId('tx'),
-          userId: member.id,
-          type: 'deposit_card_verified',
-          amount: transition.creditAmount,
-          balanceAfter: member.chips,
-          description: `3D Kart Ödeme Onayı (${order.orderCode} · Ref: ${transition.gatewayRef} · ${adminUsername})`,
-          actorId: adminId,
-          createdAt: now,
-        });
-        updatedUser = toPublicUser(member);
-      }
-    }
-
-    const payload = { order, user: updatedUser };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: adminId,
-      action: `admin_deposit:${orderId}`,
-      response: payload,
-      createdAt: new Date().toISOString(),
-    };
-    return payload;
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+app.post('/api/admin/deposits/:orderId/decision', requireAdmin, (_req, res) => {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 });
 
-// Member withdrawal request from withdrawableBalance (strictly 200 / 300 / 500 / 1000 TL)
+// Member withdrawal request from withdrawableBalance (strictly admin/seller approved, virtual/demo TL)
 app.post('/api/wallet/withdraw', rateLimit('wallet-withdraw', 25, 15 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
-  const amount = Number(req.body?.amount);
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : 'Çekilebilir TL çekim talebi';
-
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Geçerli işlem doğrulama anahtarı gereklidir.' });
-    return;
-  }
-  if (!Number.isInteger(amount) || !ALLOWED_WITHDRAWAL_SET.has(amount)) {
-    res.status(400).json({ error: 'Çekim tutarı yalnızca 200, 300, 500 veya 1.000 TL olabilir.' });
-    return;
-  }
-
   const userId = req.user!.id;
-  const result = await withDbWrite((db) => {
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === userId && existing.action === 'wallet_withdraw') {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
+  const amount = Math.round(Number(req.body?.amount ?? 0));
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 180) : '';
+  const idempotencyKey =
+    typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim().length >= 8
+      ? req.body.idempotencyKey.trim().slice(0, 80)
+      : newId('wdrkey');
 
-    const user = db.users.find((u) => u.id === userId && u.role === 'user');
-    if (!user || user.status !== 'active') {
-      return { error: 'Çekim talebi yalnızca aktif üye hesapları için oluşturulabilir.' as const, status: 403 };
+  if (!(WITHDRAWAL_LIMITS as readonly number[]).includes(amount)) {
+    res.status(400).json({ error: `Geçerli bir çekim tutarı seçin: ${WITHDRAWAL_LIMITS.join(', ')} TL` });
+    return;
+  }
+
+  const outcome = await withDbWrite((db) => {
+    const existing = db.withdrawals.find((w) => w.idempotencyKey === idempotencyKey && w.userId === userId);
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (existing) {
+      return { user: toPublicUser(user), withdrawal: existing, duplicate: true, rawUser: null, tx: null };
     }
     if (!user.payoutProfile) {
-      return { error: 'Çekim talebi oluşturmadan önce Ad Soyad ve demo IBAN bilginizi kaydedin.' as const, status: 400 };
+      return { error: 'Lütfen önce ödeme profili (IBAN / TRC20 etiketi) kaydedin.' as const, status: 400 };
     }
     const available = Math.max(0, Math.round(user.withdrawableBalance ?? 0));
     if (available < amount) {
       return {
-        error: `Yetersiz Çekilebilir TL! Mevcut çekilebilir bakiyeniz: ${available.toLocaleString('tr-TR')} TL.` as const,
+        error: `Yetersiz çekilebilir bakiye. Mevcut: ${available.toLocaleString('tr-TR')} TL`,
         status: 400,
       };
     }
-
     const now = new Date().toISOString();
     user.withdrawableBalance = available - amount;
-    user.lastActiveAt = now;
-
-    const wReq: WithdrawalRequest = {
+    const withdrawal: WithdrawalRequest = {
       id: newId('wdr'),
       idempotencyKey,
-      userId: user.id,
+      userId,
       username: user.username,
       amount,
       fullName: user.payoutProfile.fullName,
       maskedIban: user.payoutProfile.maskedIban,
       status: 'pending',
-      note,
+      note: note || 'ROYALORA VİP sanal çekim talebi (yönetici / bayi onayı gerekir).',
       createdAt: now,
       updatedAt: now,
     };
-    db.withdrawals.push(wReq);
-
-    db.transactions.push({
+    db.withdrawals.push(withdrawal);
+    const tx: ChipTransaction = {
       id: newId('tx'),
-      userId: user.id,
+      userId,
       type: 'withdraw_request',
       amount: -amount,
-      balanceAfter: user.withdrawableBalance,
-      description: `Çekim talebi (${amount.toLocaleString('tr-TR')} TL · ${user.payoutProfile.maskedIban})`,
-      createdAt: now,
-    });
-
-    const payload = { user: toPublicUser(user), withdrawal: wReq };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: userId,
-      action: 'wallet_withdraw',
-      response: payload,
+      balanceAfter: user.chips,
+      description: `Sanal çekim talebi oluşturuldu (${amount.toLocaleString('tr-TR')} TL · Onay Bekliyor)`,
       createdAt: now,
     };
-    return payload;
+    db.transactions.push(tx);
+    return { user: toPublicUser(user), withdrawal, duplicate: false, rawUser: user, tx };
   });
 
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
     return;
   }
-  res.status(201).json(result);
+  if (isPostgresConnected() && outcome.rawUser) {
+    await syncUserToPostgres(outcome.rawUser);
+    if (outcome.tx) await syncTransactionToPostgres(outcome.tx);
+  }
+  res.status(201).json({
+    user: outcome.user,
+    withdrawal: outcome.withdrawal,
+    duplicate: outcome.duplicate,
+  });
 });
 
 // Member sells chips (from withdrawableBalance, min 200 TL) to an authorized active seller
-app.post('/api/wallet/sell-to-seller', rateLimit('sell-to-seller', 30, 15 * 60 * 1000), requireAuth, async (req: AuthedRequest, res) => {
-  const sellerId = typeof req.body?.sellerId === 'string' ? req.body.sellerId.trim() : '';
-  const amount = Number(req.body?.amount);
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : 'Üye satıcıya çekilebilir TL satışı';
-
-  if (!sellerId) {
-    res.status(400).json({ error: 'Lütfen bir yetkili satıcı seçin.' });
-    return;
-  }
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Geçerli işlem doğrulama anahtarı gereklidir.' });
-    return;
-  }
-  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < MIN_MEMBER_CHIP_SELL || amount > MAX_TRANSFER_AMOUNT) {
-    res.status(400).json({
-      error: `Satıcıya çip satış alt limiti ${MIN_MEMBER_CHIP_SELL} TL’dir. Geçerli bir tam sayı tutar girin.`,
-    });
-    return;
-  }
-
-  const userId = req.user!.id;
-  const result = await withDbWrite((db) => {
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === userId && existing.action === 'member_sell_to_seller') {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
-    const member = db.users.find((u) => u.id === userId && u.role === 'user');
-    if (!member || member.status !== 'active') {
-      return { error: 'Bu işlem yalnızca aktif üye hesaplarına açıktır.' as const, status: 403 };
-    }
-    const seller = db.users.find((u) => u.id === sellerId && u.role === 'seller');
-    if (!seller || seller.status !== 'active') {
-      return { error: 'Seçilen satıcı hesabı aktif değil veya bulunamadı.' as const, status: 404 };
-    }
-    const available = Math.max(0, Math.round(member.withdrawableBalance ?? 0));
-    if (available < amount) {
-      return {
-        error: `Yetersiz Çekilebilir TL! Mevcut çekilebilir bakiyeniz: ${available.toLocaleString('tr-TR')} TL.` as const,
-        status: 400,
-      };
-    }
-
-    const now = new Date().toISOString();
-    member.withdrawableBalance = available - amount;
-    member.lastActiveAt = now;
-    setSellerStock(seller, getSellerStock(seller) + amount);
-    seller.lastActiveAt = now;
-
-    const stx: SellerTransactionRecord = {
-      id: newId('stx'),
-      idempotencyKey,
-      sellerId: seller.id,
-      sellerUsername: seller.username,
-      targetUserId: member.id,
-      targetUsername: member.username,
-      type: 'seller_buy_from_member',
-      amount,
-      sellerBalanceAfter: getSellerStock(seller),
-      targetBalanceAfter: member.chips,
-      targetWithdrawableAfter: member.withdrawableBalance,
-      note,
-      createdAt: now,
-    };
-    db.sellerTransactions.push(stx);
-
-    db.transactions.push({
-      id: newId('tx'),
-      userId: member.id,
-      type: 'seller_buy_from_member',
-      amount: -amount,
-      balanceAfter: member.withdrawableBalance,
-      description: `${seller.username} satıcısına ${amount.toLocaleString('tr-TR')} TL çekilebilir satış`,
-      actorId: member.id,
-      createdAt: now,
-    });
-
-    const payload = { user: toPublicUser(member), transaction: stx };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: userId,
-      action: 'member_sell_to_seller',
-      response: payload,
-      createdAt: now,
-    };
-    return payload;
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+app.post('/api/wallet/sell-to-seller', rateLimit('sell-to-seller', 30, 15 * 60 * 1000), requireAuth, (_req, res) => {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 });
 
 // -------------------- Seller Panel Routes (Strict Isolation & Dedicated Chip Stock) --------------------
@@ -3923,115 +4693,8 @@ app.post('/api/seller/purchase', requireSeller, (_req, res) => {
 
 // Shared handler: Seller SELLS TL to member (Üyeye TL Sat / Üye Çip Alışı)
 // Seller chipStock DECREASES, Member chips balance INCREASES
-async function handleSellerSellToMember(req: AuthedRequest, res: Response) {
-  const targetUserId = typeof req.body?.targetUserId === 'string' ? req.body.targetUserId.trim() : '';
-  const amount = Number(req.body?.amount);
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : 'Üyeye TL satışı';
-
-  if (!targetUserId) {
-    res.status(400).json({ error: 'Lütfen geçerli bir üye seçin.' });
-    return;
-  }
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Tekrarlı işlem koruması için geçerli işlem anahtarı gereklidir.' });
-    return;
-  }
-  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount <= 0 || amount > MAX_TRANSFER_AMOUNT) {
-    res.status(400).json({
-      error: `Satış tutarı 1 ile ${MAX_TRANSFER_AMOUNT.toLocaleString('tr-TR')} TL arasında tam sayı olmalıdır.`,
-    });
-    return;
-  }
-
-  const sellerId = req.user!.id;
-
-  const result = await withDbWrite((db) => {
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === sellerId && existing.action === 'seller_sell_to_member') {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
-    const seller = db.users.find((u) => u.id === sellerId && u.role === 'seller');
-    if (!seller || seller.status !== 'active') {
-      return { error: 'Aktif satıcı hesabı bulunamadı.' as const, status: 403 };
-    }
-
-    const member = db.users.find((u) => u.id === targetUserId && u.role === 'user');
-    if (!member) {
-      return { error: 'Hedef üye hesabı bulunamadı.' as const, status: 404 };
-    }
-    if (member.status !== 'active') {
-      return { error: 'Askıya alınmış bir üyeye TL satışı yapılamaz.' as const, status: 400 };
-    }
-
-    const currentStock = getSellerStock(seller);
-    if (currentStock < amount) {
-      return { error: 'Yetersiz satıcı çip stoğu! İşlem reddedildi.' as const, status: 400 };
-    }
-
-    const now = new Date().toISOString();
-    setSellerStock(seller, currentStock - amount);
-    member.chips += amount;
-    seller.lastActiveAt = now;
-
-    const stx: SellerTransactionRecord = {
-      id: newId('stx'),
-      idempotencyKey,
-      sellerId: seller.id,
-      sellerUsername: seller.username,
-      targetUserId: member.id,
-      targetUsername: member.username,
-      type: 'seller_sell_to_member',
-      amount,
-      sellerBalanceAfter: getSellerStock(seller),
-      targetBalanceAfter: member.chips,
-      targetWithdrawableAfter: Math.max(0, Math.round(member.withdrawableBalance ?? 0)),
-      note,
-      createdAt: now,
-    };
-    db.sellerTransactions.push(stx);
-
-    db.transactions.push({
-      id: newId('tx'),
-      userId: member.id,
-      type: 'seller_sell_to_member',
-      amount,
-      balanceAfter: member.chips,
-      description: `${seller.username} satıcısından TL alışı — ${note}`,
-      actorId: seller.id,
-      createdAt: now,
-    });
-
-    const payload = {
-      seller: toPublicUser(seller),
-      member: {
-        id: member.id,
-        username: member.username,
-        chips: member.chips,
-        withdrawableBalance: Math.max(0, Math.round(member.withdrawableBalance ?? 0)),
-      },
-      transaction: stx,
-    };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: sellerId,
-      action: 'seller_sell_to_member',
-      response: payload,
-      createdAt: now,
-    };
-    return payload;
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+async function handleSellerSellToMember(_req: AuthedRequest, res: Response) {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 }
 
 app.post('/api/seller/sell-to-member', rateLimit('seller-sell', 60, 15 * 60 * 1000), requireSeller, handleSellerSellToMember);
@@ -4039,230 +4702,13 @@ app.post('/api/seller/transfer', rateLimit('seller-transfer', 60, 15 * 60 * 1000
 
 // Seller BUYS TL/chips FROM member (Üyeden TL Satın Al / Üye Çip Satışı — Min 200 TL from withdrawableBalance or chips)
 // Member balance DECREASES, Seller chipStock INCREASES
-app.post('/api/seller/buy-from-member', rateLimit('seller-buy', 60, 15 * 60 * 1000), requireSeller, async (req: AuthedRequest, res) => {
-  const targetUserId = typeof req.body?.targetUserId === 'string' ? req.body.targetUserId.trim() : '';
-  const amount = Number(req.body?.amount);
-  const source: 'withdrawable' | 'chips' = req.body?.source === 'chips' ? 'chips' : 'withdrawable';
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : source === 'withdrawable'
-      ? 'Üyeden çekilebilir TL alımı'
-      : 'Üyeden oyun bakiyesi TL alımı';
-
-  if (!targetUserId) {
-    res.status(400).json({ error: 'Lütfen geçerli bir üye seçin.' });
-    return;
-  }
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Tekrarlı işlem koruması için geçerli işlem anahtarı gereklidir.' });
-    return;
-  }
-  if (!Number.isFinite(amount) || !Number.isInteger(amount) || amount < MIN_MEMBER_CHIP_SELL || amount > MAX_TRANSFER_AMOUNT) {
-    res.status(400).json({
-      error: `Üyeden TL/çip alım alt limiti ${MIN_MEMBER_CHIP_SELL} TL’dir. Geçerli bir tam sayı tutar girin.`,
-    });
-    return;
-  }
-
-  const sellerId = req.user!.id;
-
-  const result = await withDbWrite((db) => {
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === sellerId && existing.action === 'seller_buy_from_member') {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
-    const seller = db.users.find((u) => u.id === sellerId && u.role === 'seller');
-    if (!seller || seller.status !== 'active') {
-      return { error: 'Aktif satıcı hesabı bulunamadı.' as const, status: 403 };
-    }
-
-    const member = db.users.find((u) => u.id === targetUserId && u.role === 'user');
-    if (!member) {
-      return { error: 'Hedef üye hesabı bulunamadı.' as const, status: 404 };
-    }
-    if (member.status !== 'active') {
-      return { error: 'Askıya alınmış bir üyeden çip alımı yapılamaz.' as const, status: 400 };
-    }
-
-    const memberWithdrawable = Math.max(0, Math.round(member.withdrawableBalance ?? 0));
-    if (source === 'withdrawable') {
-      if (memberWithdrawable < amount) {
-        return {
-          error: `Üyenin çekilebilir TL bakiyesi yetersiz! Mevcut: ${memberWithdrawable.toLocaleString('tr-TR')} TL.` as const,
-          status: 400,
-        };
-      }
-      member.withdrawableBalance = memberWithdrawable - amount;
-    } else {
-      if (member.chips < amount) {
-        return {
-          error: `Üyenin oyun bakiyesi yetersiz! Mevcut: ${member.chips.toLocaleString('tr-TR')} TL.` as const,
-          status: 400,
-        };
-      }
-      member.chips -= amount;
-    }
-
-    const now = new Date().toISOString();
-    setSellerStock(seller, getSellerStock(seller) + amount);
-    seller.lastActiveAt = now;
-
-    const stx: SellerTransactionRecord = {
-      id: newId('stx'),
-      idempotencyKey,
-      sellerId: seller.id,
-      sellerUsername: seller.username,
-      targetUserId: member.id,
-      targetUsername: member.username,
-      type: 'seller_buy_from_member',
-      amount,
-      sellerBalanceAfter: getSellerStock(seller),
-      targetBalanceAfter: member.chips,
-      targetWithdrawableAfter: Math.max(0, Math.round(member.withdrawableBalance ?? 0)),
-      note,
-      createdAt: now,
-    };
-    db.sellerTransactions.push(stx);
-
-    db.transactions.push({
-      id: newId('tx'),
-      userId: member.id,
-      type: 'seller_buy_from_member',
-      amount: -amount,
-      balanceAfter: source === 'withdrawable' ? (member.withdrawableBalance ?? 0) : member.chips,
-      description: `${seller.username} satıcısına TL satışı (${source === 'withdrawable' ? 'Çekilebilir TL' : 'Oyun Bakiyesi'}) — ${note}`,
-      actorId: seller.id,
-      createdAt: now,
-    });
-
-    const payload = {
-      seller: toPublicUser(seller),
-      member: {
-        id: member.id,
-        username: member.username,
-        chips: member.chips,
-        withdrawableBalance: Math.max(0, Math.round(member.withdrawableBalance ?? 0)),
-      },
-      transaction: stx,
-    };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: sellerId,
-      action: 'seller_buy_from_member',
-      response: payload,
-      createdAt: now,
-    };
-    return payload;
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+app.post('/api/seller/buy-from-member', rateLimit('seller-buy', 60, 15 * 60 * 1000), requireSeller, (_req, res) => {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 });
 
 // Seller approves or rejects a pending member withdrawal request
-app.post('/api/seller/withdrawals/:withdrawalId/decision', rateLimit('seller-wdr', 40, 15 * 60 * 1000), requireSeller, async (req: AuthedRequest, res) => {
-  const withdrawalId = req.params.withdrawalId;
-  const decision = req.body?.decision;
-  const idempotencyKey = parseIdempotencyKey(req.body?.idempotencyKey);
-  const note = typeof req.body?.note === 'string' && req.body.note.trim()
-    ? req.body.note.trim().slice(0, 120)
-    : undefined;
-
-  if (decision !== 'approve' && decision !== 'reject') {
-    res.status(400).json({ error: 'Geçersiz işlem kararı.' });
-    return;
-  }
-  if (!idempotencyKey) {
-    res.status(400).json({ error: 'Geçerli işlem doğrulama anahtarı gereklidir.' });
-    return;
-  }
-
-  const sellerId = req.user!.id;
-  const result = await withDbWrite((db) => {
-    const existing = db.idempotencyKeys[idempotencyKey];
-    if (existing) {
-      if (existing.actorId === sellerId && existing.action === `withdraw_decision:${withdrawalId}`) {
-        return { ...(existing.response as Record<string, unknown>), duplicate: true };
-      }
-      return { error: 'Bu işlem anahtarı daha önce kullanılmış.' as const, status: 409 };
-    }
-
-    const seller = db.users.find((u) => u.id === sellerId && u.role === 'seller');
-    if (!seller || seller.status !== 'active') {
-      return { error: 'Aktif satıcı hesabı bulunamadı.' as const, status: 403 };
-    }
-
-    const wReq = db.withdrawals.find((w) => w.id === withdrawalId);
-    if (!wReq) {
-      return { error: 'Çekim talebi bulunamadı.' as const, status: 404 };
-    }
-    if (wReq.status !== 'pending') {
-      return { error: 'Bu çekim talebi daha önce sonuçlandırılmış.' as const, status: 409 };
-    }
-
-    const member = db.users.find((u) => u.id === wReq.userId);
-    const now = new Date().toISOString();
-    wReq.handledBySellerId = seller.id;
-    wReq.handledByUsername = seller.username;
-    wReq.updatedAt = now;
-    if (note) wReq.note = note;
-
-    if (decision === 'approve') {
-      wReq.status = 'approved';
-      setSellerStock(seller, getSellerStock(seller) + wReq.amount);
-      seller.lastActiveAt = now;
-      db.sellerTransactions.push({
-        id: newId('stx'),
-        idempotencyKey,
-        sellerId: seller.id,
-        sellerUsername: seller.username,
-        targetUserId: wReq.userId,
-        targetUsername: wReq.username,
-        type: 'withdraw_approved',
-        amount: wReq.amount,
-        sellerBalanceAfter: getSellerStock(seller),
-        note: note || `Çekim talebi onaylandı (${wReq.maskedIban})`,
-        createdAt: now,
-      });
-    } else {
-      wReq.status = 'rejected';
-      if (member) {
-        member.withdrawableBalance = Math.max(0, Math.round(member.withdrawableBalance ?? 0)) + wReq.amount;
-        db.transactions.push({
-          id: newId('tx'),
-          userId: member.id,
-          type: 'withdraw_refund',
-          amount: wReq.amount,
-          balanceAfter: member.withdrawableBalance,
-          description: `Çekim talebi reddedildi, iade edildi (${seller.username})`,
-          actorId: seller.id,
-          createdAt: now,
-        });
-      }
-    }
-
-    const payload = { seller: toPublicUser(seller), withdrawal: wReq };
-    db.idempotencyKeys[idempotencyKey] = {
-      actorId: sellerId,
-      action: `withdraw_decision:${withdrawalId}`,
-      response: payload,
-      createdAt: now,
-    };
-    return payload;
-  });
-
-  if ('error' in result) {
-    res.status(result.status ?? 400).json({ error: result.error });
-    return;
-  }
-  res.json(result);
+app.post('/api/seller/withdrawals/:withdrawalId/decision', rateLimit('seller-wdr', 40, 15 * 60 * 1000), requireSeller, (_req, res) => {
+  res.status(403).json({ error: SOCIAL_ONLY_DISABLED_MESSAGE, code: 'SOCIAL_ONLY_MODE' });
 });
 
 app.get('/api/admin/security', requireAdmin, (_req, res) => {
@@ -4360,8 +4806,14 @@ app.patch('/api/admin/users/:userId/review', requireAdmin, async (req: AuthedReq
     res.status(403).json({ error: 'Korumalı yönetici hesabı kısıtlanamaz veya kapatılamaz.' });
     return;
   }
-  void syncUserToPostgres(result.target);
-  void syncAuditLogToPostgres(result.log);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(result.target);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Kullanıcı durumu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncAuditLogToPostgres(result.log);
+  }
   res.json({ user: toPublicUser(result.target), auditLog: result.log });
 });
 
@@ -4415,9 +4867,17 @@ app.post('/api/admin/appeals/:appealId/resolve', requireAdmin, async (req: Authe
     res.status(result.status ?? 400).json({ error: result.error });
     return;
   }
-  void syncAppealToPostgres(result.appeal);
-  void syncAuditLogToPostgres(result.log);
-  if (result.restoredUser) void syncUserToPostgres(result.restoredUser);
+  if (isPostgresConnected()) {
+    if (result.restoredUser) {
+      const userSaved = await syncUserToPostgres(result.restoredUser);
+      if (!userSaved) {
+        res.status(500).json({ error: 'Kullanıcı durumu veritabanına kaydedilemedi.' });
+        return;
+      }
+    }
+    await syncAppealToPostgres(result.appeal);
+    await syncAuditLogToPostgres(result.log);
+  }
   res.json({ appeal: result.appeal, user: result.restoredUser ? toPublicUser(result.restoredUser) : null });
 });
 
@@ -4467,8 +4927,14 @@ app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedReq
     res.status(403).json({ error: 'Korumalı yönetici hesabı askıya alınamaz.' });
     return;
   }
-  void syncUserToPostgres(result.target);
-  void syncAuditLogToPostgres(result.log);
+  if (isPostgresConnected()) {
+    const userSaved = await syncUserToPostgres(result.target);
+    if (!userSaved) {
+      res.status(500).json({ error: 'Kullanıcı durumu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncAuditLogToPostgres(result.log);
+  }
   res.json({ user: toPublicUser(result.target) });
 });
 

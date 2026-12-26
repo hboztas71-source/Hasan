@@ -160,7 +160,7 @@ export function CabinetOrnamentHeader({ game }: { game: SlotGameConfig }) {
     'retro-diner': '3×3 NOSTALJİK',
     'space-cockpit': 'GALAKSİ KOKPİTİ',
     'steel-vault': 'MÜCEVHER KASASI',
-    'baron-throne': 'BARONBET İMZA',
+    'baron-throne': 'ROYALORA VİP İMZA',
   };
 
   return (
