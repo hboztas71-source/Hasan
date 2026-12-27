@@ -66,6 +66,9 @@ const SlotMachineView = lazy(() =>
 const MiniGameView = lazy(() =>
   import('./components/MiniGameView.tsx').then((m) => ({ default: m.MiniGameView }))
 );
+const Okey101GameView = lazy(() =>
+  import('./components/Okey101GameView.tsx').then((m) => ({ default: m.Okey101GameView }))
+);
 const FishingGameView = lazy(() =>
   import('./components/FishingGameView.tsx').then((m) => ({ default: m.FishingGameView }))
 );
@@ -535,17 +538,6 @@ export default function App() {
                 ROYALORA VİP
               </span>
             </button>
-            {user && (
-              <button
-                onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
-                className="sm:hidden min-h-[32px] px-2 rounded-full bg-[#13182f] border border-[#f5c542]/45 flex items-center gap-1 shrink-0"
-              >
-                <Coins className="w-3 h-3 text-[#f5c542]" />
-                <span className="font-mono-num text-[11px] font-bold text-[#fde68a]">
-                  {user.chips.toLocaleString('tr-TR')}
-                </span>
-              </button>
-            )}
           </div>
 
           {/* Primary Navigation (Desktop) */}
@@ -666,6 +658,28 @@ export default function App() {
         </div>
       </header>
 
+      {/* Mobile Logged-In Balance Strip (prevents header overlap & surfaces 20% withdrawable TL) */}
+      {user && view !== 'special' && (
+        <div className="sm:hidden bg-[#0c1124]/95 border-b border-[#f5c542]/20 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+          <button
+            type="button"
+            onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
+            className="flex items-center gap-1.5 font-mono-num font-bold text-[#fde68a] cursor-pointer"
+          >
+            <Coins className="w-3.5 h-3.5 text-[#f5c542]" />
+            <span>{user.chips.toLocaleString('tr-TR')} TL</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('wallet')}
+            className="flex items-center gap-1 font-mono-num font-bold text-emerald-300 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Çekilebilir: {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL</span>
+          </button>
+        </div>
+      )}
+
       {backendUnavailable && (
         <div
           role="status"
@@ -733,6 +747,14 @@ export default function App() {
                 onRequireAuth={() => openAuth('register')}
                 sfxMuted={sfxMuted}
                 onToggleSfx={toggleSfx}
+              />
+            ) : activeSpecialGame.kind === 'okey101' ? (
+              <Okey101GameView
+                user={user}
+                onBack={() => navigate('home')}
+                onUserUpdated={setUser}
+                onRequireAuth={() => openAuth('register')}
+                sfxMuted={sfxMuted}
               />
             ) : activeSpecialGame.kind === 'horse-race' ||
               activeSpecialGame.kind === 'card-match' ||
@@ -881,7 +903,7 @@ export default function App() {
           </div>
         ) : (
           <div className="pb-24 lg:pb-12">
-            {/* ROYALORA VİP Original Mini-Game Platform Hub (Screenshot 4 Layout — ZERO Okey) */}
+            {/* ROYALORA VİP Original Mini-Game & Luxury 101 Okey Hub */}
             {view === 'home' && (
               <section className="relative overflow-hidden border-b border-[#f5c542]/18 bg-gradient-to-b from-[#121933] via-[#0c1126] to-[#080b18]">
                 <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-7 space-y-4">
@@ -892,7 +914,7 @@ export default function App() {
                         ROYALORA VİP
                       </h1>
                       <p className="text-[11px] sm:text-sm text-[#cbd5e1] mt-0.5">
-                        6 yeni özgün mini oyun, 22 slot ve her davette otomatik +25 TL ödül · Hem eğlen hem kazan
+                        VIP 101 Okey, 6 özgün mini oyun, 22 slot ve her davette +25 TL · Kazandığın bakiyeyi çekebilirsiniz
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -923,8 +945,70 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Screenshot-4 Rounded-Square Mini-Game Icon Grid (3-col mobile / 6-col desktop) */}
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4 pt-1">
+                  {/* Featured 101 Okey VIP Banner on Mobile + Symmetric 3x2 Mini-Games; 7-Col Row on Desktop */}
+                  <div className="lg:hidden space-y-3 pt-1">
+                    {MINI_GAMES.filter((m) => m.id === 'okey-101').map((mg) => (
+                      <button
+                        key={mg.id}
+                        type="button"
+                        onClick={() => openSpecialGame(mg.id)}
+                        className="w-full flex items-center gap-3.5 p-2.5 rounded-2xl bg-gradient-to-r from-[#2e1065] via-[#3b1578] to-[#1a0b38] border-2 border-[#f5c542]/65 shadow-xl text-left cursor-pointer active:scale-[0.99] transition"
+                      >
+                        <div className="relative w-16 h-16 shrink-0">
+                          <div className="w-full h-full rounded-[22%] overflow-hidden border border-[#facc15]/70 shadow-lg">
+                            <img
+                              src={resolveSpecialCover(mg.id, mg.coverImage)}
+                              alt={mg.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <span className="absolute -top-1 -right-1 px-1.5 py-0.5 rounded-md bg-rose-600 text-[9px] font-black text-white shadow leading-none">
+                            VIP
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-display text-base font-black text-gold-gradient">
+                            101 Okey · VIP Masa
+                          </div>
+                          <div className="text-[11px] text-purple-100/90 leading-snug mt-0.5">
+                            Mor kadife masada Seri Aç, Çift Aç, canlı sohbet!
+                          </div>
+                        </div>
+                        <span className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#fde047] to-[#f59e0b] text-[#171003] font-black text-[11px] shrink-0">
+                          Oyna
+                        </span>
+                      </button>
+                    ))}
+                    <div className="grid grid-cols-3 gap-3">
+                      {MINI_GAMES.filter((m) => m.id !== 'okey-101').map((mg) => (
+                        <button
+                          key={mg.id}
+                          type="button"
+                          onClick={() => openSpecialGame(mg.id)}
+                          className="group flex flex-col items-center gap-1.5 text-center cursor-pointer"
+                        >
+                          <div className="relative w-full aspect-square transition-transform duration-200 group-hover:-translate-y-0.5 group-active:scale-95">
+                            <div className="w-full h-full rounded-[22%] overflow-hidden border-2 border-white/15 group-hover:border-[#f5c542] shadow-lg bg-[#161c36]">
+                              <img
+                                src={resolveSpecialCover(mg.id, mg.coverImage)}
+                                alt={mg.name}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            {mg.badge && (
+                              <span className="absolute -top-1.5 -right-1 z-10 px-1.5 py-0.5 rounded-md bg-rose-600 text-[9px] font-black text-white shadow ring-1 ring-black/30 whitespace-nowrap leading-none">
+                                {mg.badge}
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-extrabold text-white leading-tight uppercase tracking-normal line-clamp-2">
+                            {mg.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="hidden lg:grid lg:grid-cols-7 gap-4 pt-1">
                     {MINI_GAMES.map((mg) => (
                       <button
                         key={mg.id}
@@ -946,7 +1030,7 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] sm:text-xs font-extrabold text-white leading-tight uppercase tracking-normal line-clamp-2">
+                        <span className="text-xs font-extrabold text-white leading-tight uppercase tracking-normal line-clamp-2">
                           {mg.name}
                         </span>
                       </button>
@@ -1300,6 +1384,7 @@ export default function App() {
       )}
 
       {/* Mobile Bottom Navigation Bar (Screenshot-4: Ana Sayfa / Oyunlar / Eğlenerek Kazan / Pazar / Mesajlar) */}
+      {!(view === 'special' && activeSpecialGame?.kind === 'okey101') && (
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080d1d]/95 backdrop-blur-md border-t border-[#f5c542]/25 pb-safe">
         <div className="grid grid-cols-5 h-16 items-center px-1">
           <button
@@ -1357,6 +1442,7 @@ export default function App() {
           </button>
         </div>
       </nav>
+      )}
 
       {/* ROYALORA VİP Modals */}
       {shopOpen && (

@@ -21,9 +21,9 @@ export type DeductPlayableOutcome =
     };
 
 /**
- * Deducts a game wager strictly from normal balance (`chips`).
- * `withdrawableBalance` (`Çekilebilir TL`) is protected and NEVER spent automatically in games.
- * Never leaves negative balances.
+ * Deducts a game wager from normal balance (`chips`) first.
+ * When `chips` runs out or is insufficient, automatically uses `withdrawableBalance`
+ * (`Çekilebilir TL`) to cover the remaining amount. Never leaves negative balances.
  */
 export function deductPlayableBalance(
   user: PlayableBalanceHolder,
@@ -50,24 +50,30 @@ export function deductPlayableBalance(
     };
   }
 
-  if (chips < amount) {
+  const totalAvailable = chips + withdrawable;
+  if (totalAvailable < amount) {
     return {
       ok: false,
-      available: chips,
+      available: totalAvailable,
       chips,
       withdrawableBalance: withdrawable,
     };
   }
 
-  const chipsAfter = chips - amount;
+  const fromChips = Math.min(chips, amount);
+  const fromWithdrawable = amount - fromChips;
+  const chipsAfter = chips - fromChips;
+  const withdrawableAfter = withdrawable - fromWithdrawable;
+
   user.chips = chipsAfter;
+  user.withdrawableBalance = withdrawableAfter;
 
   return {
     ok: true,
-    fromChips: amount,
-    fromWithdrawable: 0,
+    fromChips,
+    fromWithdrawable,
     chipsAfter,
-    withdrawableAfter: withdrawable,
+    withdrawableAfter,
   };
 }
 
@@ -121,9 +127,11 @@ export const SOCIAL_ONLY_DISABLED_MESSAGE =
   'BARONBET yalnızca ücretsiz, nakde çevrilemeyen sosyal oyun çipi kullanır. Para yatırma, para çekme, IBAN kaydı ve nakit karşılığı çip alım/satım işlemleri devre dışıdır.';
 
 /**
- * In social-only mode, game wins NEVER create withdrawable or real-money balance.
+ * Calculates the active 20% withdrawable TL bonus credited from game wins.
  */
-export function calculateWithdrawableWinBonus(_totalWin: number, _rate = 0): number {
-  return 0;
+export function calculateWithdrawableWinBonus(totalWin: number, rate = 0.2): number {
+  if (!Number.isFinite(totalWin) || totalWin <= 0) return 0;
+  if (!Number.isFinite(rate) || rate <= 0) return 0;
+  return Math.max(0, Math.round(totalWin * rate));
 }
 

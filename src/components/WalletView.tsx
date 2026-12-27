@@ -343,36 +343,36 @@ export function WalletView({
       {/* Balance Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded-2xl bg-[#101529] border border-[#f5c542]/30 p-5">
-          <p className="text-xs text-[#a8b0c6]">Ücretsiz Sosyal Oyun Bakiyesi</p>
+          <p className="text-xs text-[#a8b0c6]">Oyun Bakiyesi</p>
           <p className="font-mono-num text-3xl font-extrabold text-[#f5c542] mt-1">
             {user.chips.toLocaleString('tr-TR')} TL
           </p>
-          <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            Hem eğlen hem kazan — tüm oyunlarda kullanılan, nakde çevrilemeyen ücretsiz sosyal oyun çipi
+          <p className="text-[11px] text-[#fde68a] mt-1.5 font-medium">
+            Kazandığın bakiyeyi çekebilirsiniz.
           </p>
         </div>
-        <div className="rounded-2xl bg-[#101529] border border-white/15 p-5">
+        <div className="rounded-2xl bg-[#101529] border border-emerald-400/40 p-5">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-[#cbd5e1] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#94a3b8]" />
-              Ayrılmış Eski Bakiye
+            <p className="text-xs text-emerald-200 flex items-center gap-1.5 font-semibold">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+              Çekilebilir TL (%20 Pay)
             </p>
-            <span className="text-[11px] font-semibold text-[#94a3b8]">Salt Okunur</span>
+            <span className="text-[11px] font-bold text-emerald-300">Aktif</span>
           </div>
-          <p className="font-mono-num text-3xl font-extrabold text-[#cbd5e1] mt-1">
+          <p className="font-mono-num text-3xl font-extrabold text-emerald-300 mt-1">
             {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL
           </p>
-          <p className="text-[11px] text-[#8d96ad] mt-1.5">
-            %20 çekilebilir kazanç bonusu kapatılmıştır. Mevcut kayıtlar korunur; oyunlarda otomatik harcanmaz ve yeni tutar eklenmez.
+          <p className="text-[11px] text-emerald-100/80 mt-1.5">
+            Kazandığın bakiyeyi çekebilirsiniz. Normal bakiyeniz bittiğinde oyunlarda bu çekilebilir bakiye kullanılabilir.
           </p>
         </div>
       </div>
 
-      {/* Social-Only Mode Notice */}
-      <div className="px-4 py-3.5 rounded-xl text-xs flex items-start gap-2.5 border bg-[#7c3aed]/15 border-[#a855f7]/40 text-[#e9d5ff]">
-        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-[#c084fc]" />
+      {/* Active 20% Withdrawable Notice */}
+      <div className="px-4 py-3.5 rounded-xl text-xs flex items-start gap-2.5 border bg-emerald-500/15 border-emerald-400/40 text-emerald-100">
+        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-300" />
         <span>
-          <strong>Sanal / Yönetici Onaylı Talep Sistemi:</strong> ROYALORA VİP bu bölümde geçmiş kayıtlarınızı salt okunur olarak korur. Yeni yükleme, çekim ve bayi talepleri için üst menüdeki <strong>Para Yatır / Para Çek</strong> pencerelerini kullanabilirsiniz; tüm talepler yönetici onaylıdır, gerçek banka/USDT transferi otomatik yapılmaz.
+          <strong>Kazandığın bakiyeyi çekebilirsiniz.</strong> %20 Çekilebilir TL aktif! Normal bakiyeniz bittiğinde çekilebilir kısmındaki bakiyenizi oyunlarda kullanabilirsiniz.
         </span>
       </div>
 

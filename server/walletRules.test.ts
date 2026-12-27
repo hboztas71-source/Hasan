@@ -23,34 +23,40 @@ test('deductPlayableBalance draws from chips first and preserves withdrawableBal
   assert.equal(user.withdrawableBalance, 250);
 });
 
-test('deductPlayableBalance refuses to spend withdrawableBalance when chips are insufficient', () => {
+test('deductPlayableBalance uses withdrawableBalance to cover shortfall when chips run low', () => {
   const user = { chips: 20, withdrawableBalance: 100 };
   const out = deductPlayableBalance(user, 50);
-  assert.equal(out.ok, false);
-  if (!out.ok) {
-    assert.equal(out.available, 20);
-  }
-  assert.equal(user.chips, 20);
-  assert.equal(user.withdrawableBalance, 100);
-});
-
-test('deductPlayableBalance refuses bets when chips are zero even if withdrawableBalance is positive', () => {
-  const user = { chips: 0, withdrawableBalance: 80 };
-  const out = deductPlayableBalance(user, 25);
-  assert.equal(out.ok, false);
-  if (!out.ok) {
-    assert.equal(out.available, 0);
+  assert.equal(out.ok, true);
+  if (out.ok) {
+    assert.equal(out.fromChips, 20);
+    assert.equal(out.fromWithdrawable, 30);
+    assert.equal(out.chipsAfter, 0);
+    assert.equal(out.withdrawableAfter, 70);
   }
   assert.equal(user.chips, 0);
-  assert.equal(user.withdrawableBalance, 80);
+  assert.equal(user.withdrawableBalance, 70);
 });
 
-test('deductPlayableBalance rejects zero-or-lower chips without mutating balances', () => {
+test('deductPlayableBalance spends withdrawableBalance when normal chips are zero', () => {
+  const user = { chips: 0, withdrawableBalance: 80 };
+  const out = deductPlayableBalance(user, 25);
+  assert.equal(out.ok, true);
+  if (out.ok) {
+    assert.equal(out.fromChips, 0);
+    assert.equal(out.fromWithdrawable, 25);
+    assert.equal(out.chipsAfter, 0);
+    assert.equal(out.withdrawableAfter, 55);
+  }
+  assert.equal(user.chips, 0);
+  assert.equal(user.withdrawableBalance, 55);
+});
+
+test('deductPlayableBalance rejects bet when chips + withdrawableBalance are insufficient without mutating balances', () => {
   const user = { chips: 15, withdrawableBalance: 20 };
   const out = deductPlayableBalance(user, 50);
   assert.equal(out.ok, false);
   if (!out.ok) {
-    assert.equal(out.available, 15);
+    assert.equal(out.available, 35);
   }
   assert.equal(user.chips, 15);
   assert.equal(user.withdrawableBalance, 20);
@@ -88,12 +94,13 @@ test('sanitizeChatBody strips control characters and trims cleanly', () => {
   assert.equal(sanitizeChatBody(null), '');
 });
 
-test('calculateWithdrawableWinBonus always returns 0 in social-only mode', async () => {
+test('calculateWithdrawableWinBonus credits 20% of positive wins', async () => {
   const { calculateWithdrawableWinBonus } = await import('./walletRules.ts');
   const { WITHDRAWABLE_WIN_RATE, SOCIAL_ONLY_MODE } = await import('../src/shared/types.ts');
-  assert.equal(SOCIAL_ONLY_MODE, true);
-  assert.equal(WITHDRAWABLE_WIN_RATE, 0);
-  assert.equal(calculateWithdrawableWinBonus(10000, 0.2), 0);
-  assert.equal(calculateWithdrawableWinBonus(500, WITHDRAWABLE_WIN_RATE), 0);
+  assert.equal(SOCIAL_ONLY_MODE, false);
+  assert.equal(WITHDRAWABLE_WIN_RATE, 0.2);
+  assert.equal(calculateWithdrawableWinBonus(10000, 0.2), 2000);
+  assert.equal(calculateWithdrawableWinBonus(500, WITHDRAWABLE_WIN_RATE), 100);
+  assert.equal(calculateWithdrawableWinBonus(0, 0.2), 0);
 });
 

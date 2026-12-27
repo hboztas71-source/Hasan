@@ -166,6 +166,20 @@ export const LIVE_CASINO_GAMES: SpecialGameDef[] = [
 
 export const MINI_GAMES: SpecialGameDef[] = [
   {
+    id: 'okey-101',
+    name: '101 Okey',
+    shortTitle: '101 OKEY',
+    kind: 'okey101',
+    category: 'mini',
+    tagline: 'Lüks VIP mor kadife masada gerçek 101 Okey!',
+    description: '4 kişilik gerçekçi penthouse masada Seri Aç, Çift Aç, Taş Çek, Yere At ve canlı sohbetle rakiplerini yen!',
+    coverImage: 'okey-101',
+    heatCount: 724,
+    accentColor: '#a855f7',
+    badge: 'VIP',
+    highlighted: true,
+  },
+  {
     id: 'mini-horse-race',
     name: 'At Yarışı',
     shortTitle: 'AT YARIŞI',

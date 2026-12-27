@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BOT_THINK_MAX_SEC,
+  BOT_THINK_MIN_SEC,
+  abandonOkeyRound,
+  buildOkeyDeck,
+  computeTablePrizes,
+  createOkeyRound,
+  detectBestMelds,
+  detectPairs,
+  discardOkeyTile,
+  drawOkeyTile,
+  layOffOkeyTile,
+  openOkeyMelds,
+  toOkeyPublicState,
+  validateCiftMeld,
+  validateSeriMeld,
+} from './okeyEngine.ts';
+import type { OkeyTile } from '../src/shared/types.ts';
+
+function tile(id: string, color: OkeyTile['color'], value: number, isFakeJoker = false): OkeyTile {
+  return { id, color, value, isFakeJoker, isJoker: false };
+}
+
+function makeRng(seedStart = 1337) {
+  let seed = seedStart;
+  return (max: number) => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed % max;
+  };
+}
+
+test('buildOkeyDeck creates exactly 106 tiles including 2 fake jokers', () => {
+  const deck = buildOkeyDeck(makeRng(7));
+  assert.equal(deck.length, 106);
+  assert.equal(deck.filter((t) => t.isFakeJoker).length, 2);
+});
+
+test('validateSeriMeld validates runs, sets, wraparound 12-13-1, and jokers', () => {
+  const okeyRef = { color: 'red' as const, value: 6 };
+  assert.deepEqual(validateSeriMeld([tile('a', 'blue', 4), tile('b', 'blue', 5), tile('c', 'blue', 6)], okeyRef), { valid: true, points: 15 });
+  assert.deepEqual(validateSeriMeld([tile('a', 'red', 10), tile('b', 'blue', 10), tile('c', 'black', 10)], okeyRef), { valid: true, points: 30 });
+  assert.deepEqual(validateSeriMeld([tile('a', 'black', 12), tile('b', 'black', 13), tile('c', 'black', 1)], okeyRef), { valid: true, points: 26 });
+  assert.deepEqual(validateSeriMeld([tile('a', 'blue', 7), tile('b', 'red', 6), tile('c', 'blue', 9)], okeyRef), { valid: true, points: 24 });
+  assert.equal(validateSeriMeld([tile('a', 'blue', 7), tile('b', 'blue', 9), tile('c', 'black', 10)], okeyRef).valid, false);
+});
+
+test('validateCiftMeld accepts matching pairs and rejects mismatched tiles', () => {
+  const okeyRef = { color: 'yellow' as const, value: 2 };
+  assert.deepEqual(validateCiftMeld([tile('1', 'red', 11), tile('2', 'red', 11)], okeyRef), { valid: true, points: 22 });
+  assert.equal(validateCiftMeld([tile('1', 'red', 11), tile('2', 'blue', 11)], okeyRef).valid, false);
+});
+
+test('createOkeyRound deals 22/21, sets SHA-256 seedHash, marks bots explicitly, and hides opponent hands', () => {
+  const round = createOkeyRound('u1', 100, makeRng(11), { mode: 'katlamali', turboStars: 4 });
+  assert.equal(round.hand.length, 22);
+  assert.equal(round.phase, 'discard');
+  assert.equal(round.mode, 'katlamali');
+  assert.equal(round.turboStars, 4);
+  assert.equal(round.pot, 800);
+  assert.equal(round.seedHash.length, 16);
+  for (const opp of round.opponents) {
+    assert.equal(opp.hand.length, 21);
+    assert.equal(opp.isBot, true);
+  }
+  const pub = toOkeyPublicState(round);
+  assert.equal('hand' in pub.opponents[0], false);
+  assert.equal(pub.deckCount, 106 - 1 - 22 - 63);
+});
+
+test('Turbo star prize pools scale monotonically from 1 to 6 stars', () => {
+  let prevPot = 0;
+  for (const s of [1, 2, 3, 4, 5, 6] as const) {
+    const p = computeTablePrizes(100, s);
+    assert.ok(p.pot >= prevPot);
+    assert.equal(p.firstPlacePrize + p.secondPlacePrize, p.pot);
+    prevPot = p.pot;
+  }
+  assert.equal(computeTablePrizes(100, 6).pot, 1200);
+});
+
+test('discard + real Bot turn loop uses 15-20s think range and leaves discard ready', () => {
+  const rng = makeRng(1337);
+  const round = createOkeyRound('u1', 100, rng);
+  const out = discardOkeyTile(round, round.hand[0].id, rng);
+  assert.equal(out.ok, true);
+  assert.equal(round.phase, 'draw');
+  assert.equal(round.turnCount, 2);
+  assert.equal(round.lastBotTurns.length, 3);
+  for (const bt of round.lastBotTurns) {
+    assert.equal(bt.isBot, true);
+    assert.ok(bt.thinkSeconds >= BOT_THINK_MIN_SEC && bt.thinkSeconds <= BOT_THINK_MAX_SEC);
+  }
+  const drawn = drawOkeyTile(round, 'discard');
+  assert.equal(drawn.ok, true);
+  assert.equal(round.phase, 'discard');
+});
+
+test('katlamali mode escalates minOpenPoints after an opening while katlamasiz stays at 101', () => {
+  const kat = createOkeyRound('u1', 50, makeRng(5), { mode: 'katlamali' });
+  kat.okeyRef = { color: 'yellow', value: 1 };
+  kat.hand = [
+    tile('r11', 'red', 11), tile('r12', 'red', 12), tile('r13', 'red', 13),
+    tile('b11', 'blue', 11), tile('b12', 'blue', 12), tile('b13', 'blue', 13),
+    tile('k10', 'black', 10), tile('k11', 'black', 11), tile('k12', 'black', 12),
+    tile('x1', 'red', 2),
+  ];
+  const openRes = openOkeyMelds(kat, 'seri');
+  assert.equal(openRes.ok, true);
+  assert.equal(kat.playerOpenedPoints, 105);
+  assert.equal(kat.minOpenPoints, 106);
+
+  const non = createOkeyRound('u1', 50, makeRng(5), { mode: 'katlamasiz' });
+  non.okeyRef = { color: 'yellow', value: 1 };
+  non.hand = [
+    tile('r11', 'red', 11), tile('r12', 'red', 12), tile('r13', 'red', 13),
+    tile('b11', 'blue', 11), tile('b12', 'blue', 12), tile('b13', 'blue', 13),
+    tile('k10', 'black', 10), tile('k11', 'black', 11), tile('k12', 'black', 12),
+    tile('x1', 'red', 2),
+  ];
+  const openNon = openOkeyMelds(non, 'seri');
+  assert.equal(openNon.ok, true);
+  assert.equal(non.minOpenPoints, 101);
+});
+
+test('layOffOkeyTile extends an opened seri meld and finishes when last tile is laid off', () => {
+  const round = createOkeyRound('u1', 50, makeRng(9));
+  round.okeyRef = { color: 'yellow', value: 1 };
+  round.playerOpenedType = 'seri';
+  round.playerOpenedPoints = 105;
+  round.playerMelds = [
+    {
+      id: 'm1',
+      ownerSeat: 'player',
+      kind: 'seri',
+      tiles: [tile('b10', 'blue', 10), tile('b11', 'blue', 11), tile('b12', 'blue', 12)],
+      points: 33,
+    },
+  ];
+  round.hand = [tile('b13', 'blue', 13)];
+
+  const res = layOffOkeyTile(round, 'b13', 'm1');
+  assert.equal(res.ok, true);
+  assert.equal(round.playerMelds[0].tiles.length, 4);
+  assert.equal(round.hand.length, 0);
+  assert.equal(round.status, 'won');
+  assert.equal(round.payout, round.firstPlacePrize);
+});
+
+test('abandonOkeyRound marks round abandoned and reports entry fee penalty without double charging', () => {
+  const round = createOkeyRound('u1', 150, makeRng(3));
+  const { penaltyApplied } = abandonOkeyRound(round);
+  assert.equal(penaltyApplied, 150);
+  assert.equal(round.status, 'abandoned');
+  assert.equal(round.payout, 0);
+  // Repeating abandon is idempotent
+  assert.equal(abandonOkeyRound(round).penaltyApplied, 0);
+});
+
+test('detectPairs and detectBestMelds identify valid pairs and runs cleanly', () => {
+  const okeyRef = { color: 'red' as const, value: 3 };
+  const hand = [
+    tile('1', 'blue', 7), tile('2', 'blue', 7),
+    tile('3', 'black', 9), tile('4', 'black', 9),
+    tile('5', 'yellow', 4),
+  ];
+  assert.equal(detectPairs(hand, okeyRef).length, 2);
+  assert.equal(detectBestMelds([tile('a', 'red', 10), tile('b', 'red', 11), tile('c', 'red', 12)], okeyRef).length, 1);
+});

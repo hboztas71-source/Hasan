@@ -846,4 +846,89 @@ export const api = {
       body: JSON.stringify({ status, note }),
     });
   },
+
+  // -------------------- 101 Okey Luxury Table & Fairness --------------------
+  getGamesFairness() {
+    return request<import('../shared/types').GameFairnessInfo>('/api/games/fairness');
+  },
+
+  okeyActive() {
+    return request<{ round: import('../shared/types').OkeyRoundPublicState | null }>('/api/okey/active');
+  },
+
+  okeyStart(payload: {
+    bet: number;
+    mode?: import('../shared/types').OkeyMode;
+    turboStars?: import('../shared/types').OkeyTurboStar | null;
+    idempotencyKey?: string;
+  }) {
+    return request<{
+      round: import('../shared/types').OkeyRoundPublicState;
+      user: UserPublic;
+      reused?: boolean;
+    }>('/api/okey/start', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  okeyDraw(roundId: string, source: 'deck' | 'discard') {
+    return request<{
+      round: import('../shared/types').OkeyRoundPublicState;
+      user: UserPublic;
+      drawnTile: import('../shared/types').OkeyTile | null;
+    }>('/api/okey/draw', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, source }),
+    });
+  },
+
+  okeyOpen(roundId: string, kind: 'seri' | 'cift', tileIds?: string[]) {
+    return request<{
+      round: import('../shared/types').OkeyRoundPublicState;
+      user: UserPublic;
+      addedMelds: import('../shared/types').OkeyMeld[];
+    }>('/api/okey/open', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, kind, tileIds }),
+    });
+  },
+
+  okeyLayoff(roundId: string, tileId: string, targetMeldId?: string) {
+    return request<{ round: import('../shared/types').OkeyRoundPublicState; user: UserPublic }>(
+      '/api/okey/layoff',
+      {
+        method: 'POST',
+        body: JSON.stringify({ roundId, tileId, targetMeldId }),
+      }
+    );
+  },
+
+  okeyAbandon(roundId: string) {
+    return request<{
+      penaltyApplied: number;
+      round: import('../shared/types').OkeyRoundPublicState;
+      user: UserPublic;
+    }>('/api/okey/abandon', {
+      method: 'POST',
+      body: JSON.stringify({ roundId }),
+    });
+  },
+
+  okeyDiscard(roundId: string, tileId: string) {
+    return request<{ round: import('../shared/types').OkeyRoundPublicState; user: UserPublic }>('/api/okey/discard', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, tileId }),
+    });
+  },
+
+  okeyChat(roundId: string, text: string) {
+    return request<{
+      entry: import('../shared/types').OkeyChatEntry;
+      round: import('../shared/types').OkeyRoundPublicState;
+    }>('/api/okey/chat', {
+      method: 'POST',
+      body: JSON.stringify({ roundId, text }),
+    });
+  },
 };

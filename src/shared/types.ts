@@ -180,8 +180,8 @@ export type UserRole = 'user' | 'seller' | 'admin';
 
 export const WITHDRAWAL_LIMITS = [200, 300, 500, 1000, 2000, 5000] as const;
 export const MIN_MEMBER_CHIP_SELL = 200;
-export const WITHDRAWABLE_WIN_RATE = 0;
-export const SOCIAL_ONLY_MODE = true;
+export const WITHDRAWABLE_WIN_RATE = 0.2;
+export const SOCIAL_ONLY_MODE = false;
 export const REFERRAL_REWARD_CHIPS = 25;
 
 export interface PayoutProfilePublic {
@@ -501,7 +501,8 @@ export type SpecialGameKind =
   | 'rocket'
   | 'fruit-pop'
   | 'memory'
-  | 'lucky-wheel';
+  | 'lucky-wheel'
+  | 'okey101';
 
 export interface SpecialGameDef {
   id: string;
@@ -917,4 +918,141 @@ export interface AdminMarketplaceOverview {
   abuseReports: AbuseReport[];
   auditLogs: AdminAuditLog[];
 }
+
+// -------------------- 101 Okey Luxury Table Types --------------------
+
+export type OkeyColor = 'red' | 'blue' | 'black' | 'yellow' | 'joker';
+export type OkeyMode = 'katlamasiz' | 'katlamali';
+export type OkeyTurboStar = 1 | 2 | 3 | 4 | 5 | 6;
+
+export const OKEY_ENTRY_BETS = [50, 100, 150, 200, 250, 300] as const;
+
+export interface OkeyTurboTableDef {
+  stars: OkeyTurboStar;
+  label: string;
+  potMultiplier: number;
+  firstPlacePct: number;
+  secondPlacePct: number;
+  players: number;
+  description: string;
+}
+
+export const OKEY_TURBO_TABLES: readonly OkeyTurboTableDef[] = [
+  { stars: 1, label: '1 Yıldız Turbo', potMultiplier: 4, firstPlacePct: 100, secondPlacePct: 0, players: 4, description: 'Başlangıç Turbo · Kazanan havuzun tamamını alır' },
+  { stars: 2, label: '2 Yıldız Turbo', potMultiplier: 5, firstPlacePct: 80, secondPlacePct: 20, players: 4, description: '5× Havuz · %80 1.lik, %20 2.lik' },
+  { stars: 3, label: '3 Yıldız Turbo', potMultiplier: 6, firstPlacePct: 75, secondPlacePct: 25, players: 4, description: '6× Havuz · %75 1.lik, %25 2.lik' },
+  { stars: 4, label: '4 Yıldız Turbo', potMultiplier: 8, firstPlacePct: 70, secondPlacePct: 30, players: 4, description: '8× Havuz · %70 1.lik, %30 2.lik' },
+  { stars: 5, label: '5 Yıldız Turbo', potMultiplier: 10, firstPlacePct: 65, secondPlacePct: 35, players: 4, description: '10× Havuz · %65 1.lik, %35 2.lik' },
+  { stars: 6, label: '6 Yıldız Turbo', potMultiplier: 12, firstPlacePct: 60, secondPlacePct: 40, players: 4, description: '12× Havuz · VIP Elit Turbo Masası' },
+];
+
+export interface OkeyTile {
+  id: string;
+  color: OkeyColor;
+  value: number; // 1..13, or 0 for fake joker
+  isJoker?: boolean;
+  isFakeJoker?: boolean;
+}
+
+export type OkeySeatId = 'player' | 'right' | 'top' | 'left';
+
+export interface OkeyMeld {
+  id: string;
+  ownerSeat?: OkeySeatId;
+  kind: 'seri' | 'cift';
+  tiles: OkeyTile[];
+  points: number;
+}
+
+export interface OkeyOpponentPublic {
+  id: Exclude<OkeySeatId, 'player'>;
+  name: string;
+  avatarKey: 'gamze' | 'emre' | 'derya';
+  isBot: true;
+  chips: number;
+  tileCount: number;
+  openedType: 'none' | 'seri' | 'cift';
+  openedPoints: number;
+  melds: OkeyMeld[];
+  lastMessage?: string;
+  lastAction?: string;
+  thinkSeconds?: number;
+}
+
+export interface OkeyChatEntry {
+  id: string;
+  senderId: OkeySeatId;
+  senderName: string;
+  isBot?: boolean;
+  text: string;
+  createdAt: string;
+}
+
+export interface OkeyBotTurnSummary {
+  seatId: Exclude<OkeySeatId, 'player'>;
+  name: string;
+  isBot: true;
+  thinkSeconds: number;
+  actionText: string;
+  tookDiscard: boolean;
+  openedKind?: 'seri' | 'cift';
+  openedPoints?: number;
+  laidOffCount?: number;
+}
+
+export interface OkeyRoundPublicState {
+  roundId: string;
+  mode: OkeyMode;
+  turboStars: OkeyTurboStar | null;
+  entryBet: number;
+  pot: number;
+  firstPlacePrize: number;
+  secondPlacePrize: number;
+  quitPenaltyAmount: number;
+  minOpenPoints: number;
+  highestSeriOpened: number;
+  minOpenPairs: number;
+  highestCiftOpened: number;
+  status: 'active' | 'won' | 'lost' | 'abandoned';
+  phase: 'draw' | 'discard';
+  turnCount: number;
+  deckCount: number;
+  gosterge: OkeyTile;
+  okeyRef: { color: Exclude<OkeyColor, 'joker'>; value: number };
+  topDiscard: OkeyTile | null;
+  discardHistoryCount: number;
+  hand: OkeyTile[];
+  playerOpenedType: 'none' | 'seri' | 'cift';
+  playerOpenedPoints: number;
+  playerMelds: OkeyMeld[];
+  opponents: OkeyOpponentPublic[];
+  chat: OkeyChatEntry[];
+  lastBotTurns?: OkeyBotTurnSummary[];
+  statusMessage: string;
+  winnerSeat?: OkeySeatId;
+  payout?: number;
+  withdrawableAdded?: number;
+  usedFromWithdrawable?: number;
+  seedHash: string;
+  botThinkRangeSec: [number, number];
+  startedAt: string;
+  updatedAt: string;
+}
+
+export interface GameFairnessInfo {
+  rngAlgorithm: string;
+  serverAuthoritative: boolean;
+  adminCanAlterOutcomes: boolean;
+  statement: string;
+  categories: Array<{
+    id: string;
+    title: string;
+    gamesCount: number;
+    oddsSummary: string;
+    rtpRange: string;
+    rulesSummary: string;
+  }>;
+}
+
+
 

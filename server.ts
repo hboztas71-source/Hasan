@@ -56,6 +56,18 @@ import {
   scoreMemoryCompletion,
 } from './server/miniGamesEngine.ts';
 import {
+  OKEY_ENTRY_BETS,
+  OKEY_TURBO_TABLES,
+  abandonOkeyRound,
+  addPlayerChat,
+  createOkeyRound,
+  discardOkeyTile,
+  drawOkeyTile,
+  layOffOkeyTile,
+  openOkeyMelds,
+  toOkeyPublicState,
+} from './server/okeyEngine.ts';
+import {
   DEFAULT_REFERRAL_REWARD_CHIPS,
   checkReferralEligibility,
   generateReferralCode,
@@ -3749,6 +3761,406 @@ app.post('/api/minigames/lucky-wheel/spin', requireAuth, async (req: AuthedReque
 
 // Keep references used for clean TS checking
 void MEMORY_SYMBOLS;
+
+// -------------------- 101 Okey Luxury Table Routes --------------------
+
+function settleOkeyWinIfNeeded(
+  round: ReturnType<typeof createOkeyRound>,
+  user: { chips: number; withdrawableBalance?: number; totalWon: number; biggestWin: number },
+  userId: string,
+  db: Parameters<Parameters<typeof withDbWrite>[0]>[0]
+): ChipTransaction | null {
+  if (round.status !== 'won' || round.payoutSettled || !round.payout || round.payout <= 0) {
+    return null;
+  }
+  const now = new Date().toISOString();
+  const payout = Math.round(round.payout);
+  const withdrawableAdded = calculateWithdrawableWinBonus(payout, WITHDRAWABLE_WIN_RATE);
+  user.chips += payout;
+  user.withdrawableBalance = (user.withdrawableBalance ?? 0) + withdrawableAdded;
+  user.totalWon += payout;
+  if (payout > user.biggestWin) user.biggestWin = payout;
+  round.withdrawableAdded = withdrawableAdded;
+  round.payoutSettled = true;
+  const winTx: ChipTransaction = {
+    id: newId('tx'),
+    userId,
+    type: 'arcade_win',
+    amount: payout,
+    balanceAfter: user.chips,
+    description:
+      withdrawableAdded > 0
+        ? `101 Okey masa kazancı (+${withdrawableAdded.toLocaleString('tr-TR')} TL çekilebilir)`
+        : '101 Okey masa kazancı',
+    gameId: 'okey-101',
+    createdAt: now,
+  };
+  db.transactions.push(winTx);
+  return winTx;
+}
+
+app.get('/api/games/fairness', (_req, res) => {
+  res.json({
+    rngAlgorithm: 'Node.js crypto.randomInt (CSPRNG — Kriptografik Güvenli Rastgele Sayı Üreteci)',
+    serverAuthoritative: true,
+    adminCanAlterOutcomes: false,
+    statement:
+      'Tüm oyun sonuçları sunucu tarafında kriptografik olarak güvenli RNG ile hesaplanır. Yönetici paneli dahil hiçbir hesap oyun sonuçlarına müdahale edemez veya kaybettirmeye zorlayamaz.',
+    categories: [
+      {
+        id: 'okey-101',
+        title: '101 Okey (Katlamasız / Katlamalı / Turbo 1–6★)',
+        gamesCount: 1,
+        oddsSummary: '106 taş Fisher-Yates CSPRNG karıştırma · Her elde SHA-256 deste özeti (seedHash)',
+        rtpRange: 'Havuz bazlı (4×–12× Turbo)',
+        rulesSummary: '22/21 dağıtım, gerçek seri/çift açma, yandan taş alma, taş işleme, 15–20 sn düşünen şeffaf Bot rakipler.',
+      },
+      {
+        id: 'slots',
+        title: 'Slot Oyunları (22 Oyun)',
+        gamesCount: 22,
+        oddsSummary: 'Ağırlıklı sembol makaraları, sunucu tarafında her dönüşte bağımsız CSPRNG hesabı',
+        rtpRange: '%94 – %97 teorik',
+        rulesSummary: 'Çizgi, küme (cluster) ve ways-to-win ödeme tabloları sabit ve şeffaftır.',
+      },
+      {
+        id: 'live-casino',
+        title: 'Canlı Casino (Rulet, Blackjack, Bakara)',
+        gamesCount: 3,
+        oddsSummary: 'Avrupa Ruleti: 37 cep (Kırmızı/Siyah 18/37 = %48,65) · Blackjack & Bakara: 52 kart deste olasılıkları',
+        rtpRange: '%97,3 – %99,0 teorik',
+        rulesSummary: 'Klasik uluslararası masa kuralları geçerlidir.',
+      },
+      {
+        id: 'mini-games',
+        title: 'Mini Oyunlar & Arcade',
+        gamesCount: 12,
+        oddsSummary: 'At Yarışı, Kart Eşleştirme, Roket Macerası, Meyve Patlatma, Hafıza Oyunu, Şans Çarkı, Balık Avı, Kazı Kazan',
+        rtpRange: '%93 – %96 teorik',
+        rulesSummary: 'Tüm çarpanlar ve olasılık ağırlıkları sunucuda sabit tanımlıdır.',
+      },
+    ],
+  });
+});
+
+app.get('/api/okey/active', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const db = loadDb();
+  const active = Object.values(db.okeyRounds)
+    .filter((r) => r.userId === userId && r.status === 'active')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  res.json({ round: active ? toOkeyPublicState(active) : null });
+});
+
+app.post('/api/okey/start', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const gameId = 'okey-101';
+  const entryBet = Math.round(Number(req.body?.bet ?? 50));
+  const mode = req.body?.mode === 'katlamali' ? 'katlamali' : 'katlamasiz';
+  const rawStars = req.body?.turboStars != null ? Math.round(Number(req.body.turboStars)) : null;
+  const turboStars =
+    rawStars !== null && rawStars >= 1 && rawStars <= 6
+      ? (rawStars as 1 | 2 | 3 | 4 | 5 | 6)
+      : null;
+  const idempotencyKey =
+    typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim().length > 0
+      ? req.body.idempotencyKey.trim().slice(0, 80)
+      : undefined;
+
+  if (!OKEY_ENTRY_BETS.includes(entryBet as (typeof OKEY_ENTRY_BETS)[number])) {
+    res.status(400).json({ error: `Geçerli bir masa girişi seçin (${OKEY_ENTRY_BETS.join(' / ')} TL).` });
+    return;
+  }
+
+  const outcome = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    // Prevent double-charge via idempotency key or resuming already active round
+    if (idempotencyKey) {
+      const existingByKey = Object.values(db.okeyRounds).find(
+        (r) => r.userId === userId && r.idempotencyKey === idempotencyKey
+      );
+      if (existingByKey) {
+        return {
+          round: toOkeyPublicState(existingByKey),
+          user: toPublicUser(user),
+          rawUser: user,
+          betTx: null,
+          reused: true,
+        };
+      }
+    }
+    const existingActive = Object.values(db.okeyRounds).find(
+      (r) => r.userId === userId && r.status === 'active'
+    );
+    if (existingActive) {
+      return {
+        round: toOkeyPublicState(existingActive),
+        user: toPublicUser(user),
+        rawUser: user,
+        betTx: null,
+        reused: true,
+      };
+    }
+
+    const spent = deductPlayableBalance(user, entryBet);
+    if (!spent.ok) {
+      return {
+        error: `Yetersiz bakiye (Sanal oyun kredisi). Gerekli: ${entryBet} TL` as const,
+        status: 400,
+      };
+    }
+    const now = new Date().toISOString();
+    const round = createOkeyRound(userId, entryBet, undefined, {
+      mode,
+      turboStars,
+      idempotencyKey,
+    });
+    round.usedFromWithdrawable = spent.fromWithdrawable;
+    if (spent.fromWithdrawable > 0) {
+      round.statusMessage = `Normal bakiye bittiği için ${spent.fromWithdrawable.toLocaleString('tr-TR')} TL çekilebilir bakiyeden kullanıldı. 22 taş elinde!`;
+    }
+    db.okeyRounds[round.roundId] = round;
+    const betTx: ChipTransaction = {
+      id: newId('tx'),
+      userId,
+      type: 'arcade_bet',
+      amount: -entryBet,
+      balanceAfter: user.chips,
+      description: formatPlayableBetNote(
+        `101 Okey (${mode === 'katlamali' ? 'Katlamalı' : 'Katlamasız'}${turboStars ? ` · ${turboStars}★ Turbo` : ''})`,
+        spent.fromWithdrawable
+      ),
+      gameId,
+      createdAt: now,
+    };
+    db.transactions.push(betTx);
+    user.totalSpins += 1;
+    user.totalWagered += entryBet;
+    user.lastActiveAt = now;
+    if (!db.gameStatuses[gameId]) {
+      db.gameStatuses[gameId] = { id: gameId, active: true, totalSpins: 0 };
+    }
+    db.gameStatuses[gameId].totalSpins += 1;
+    return {
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+      rawUser: user,
+      betTx,
+      reused: false,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (outcome.betTx && isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.betTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user, reused: outcome.reused });
+});
+
+app.post('/api/okey/draw', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const source: 'deck' | 'discard' = req.body?.source === 'discard' ? 'discard' : 'deck';
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const result = drawOkeyTile(round, source);
+    const winTx = settleOkeyWinIfNeeded(round, user, userId, db);
+    if (!result.ok) {
+      // Deck may have just ended and settled round
+      if (round.status !== 'active') {
+        return {
+          round: toOkeyPublicState(round),
+          user: toPublicUser(user),
+          rawUser: user,
+          winTx,
+          drawnTile: null,
+        };
+      }
+      return { error: result.error, status: 400 };
+    }
+    return {
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+      drawnTile: result.tile,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (outcome.winTx && isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user, drawnTile: outcome.drawnTile });
+});
+
+app.post('/api/okey/open', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const kind: 'seri' | 'cift' = req.body?.kind === 'cift' ? 'cift' : 'seri';
+  const selectedTileIds = Array.isArray(req.body?.tileIds)
+    ? req.body.tileIds.filter((id: unknown): id is string => typeof id === 'string')
+    : undefined;
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const result = openOkeyMelds(round, kind, selectedTileIds);
+    if (!result.ok) {
+      return { error: result.error, status: 400 };
+    }
+    const winTx = settleOkeyWinIfNeeded(round, user, userId, db);
+    return {
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+      addedMelds: result.addedMelds,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (outcome.winTx && isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user, addedMelds: outcome.addedMelds });
+});
+
+app.post('/api/okey/discard', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const tileId = String(req.body?.tileId ?? '');
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const result = discardOkeyTile(round, tileId);
+    if (!result.ok) {
+      return { error: result.error, status: 400 };
+    }
+    const winTx = settleOkeyWinIfNeeded(round, user, userId, db);
+    return {
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (outcome.winTx && isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/okey/layoff', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const tileId = String(req.body?.tileId ?? '');
+  const targetMeldId = typeof req.body?.targetMeldId === 'string' ? req.body.targetMeldId : undefined;
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const result = layOffOkeyTile(round, tileId, targetMeldId);
+    if (!result.ok) return { error: result.error, status: 400 };
+    const winTx = settleOkeyWinIfNeeded(round, user, userId, db);
+    return {
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+      rawUser: user,
+      winTx,
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  if (outcome.winTx && isPostgresConnected()) {
+    await syncUserToPostgres(outcome.rawUser);
+    await syncTransactionToPostgres(outcome.winTx);
+  }
+  res.json({ round: outcome.round, user: outcome.user });
+});
+
+app.post('/api/okey/abandon', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    const { penaltyApplied } = abandonOkeyRound(round);
+    return {
+      penaltyApplied,
+      round: toOkeyPublicState(round),
+      user: toPublicUser(user),
+    };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json(outcome);
+});
+
+void OKEY_TURBO_TABLES;
+
+app.post('/api/okey/chat', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const roundId = String(req.body?.roundId ?? '');
+  const text = sanitizeChatBody(req.body?.text ?? '');
+  if (!text) {
+    res.status(400).json({ error: 'Boş mesaj gönderilemez.' });
+    return;
+  }
+  const outcome = await withDbWrite((db) => {
+    const round = db.okeyRounds[roundId];
+    if (!round || round.userId !== userId) {
+      return { error: 'Okey masası bulunamadı.' as const, status: 404 };
+    }
+    const user = db.users.find((u) => u.id === userId);
+    const entry = addPlayerChat(round, user?.username ?? 'Sen', text);
+    return { entry, round: toOkeyPublicState(round) };
+  });
+  if ('error' in outcome) {
+    res.status(outcome.status ?? 400).json({ error: outcome.error });
+    return;
+  }
+  res.json({ entry: outcome.entry, round: outcome.round });
+});
 
 // -------------------- Secure Admin Routes --------------------
 

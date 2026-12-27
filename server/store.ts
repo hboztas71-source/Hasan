@@ -29,6 +29,7 @@ import type {
   WelcomeBonusGrant,
   WithdrawalRequest,
 } from '../src/shared/types.ts';
+import type { OkeyRoundInternal } from './okeyEngine.ts';
 
 export interface StoredPayoutProfile {
   fullName: string;
@@ -146,6 +147,7 @@ export interface DatabaseSchema {
   rocketRounds: Record<string, { roundId: string; userId: string; bet: number; crashPoint: number; status: 'active' | 'crashed' | 'cashed_out'; payout: number; startedAt: number }>;
   fruitPopRounds: Record<string, { roundId: string; userId: string; bet: number; board: FruitPopTile[]; revealed: Record<number, FruitPopTile>; safeHits: number; status: 'active' | 'busted' | 'cashed_out'; payout: number }>;
   memoryRounds: Record<string, { roundId: string; userId: string; bet: number; board: MemorySymbolId[]; maxMoves: number; status: 'active' | 'completed' | 'failed'; payout: number }>;
+  okeyRounds: Record<string, OkeyRoundInternal>;
   referralRewards: ReferralRewardRecord[];
   idempotencyKeys: Record<string, IdempotencyRecord>;
   spins: SpinRecord[];
@@ -219,6 +221,7 @@ function createEmptyDb(): DatabaseSchema {
     rocketRounds: {},
     fruitPopRounds: {},
     memoryRounds: {},
+    okeyRounds: {},
     referralRewards: [],
     idempotencyKeys: {},
     spins: [],
@@ -346,6 +349,10 @@ function parseDbJson(raw: string): DatabaseSchema {
     memoryRounds:
       parsed.memoryRounds && typeof parsed.memoryRounds === 'object'
         ? parsed.memoryRounds
+        : {},
+    okeyRounds:
+      parsed.okeyRounds && typeof parsed.okeyRounds === 'object'
+        ? parsed.okeyRounds
         : {},
     referralRewards: Array.isArray(parsed.referralRewards) ? parsed.referralRewards : [],
     idempotencyKeys:
