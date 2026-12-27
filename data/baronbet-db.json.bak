@@ -35,7 +35,19 @@
       "signupIpHash": null,
       "welcomeBonusGranted": false,
       "welcomeBonusTxId": null,
-      "passwordResetAt": null
+      "passwordResetAt": null,
+      "referralCode": "RYLCD3319",
+      "referredByUserId": null,
+      "referralCount": 0,
+      "referralEarnedChips": 0,
+      "tempPasswordHash": null,
+      "tempPasswordSalt": null,
+      "tempPasswordExpiresAt": null,
+      "tempPasswordUsed": false,
+      "mustChangePassword": false,
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastPasswordChangedAt": null
     },
     {
       "id": "adm_0dc97b5fbb674f7b",
@@ -49,14 +61,14 @@
       "avatarUrl": "preset:crown-gold",
       "role": "admin",
       "status": "active",
-      "chips": 9624,
+      "chips": 9514,
       "favorites": [],
       "createdAt": "2026-12-26T08:40:58.139Z",
-      "lastActiveAt": "2026-12-26T09:17:53.494Z",
+      "lastActiveAt": "2026-12-27T23:07:07.023Z",
       "lastDailyBonusAt": "2026-12-26T08:41:38.739Z",
-      "totalSpins": 142,
-      "totalWon": 6974,
-      "totalWagered": 7600,
+      "totalSpins": 155,
+      "totalWon": 7204,
+      "totalWagered": 7940,
       "biggestWin": 1229,
       "phone": null,
       "phoneE164": null,
@@ -71,8 +83,59 @@
       "welcomeBonusGranted": false,
       "welcomeBonusTxId": null,
       "passwordResetAt": null,
+      "withdrawableBalance": 40,
+      "payoutProfile": null,
+      "referralCode": "RYLED45BC",
+      "referredByUserId": null,
+      "referralCount": 0,
+      "referralEarnedChips": 0,
+      "tempPasswordHash": null,
+      "tempPasswordSalt": null,
+      "tempPasswordExpiresAt": null,
+      "tempPasswordUsed": false,
+      "mustChangePassword": false,
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastPasswordChangedAt": null
+    },
+    {
+      "id": "usr_21ca12cb0c109ce6",
+      "username": "DupTestA",
+      "usernameLower": "duptesta",
+      "email": "",
+      "emailLower": "905551112233@phone.royalora.local",
+      "emailVerified": false,
+      "phone": "+9055***2233",
+      "phoneE164": "+905551112233",
+      "phoneVerified": false,
+      "passwordHash": "bd14719b57fadaabb9d65844af92042eb9a5c46f5abc57b0d4b0941b7f03a8d17101ec98c380402a5492b3a872d2b223375051904c881bd3e9feac15fc01d98f",
+      "passwordSalt": "3247fb6f7b58507812abd0a029419742",
+      "tempPasswordHash": null,
+      "tempPasswordSalt": null,
+      "tempPasswordExpiresAt": null,
+      "tempPasswordUsed": false,
+      "mustChangePassword": false,
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastPasswordChangedAt": "2026-12-27T23:13:19.168Z",
+      "avatarUrl": "preset:crown-gold",
+      "role": "user",
+      "status": "active",
+      "chips": 50,
       "withdrawableBalance": 0,
-      "payoutProfile": null
+      "payoutProfile": null,
+      "referralCode": "RYLE08069",
+      "referredByUserId": null,
+      "referralCount": 0,
+      "referralEarnedChips": 0,
+      "favorites": [],
+      "createdAt": "2026-12-27T23:13:19.168Z",
+      "lastActiveAt": "2026-12-27T23:13:19.168Z",
+      "lastDailyBonusAt": null,
+      "totalSpins": 0,
+      "totalWon": 0,
+      "totalWagered": 0,
+      "biggestWin": 0
     }
   ],
   "transactions": [
@@ -2062,6 +2125,75 @@
       "description": "Jackpot Fishing (Bomba Topu)",
       "gameId": "jackpot-fishing",
       "createdAt": "2026-12-26T09:17:53.494Z"
+    },
+    {
+      "id": "tx_f7bbec3d985068ee",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -50,
+      "balanceAfter": 9574,
+      "description": "101 Okey masa girişi",
+      "gameId": "okey-101",
+      "createdAt": "2026-12-27T21:39:37.015Z"
+    },
+    {
+      "id": "tx_9aa9f7a9d29aaf5c",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 200,
+      "balanceAfter": 9774,
+      "description": "101 Okey masa kazancı (+40 TL çekilebilir)",
+      "gameId": "okey-101",
+      "createdAt": "2026-12-27T21:41:56.799Z"
+    },
+    {
+      "id": "tx_5e6cb6564a3ba711",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -150,
+      "balanceAfter": 9624,
+      "description": "101 Okey (Katlamalı · 2★ Turbo)",
+      "gameId": "okey-101",
+      "createdAt": "2026-12-27T22:18:12.625Z"
+    },
+    {
+      "id": "tx_20a9e8b23f49ef01",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -50,
+      "balanceAfter": 9574,
+      "description": "101 Okey (Katlamasız)",
+      "gameId": "okey-101",
+      "createdAt": "2026-12-27T22:23:05.441Z"
+    },
+    {
+      "id": "tx_4b0e4ad1574ab101",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_bet",
+      "amount": -90,
+      "balanceAfter": 9484,
+      "description": "Altın Kazı Kazan 10× toplu alım (%10 indirim: -10 TL)",
+      "gameId": "scratch-gold",
+      "createdAt": "2026-12-27T23:07:07.023Z"
+    },
+    {
+      "id": "tx_6fa01c9c2a5f15a2",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "arcade_win",
+      "amount": 30,
+      "balanceAfter": 9514,
+      "description": "Altın Kazı Kazan toplu kazanç (3/10 kazanan kart)",
+      "gameId": "scratch-gold",
+      "createdAt": "2026-12-27T23:07:07.023Z"
+    },
+    {
+      "id": "tx_f51fb63ee7cbb2ed",
+      "userId": "usr_21ca12cb0c109ce6",
+      "type": "welcome",
+      "amount": 50,
+      "balanceAfter": 50,
+      "description": "Yeni üye hoş geldin bonusu (+50 TL)",
+      "createdAt": "2026-12-27T23:13:19.168Z"
     }
   ],
   "sellerTransactions": [],
@@ -2250,6 +2382,2758 @@
       "payout": 36
     }
   },
+  "rocketRounds": {},
+  "fruitPopRounds": {},
+  "memoryRounds": {},
+  "okeyRounds": {
+    "okey_2f06edf7d0": {
+      "roundId": "okey_2f06edf7d0",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "entryBet": 50,
+      "pot": 200,
+      "status": "won",
+      "phase": "discard",
+      "turnCount": 6,
+      "deck": [],
+      "gosterge": {
+        "id": "blue-10-0-957a",
+        "color": "blue",
+        "value": 10,
+        "isJoker": false,
+        "isFakeJoker": false
+      },
+      "okeyRef": {
+        "color": "blue",
+        "value": 11
+      },
+      "discardPile": [
+        {
+          "id": "black-4-1-82af",
+          "color": "black",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-13-1-3b67",
+          "color": "blue",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-13-0-ab29",
+          "color": "black",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-9-0-7dc1",
+          "color": "yellow",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-1-0-6350",
+          "color": "yellow",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-9-0-ff35",
+          "color": "black",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-13-1-002d",
+          "color": "yellow",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-9-0-3f55",
+          "color": "blue",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-13-1-ea3f",
+          "color": "red",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-6-0-647d",
+          "color": "yellow",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-12-0-af19",
+          "color": "black",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-9-1-8088",
+          "color": "blue",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-6-0-45b0",
+          "color": "red",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-11-1-a7f2",
+          "color": "black",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-12-0-814b",
+          "color": "blue",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-12-0-4391",
+          "color": "red",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-6-1-482e",
+          "color": "yellow",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-5-1-f535",
+          "color": "red",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "fake-joker-0-09c7",
+          "color": "joker",
+          "value": 0,
+          "isJoker": false,
+          "isFakeJoker": true
+        },
+        {
+          "id": "yellow-8-0-1973",
+          "color": "yellow",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-10-1-e040",
+          "color": "blue",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "hand": [
+        {
+          "id": "red-2-0-7558",
+          "color": "red",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-3-0-4341",
+          "color": "yellow",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-0-6480",
+          "color": "blue",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-10-0-3ea0",
+          "color": "black",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-1-1-8588",
+          "color": "red",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-5-1-be89",
+          "color": "yellow",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "playerOpenedType": "seri",
+      "playerOpenedPoints": 130,
+      "playerMelds": [
+        {
+          "id": "m_b671d163dd",
+          "kind": "seri",
+          "tiles": [
+            {
+              "id": "blue-4-0-9a6e",
+              "color": "blue",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-5-0-c4e8",
+              "color": "blue",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-6-0-45b4",
+              "color": "blue",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-7-0-421b",
+              "color": "blue",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-8-1-60f7",
+              "color": "blue",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "points": 30
+        },
+        {
+          "id": "m_450f81493a",
+          "kind": "seri",
+          "tiles": [
+            {
+              "id": "black-7-0-2d6f",
+              "color": "black",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-8-1-326d",
+              "color": "black",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-9-1-9bcc",
+              "color": "black",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-10-1-fa3c",
+              "color": "black",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "points": 34
+        },
+        {
+          "id": "m_ccd87d4613",
+          "kind": "seri",
+          "tiles": [
+            {
+              "id": "yellow-8-1-9da7",
+              "color": "yellow",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-9-1-6fe4",
+              "color": "yellow",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-10-1-55ad",
+              "color": "yellow",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "points": 27
+        },
+        {
+          "id": "m_6bcad69e80",
+          "kind": "seri",
+          "tiles": [
+            {
+              "id": "black-13-1-f437",
+              "color": "black",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-13-0-0a91",
+              "color": "red",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-13-0-aaab",
+              "color": "blue",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "points": 39
+        }
+      ],
+      "opponents": [
+        {
+          "id": "top",
+          "name": "Gamze34",
+          "avatarKey": "gamze",
+          "chips": 197500,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "blue-6-1-f38d",
+              "color": "blue",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-2-0-dd0f",
+              "color": "yellow",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-5-0-5c65",
+              "color": "black",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-7-1-5084",
+              "color": "black",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-0-7937",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-7-1-8be5",
+              "color": "red",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-9-0-9945",
+              "color": "red",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-1-6730",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-4-0-283d",
+              "color": "black",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-8-0-09ed",
+              "color": "blue",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-10-0-5ec7",
+              "color": "yellow",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-8-0-cefb",
+              "color": "black",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-7-0-ed15",
+              "color": "red",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-5-1-81e1",
+              "color": "black",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-1-6bd7",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-1-1-d1ce",
+              "color": "yellow",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-8-1-d8a8",
+              "color": "red",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-7-1-088c",
+              "color": "blue",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-1-1-24d2",
+              "color": "blue",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-5-0-192b",
+              "color": "yellow",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-5-1-1593",
+              "color": "blue",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "Dikkat et, 101 açmaya çok yakınım."
+        },
+        {
+          "id": "left",
+          "name": "Emre06",
+          "avatarKey": "emre",
+          "chips": 142300,
+          "tileCount": 9,
+          "openedType": "seri",
+          "openedPoints": 111,
+          "melds": [
+            {
+              "id": "m_38a7ba3df4",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-4-1-d651",
+                  "color": "red",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-5-0-5848",
+                  "color": "red",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-6-1-6cd1",
+                  "color": "red",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 15
+            },
+            {
+              "id": "m_1a3b3a2172",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-8-0-755f",
+                  "color": "red",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-9-1-ed74",
+                  "color": "red",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-10-0-3ac1",
+                  "color": "red",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 27
+            },
+            {
+              "id": "m_4eb4dcb64c",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-11-0-7957",
+                  "color": "yellow",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-12-0-04eb",
+                  "color": "yellow",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-13-0-152c",
+                  "color": "yellow",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 36
+            },
+            {
+              "id": "m_fb66f586a3",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "fake-joker-1-31ba",
+                  "color": "joker",
+                  "value": 0,
+                  "isJoker": false,
+                  "isFakeJoker": true
+                },
+                {
+                  "id": "black-11-0-7648",
+                  "color": "black",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-11-0-bc11",
+                  "color": "blue",
+                  "value": 11,
+                  "isJoker": true,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 33
+            }
+          ],
+          "hand": [
+            {
+              "id": "yellow-3-1-000b",
+              "color": "yellow",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-6-1-5086",
+              "color": "black",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-7-0-427f",
+              "color": "yellow",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-1-1-44ed",
+              "color": "black",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-7-1-6a03",
+              "color": "yellow",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-2-0-18a9",
+              "color": "black",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-1-0-c505",
+              "color": "red",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-6-0-c33d",
+              "color": "black",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-4-1-e2a1",
+              "color": "yellow",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "Güzel masa oldu, bol şans!"
+        },
+        {
+          "id": "right",
+          "name": "Derya34",
+          "avatarKey": "derya",
+          "chips": 168200,
+          "tileCount": 8,
+          "openedType": "seri",
+          "openedPoints": 112,
+          "melds": [
+            {
+              "id": "m_4440e52fe1",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-10-1-3dd4",
+                  "color": "red",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-11-1-aa49",
+                  "color": "red",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-12-1-9436",
+                  "color": "red",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 33
+            },
+            {
+              "id": "m_c0443e6dc2",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "blue-1-0-ea13",
+                  "color": "blue",
+                  "value": 1,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-2-1-1417",
+                  "color": "blue",
+                  "value": 2,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-3-0-aa7b",
+                  "color": "blue",
+                  "value": 3,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-4-1-f2e2",
+                  "color": "blue",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 10
+            },
+            {
+              "id": "m_3794b00034",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-12-1-27a3",
+                  "color": "black",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-12-1-cd62",
+                  "color": "blue",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-12-1-57f4",
+                  "color": "yellow",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 36
+            },
+            {
+              "id": "m_93e3238f6f",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-11-1-815f",
+                  "color": "yellow",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-11-0-cfd3",
+                  "color": "red",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-11-1-0194",
+                  "color": "blue",
+                  "value": 11,
+                  "isJoker": true,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 33
+            }
+          ],
+          "hand": [
+            {
+              "id": "black-3-1-5819",
+              "color": "black",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-1-0-14da",
+              "color": "black",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-4-0-e861",
+              "color": "red",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-2-1-e518",
+              "color": "yellow",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-4-0-24d9",
+              "color": "yellow",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-3-0-6b51",
+              "color": "black",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-2-1-2bb9",
+              "color": "black",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-2-1-23a7",
+              "color": "red",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "Bu elde şansım açık hissediyorum."
+        }
+      ],
+      "chat": [
+        {
+          "id": "msg_8d3e00053a",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "text": "Hoş geldin! Güzel bir 101 eli olsun.",
+          "createdAt": "2026-12-27T21:39:37.015Z"
+        },
+        {
+          "id": "msg_8f5413dd71",
+          "senderId": "left",
+          "senderName": "Emre06",
+          "text": "111 puan ile Seri Açtım!",
+          "createdAt": "2026-12-27T21:40:27.565Z"
+        },
+        {
+          "id": "msg_8e0f33497c",
+          "senderId": "right",
+          "senderName": "Derya34",
+          "text": "112 puan ile Seri Açtım!",
+          "createdAt": "2026-12-27T21:40:53.828Z"
+        },
+        {
+          "id": "msg_e54e611da0",
+          "senderId": "right",
+          "senderName": "Derya34",
+          "text": "Bu elde şansım açık hissediyorum.",
+          "createdAt": "2026-12-27T21:40:53.828Z"
+        },
+        {
+          "id": "msg_c5fb7e1b09",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "text": "Dikkat et, 101 açmaya çok yakınım.",
+          "createdAt": "2026-12-27T21:40:53.828Z"
+        },
+        {
+          "id": "msg_2be20cd609",
+          "senderId": "left",
+          "senderName": "Emre06",
+          "text": "Güzel masa oldu, bol şans!",
+          "createdAt": "2026-12-27T21:41:28.444Z"
+        }
+      ],
+      "statusMessage": "Deste bitti! En düşük puan (23) sende — 200 TL kazandın!",
+      "startedAt": "2026-12-27T21:39:37.015Z",
+      "updatedAt": "2026-12-27T21:41:56.799Z",
+      "usedFromWithdrawable": 0,
+      "winnerSeat": "player",
+      "payout": 200,
+      "withdrawableAdded": 40,
+      "payoutSettled": true
+    },
+    "okey_f78db875c6": {
+      "roundId": "okey_f78db875c6",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "idempotencyKey": "okey_1798409891621_eueqrtla",
+      "mode": "katlamali",
+      "turboStars": 2,
+      "entryBet": 150,
+      "pot": 750,
+      "firstPlacePrize": 600,
+      "secondPlacePrize": 150,
+      "quitPenaltyAmount": 150,
+      "minOpenPoints": 131,
+      "highestSeriOpened": 130,
+      "minOpenPairs": 5,
+      "highestCiftOpened": 0,
+      "status": "lost",
+      "phase": "discard",
+      "turnCount": 7,
+      "deck": [],
+      "gosterge": {
+        "id": "yellow-10-0-c952",
+        "color": "yellow",
+        "value": 10,
+        "isJoker": false,
+        "isFakeJoker": false
+      },
+      "okeyRef": {
+        "color": "yellow",
+        "value": 11
+      },
+      "discardPile": [
+        {
+          "id": "black-2-0-3014",
+          "color": "black",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-11-0-7cc3",
+          "color": "blue",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-3-0-1430",
+          "color": "yellow",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-12-1-5428",
+          "color": "yellow",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-3-1-684d",
+          "color": "yellow",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-5-0-33fe",
+          "color": "blue",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-8-1-55b1",
+          "color": "yellow",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-3-0-7cc1",
+          "color": "black",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-2-1-6a39",
+          "color": "black",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-7-0-6e9d",
+          "color": "red",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-7-0-aea2",
+          "color": "yellow",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-2-0-e207",
+          "color": "yellow",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-3-1-9f12",
+          "color": "black",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-7-1-a67c",
+          "color": "blue",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-7-0-5d5d",
+          "color": "blue",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-3-1-e126",
+          "color": "blue",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-4-0-6711",
+          "color": "yellow",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-5-0-ebcb",
+          "color": "yellow",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-4-1-794c",
+          "color": "blue",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-1-538a",
+          "color": "blue",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-12-0-0dd4",
+          "color": "black",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "hand": [
+        {
+          "id": "red-12-1-c69f",
+          "color": "red",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-8-1-b7ab",
+          "color": "red",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-10-0-3c38",
+          "color": "blue",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-12-0-660b",
+          "color": "yellow",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-1-0-3bce",
+          "color": "red",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-9-0-fbb7",
+          "color": "blue",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-12-0-d1e5",
+          "color": "blue",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-10-0-e7aa",
+          "color": "black",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-4-0-04c8",
+          "color": "blue",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-0-e487",
+          "color": "blue",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-5-0-3585",
+          "color": "red",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-10-1-d9f3",
+          "color": "black",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-5-1-1f14",
+          "color": "blue",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-11-0-709e",
+          "color": "black",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-2-1-046b",
+          "color": "red",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "fake-joker-0-70d4",
+          "color": "joker",
+          "value": 0,
+          "isJoker": false,
+          "isFakeJoker": true
+        },
+        {
+          "id": "red-4-1-31f9",
+          "color": "red",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-8-1-0092",
+          "color": "blue",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-6-1-be28",
+          "color": "blue",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-8-0-52a4",
+          "color": "blue",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-9-0-68eb",
+          "color": "red",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "playerOpenedType": "none",
+      "playerOpenedPoints": 0,
+      "playerMelds": [],
+      "opponents": [
+        {
+          "id": "top",
+          "name": "Gamze34",
+          "avatarKey": "gamze",
+          "isBot": true,
+          "chips": 197500,
+          "tileCount": 5,
+          "openedType": "seri",
+          "openedPoints": 130,
+          "melds": [
+            {
+              "id": "m_ad230451ea",
+              "ownerSeat": "top",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-10-1-c98d",
+                  "color": "red",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-11-0-5009",
+                  "color": "red",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-12-0-70f8",
+                  "color": "red",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 33
+            },
+            {
+              "id": "m_644ea6674c",
+              "ownerSeat": "top",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "blue-9-1-4c27",
+                  "color": "blue",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-10-1-a2d3",
+                  "color": "blue",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-11-1-3fdb",
+                  "color": "blue",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-12-1-c045",
+                  "color": "blue",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-13-1-07a0",
+                  "color": "blue",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-1-0-1b6e",
+                  "color": "blue",
+                  "value": 1,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 56
+            },
+            {
+              "id": "m_db974e0538",
+              "ownerSeat": "top",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-6-0-bbbd",
+                  "color": "black",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-7-0-d820",
+                  "color": "black",
+                  "value": 7,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-8-0-f32b",
+                  "color": "black",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-5-1-c08d",
+                  "color": "black",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-9-1-c127",
+                  "color": "black",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-4-1-37b8",
+                  "color": "black",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 39
+            },
+            {
+              "id": "m_4b39e550f4",
+              "ownerSeat": "top",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-6-1-5503",
+                  "color": "black",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-7-1-d344",
+                  "color": "black",
+                  "value": 7,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-8-1-bc50",
+                  "color": "black",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-5-0-2353",
+                  "color": "black",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-4-0-06b5",
+                  "color": "black",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 30
+            }
+          ],
+          "hand": [
+            {
+              "id": "yellow-1-0-7ca3",
+              "color": "yellow",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-1-1-7ac9",
+              "color": "yellow",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-2-1-fff7",
+              "color": "yellow",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-1-0-9d40",
+              "color": "black",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-0-5166",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "130 puan ile Seri Açtım!",
+          "thinkSeconds": 18,
+          "lastAction": "Desteden çekti"
+        },
+        {
+          "id": "left",
+          "name": "Emre06",
+          "avatarKey": "emre",
+          "isBot": true,
+          "chips": 142300,
+          "tileCount": 1,
+          "openedType": "seri",
+          "openedPoints": 129,
+          "melds": [
+            {
+              "id": "m_7f0e44323e",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-1-1-ae81",
+                  "color": "red",
+                  "value": 1,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-2-0-4ebd",
+                  "color": "red",
+                  "value": 2,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-3-0-7666",
+                  "color": "red",
+                  "value": 3,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-4-0-b72d",
+                  "color": "red",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 10
+            },
+            {
+              "id": "m_fed787a8ce",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-11-1-3091",
+                  "color": "black",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-12-1-0df0",
+                  "color": "black",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-13-1-fe8d",
+                  "color": "black",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-1-1-de51",
+                  "color": "black",
+                  "value": 1,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 37
+            },
+            {
+              "id": "m_5cb3b17ed1",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-9-1-1ff1",
+                  "color": "yellow",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-10-1-27bf",
+                  "color": "yellow",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "fake-joker-1-e9b7",
+                  "color": "joker",
+                  "value": 0,
+                  "isJoker": false,
+                  "isFakeJoker": true
+                },
+                {
+                  "id": "yellow-8-0-a500",
+                  "color": "yellow",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-7-1-b083",
+                  "color": "yellow",
+                  "value": 7,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-6-0-75e4",
+                  "color": "yellow",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-5-1-b73d",
+                  "color": "yellow",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-4-1-cbd9",
+                  "color": "yellow",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 60
+            },
+            {
+              "id": "m_51f4c8e4dc",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-6-1-9d16",
+                  "color": "yellow",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-6-0-86e1",
+                  "color": "blue",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-6-1-bcb8",
+                  "color": "red",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 18
+            },
+            {
+              "id": "m_39e5318f0a",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-13-0-46f9",
+                  "color": "yellow",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-13-1-661e",
+                  "color": "red",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-11-1-3319",
+                  "color": "yellow",
+                  "value": 11,
+                  "isJoker": true,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 39
+            }
+          ],
+          "hand": [
+            {
+              "id": "blue-1-1-2a46",
+              "color": "blue",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "thinkSeconds": 20,
+          "lastMessage": "129 puan ile Seri Açtım!",
+          "lastAction": "Desteden çekti · 1 taş işledi"
+        },
+        {
+          "id": "right",
+          "name": "Derya34",
+          "avatarKey": "derya",
+          "isBot": true,
+          "chips": 168200,
+          "tileCount": 1,
+          "openedType": "seri",
+          "openedPoints": 127,
+          "melds": [
+            {
+              "id": "m_80b7186f79",
+              "ownerSeat": "right",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-5-1-2cea",
+                  "color": "red",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-6-0-fb56",
+                  "color": "red",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-7-1-afb9",
+                  "color": "red",
+                  "value": 7,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-8-0-5d4e",
+                  "color": "red",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 26
+            },
+            {
+              "id": "m_ac7714767b",
+              "ownerSeat": "right",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-9-1-4582",
+                  "color": "red",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-10-0-1c6e",
+                  "color": "red",
+                  "value": 10,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-11-1-5476",
+                  "color": "red",
+                  "value": 11,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 30
+            },
+            {
+              "id": "m_1e640e1fb8",
+              "ownerSeat": "right",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "red-13-0-9de8",
+                  "color": "red",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-13-0-1b08",
+                  "color": "black",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-13-1-754d",
+                  "color": "yellow",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-13-0-b69e",
+                  "color": "blue",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 52
+            },
+            {
+              "id": "m_fb4fdfaed1",
+              "ownerSeat": "right",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-9-0-8820",
+                  "color": "yellow",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "black-9-0-19c1",
+                  "color": "black",
+                  "value": 9,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-11-0-2268",
+                  "color": "yellow",
+                  "value": 11,
+                  "isJoker": true,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 27
+            }
+          ],
+          "hand": [
+            {
+              "id": "red-3-1-c1c8",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "thinkSeconds": 16,
+          "lastMessage": "127 puan ile Seri Açtım!",
+          "lastAction": "Desteden çekti · 1 taş işledi"
+        }
+      ],
+      "chat": [
+        {
+          "id": "msg_6a1fa5751d",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "isBot": true,
+          "text": "Katlamalı 101 · 2★ Turbo masasına hoş geldin! Bol şans.",
+          "createdAt": "2026-12-27T22:18:12.625Z"
+        },
+        {
+          "id": "msg_3bcc4819c3",
+          "senderId": "right",
+          "senderName": "Derya34",
+          "isBot": true,
+          "text": "127 puan ile Seri Açtım!",
+          "createdAt": "2026-12-27T22:18:46.675Z"
+        },
+        {
+          "id": "msg_ab5f6a8a49",
+          "senderId": "left",
+          "senderName": "Emre06",
+          "isBot": true,
+          "text": "129 puan ile Seri Açtım!",
+          "createdAt": "2026-12-27T22:18:46.678Z"
+        },
+        {
+          "id": "msg_2ca24f931c",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "isBot": true,
+          "text": "130 puan ile Seri Açtım!",
+          "createdAt": "2026-12-27T22:19:42.505Z"
+        }
+      ],
+      "lastBotTurns": [],
+      "statusMessage": "Deste bitti. Masayı Emre06 kazandı.",
+      "seedHash": "71efcd0a62de91c4",
+      "startedAt": "2026-12-27T22:18:12.625Z",
+      "updatedAt": "2026-12-27T22:22:31.454Z",
+      "usedFromWithdrawable": 0,
+      "winnerSeat": "left",
+      "payout": 0
+    },
+    "okey_6739992c3e": {
+      "roundId": "okey_6739992c3e",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "idempotencyKey": "okey_1798410184446_gp7fpb1h",
+      "mode": "katlamasiz",
+      "turboStars": null,
+      "entryBet": 50,
+      "pot": 200,
+      "firstPlacePrize": 200,
+      "secondPlacePrize": 0,
+      "quitPenaltyAmount": 50,
+      "minOpenPoints": 101,
+      "highestSeriOpened": 0,
+      "minOpenPairs": 5,
+      "highestCiftOpened": 0,
+      "status": "active",
+      "phase": "discard",
+      "turnCount": 1,
+      "deck": [
+        {
+          "id": "yellow-5-0-9107",
+          "color": "yellow",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-11-1-20ca",
+          "color": "red",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-3-1-21df",
+          "color": "yellow",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-1-2922",
+          "color": "blue",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-2-0-0689",
+          "color": "black",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-6-1-eb56",
+          "color": "black",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-8-0-c636",
+          "color": "yellow",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-2-0-c0e0",
+          "color": "yellow",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-13-1-f757",
+          "color": "black",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-9-1-9c99",
+          "color": "red",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-11-0-07a6",
+          "color": "blue",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-8-1-1e29",
+          "color": "yellow",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-10-1-69df",
+          "color": "yellow",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-8-1-9912",
+          "color": "black",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-2-1-1977",
+          "color": "black",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-7-0-2bed",
+          "color": "black",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-7-0-235b",
+          "color": "red",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-8-0-4eff",
+          "color": "blue",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-5-1-0bb9",
+          "color": "black",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-11-0-ea3c",
+          "color": "yellow",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "gosterge": {
+        "id": "red-4-1-b755",
+        "color": "red",
+        "value": 4,
+        "isJoker": false,
+        "isFakeJoker": false
+      },
+      "okeyRef": {
+        "color": "red",
+        "value": 5
+      },
+      "discardPile": [],
+      "hand": [
+        {
+          "id": "black-10-0-d0c2",
+          "color": "black",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-6-1-566d",
+          "color": "blue",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-1-0-7fdc",
+          "color": "black",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "fake-joker-1-22be",
+          "color": "joker",
+          "value": 0,
+          "isJoker": false,
+          "isFakeJoker": true
+        },
+        {
+          "id": "yellow-11-1-3ea3",
+          "color": "yellow",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-5-1-bfee",
+          "color": "yellow",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-3-0-5155",
+          "color": "black",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-1-1-ef55",
+          "color": "red",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-7-1-330c",
+          "color": "blue",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-13-0-83a1",
+          "color": "black",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-2-0-c948",
+          "color": "red",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-8-1-9978",
+          "color": "blue",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-4-0-cda2",
+          "color": "black",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-12-0-8dd4",
+          "color": "yellow",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-7-0-abc0",
+          "color": "yellow",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-1-0-72b8",
+          "color": "yellow",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-2-1-f238",
+          "color": "yellow",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-5-1-3a7a",
+          "color": "blue",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-13-1-7973",
+          "color": "red",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-13-0-5562",
+          "color": "red",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-0-6346",
+          "color": "blue",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-4-0-1bc6",
+          "color": "blue",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "playerOpenedType": "none",
+      "playerOpenedPoints": 0,
+      "playerMelds": [],
+      "opponents": [
+        {
+          "id": "top",
+          "name": "Gamze34",
+          "avatarKey": "gamze",
+          "isBot": true,
+          "chips": 197500,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "yellow-1-1-72d2",
+              "color": "yellow",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-11-0-77ae",
+              "color": "red",
+              "value": 11,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-12-1-02f4",
+              "color": "black",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-6-1-e90b",
+              "color": "yellow",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-3-1-54da",
+              "color": "black",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-9-0-18f9",
+              "color": "red",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-9-1-15e4",
+              "color": "blue",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-7-1-ee83",
+              "color": "yellow",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-4-0-68ed",
+              "color": "red",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-1-0-74d3",
+              "color": "blue",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-10-1-087a",
+              "color": "red",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "fake-joker-0-280b",
+              "color": "joker",
+              "value": 0,
+              "isJoker": false,
+              "isFakeJoker": true
+            },
+            {
+              "id": "black-5-0-2ad9",
+              "color": "black",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-6-0-7d26",
+              "color": "black",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-10-0-b9e9",
+              "color": "red",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-7-0-9f87",
+              "color": "blue",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-3-0-d525",
+              "color": "yellow",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-1-0-9a5a",
+              "color": "red",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-13-0-c219",
+              "color": "blue",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-6-0-11ad",
+              "color": "blue",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-6-0-64ec",
+              "color": "yellow",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "Bol şans! (Bot)"
+        },
+        {
+          "id": "left",
+          "name": "Emre06",
+          "avatarKey": "emre",
+          "isBot": true,
+          "chips": 142300,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "yellow-13-0-b007",
+              "color": "yellow",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-11-1-4590",
+              "color": "blue",
+              "value": 11,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-12-1-28dc",
+              "color": "red",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-4-1-52bf",
+              "color": "blue",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-13-1-ddbe",
+              "color": "blue",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-1-30f0",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-1-073b",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-9-0-591a",
+              "color": "black",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-7-1-edfc",
+              "color": "black",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-0-3705",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-6-0-8116",
+              "color": "red",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-11-1-18cd",
+              "color": "black",
+              "value": 11,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-5-0-2af5",
+              "color": "blue",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-1-1-99e1",
+              "color": "black",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-9-1-46e5",
+              "color": "black",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-10-0-4fef",
+              "color": "blue",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-13-1-f269",
+              "color": "yellow",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-1-1-0f31",
+              "color": "blue",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-4-1-d37b",
+              "color": "yellow",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-4-0-1f3c",
+              "color": "yellow",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-8-1-00f3",
+              "color": "red",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ]
+        },
+        {
+          "id": "right",
+          "name": "Derya34",
+          "avatarKey": "derya",
+          "isBot": true,
+          "chips": 168200,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "red-12-0-a040",
+              "color": "red",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-9-1-6e79",
+              "color": "yellow",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-12-1-a5e7",
+              "color": "blue",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-2-1-3ce8",
+              "color": "red",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-10-0-45c1",
+              "color": "yellow",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-5-1-7a9d",
+              "color": "red",
+              "value": 5,
+              "isJoker": true,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-9-0-778f",
+              "color": "yellow",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-8-0-8d52",
+              "color": "black",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-8-0-0f4a",
+              "color": "red",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-7-1-ed10",
+              "color": "red",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-11-0-4be7",
+              "color": "black",
+              "value": 11,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-12-0-6f30",
+              "color": "black",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-9-0-0dc5",
+              "color": "blue",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-12-0-3cd6",
+              "color": "blue",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-5-0-f6a7",
+              "color": "red",
+              "value": 5,
+              "isJoker": true,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-10-1-1eeb",
+              "color": "black",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-0-1ec3",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-10-1-5bfb",
+              "color": "blue",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-12-1-69f0",
+              "color": "yellow",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-4-1-978e",
+              "color": "black",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-6-1-8547",
+              "color": "red",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ]
+        }
+      ],
+      "chat": [
+        {
+          "id": "msg_68ea3bc744",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "isBot": true,
+          "text": "Katlamasız 101 masasına hoş geldin! Bol şans.",
+          "createdAt": "2026-12-27T22:23:05.441Z"
+        }
+      ],
+      "lastBotTurns": [],
+      "statusMessage": "22 taş elinde! (Katlamasız 101) Seri/Çift açabilir veya bir taş atabilirsin.",
+      "seedHash": "49649c591616d541",
+      "startedAt": "2026-12-27T22:23:05.441Z",
+      "updatedAt": "2026-12-27T22:23:05.441Z",
+      "usedFromWithdrawable": 0
+    }
+  },
+  "referralRewards": [],
   "idempotencyKeys": {
     "dep_bfa77ae6-4917-49ae-a53d-b9acd035e9cc": {
       "actorId": "adm_0dc97b5fbb674f7b",
@@ -2553,6 +5437,41 @@
       "active": true,
       "totalSpins": 0
     },
+    "okey-101": {
+      "id": "okey-101",
+      "active": true,
+      "totalSpins": 3
+    },
+    "mini-horse-race": {
+      "id": "mini-horse-race",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mini-card-match": {
+      "id": "mini-card-match",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mini-rocket": {
+      "id": "mini-rocket",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mini-fruit-pop": {
+      "id": "mini-fruit-pop",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mini-memory": {
+      "id": "mini-memory",
+      "active": true,
+      "totalSpins": 0
+    },
+    "mini-lucky-wheel": {
+      "id": "mini-lucky-wheel",
+      "active": true,
+      "totalSpins": 0
+    },
     "bombing-fishing": {
       "id": "bombing-fishing",
       "active": true,
@@ -2586,7 +5505,7 @@
     "scratch-gold": {
       "id": "scratch-gold",
       "active": true,
-      "totalSpins": 0
+      "totalSpins": 10
     },
     "scratch-emerald": {
       "id": "scratch-emerald",

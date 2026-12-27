@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { GAME_MAP, SLOT_GAMES } from './src/shared/gamesCatalog.ts';
@@ -98,6 +99,7 @@ import {
   buildClearSessionCookieHeader,
   buildSessionCookieHeader,
   generateOtpCode,
+  generateTemporaryPassword,
   hashOtpCode,
   isTrustedCookieMutationOrigin,
   isValidEmail,
@@ -105,8 +107,15 @@ import {
   maskPhoneE164,
   normalizePhoneE164,
   parseCookies,
+  validatePasswordStrength,
   verifyOtpCode,
 } from './server/authUtils.ts';
+import {
+  TEMP_PASSWORD_TTL_MS,
+  canEvaluateTempPassword,
+  isLoginLocked,
+  registerFailedLoginAttempt,
+} from './server/authSecurity.ts';
 import {
   SmsNotConfiguredError,
   getSmsStatus,
@@ -393,6 +402,22 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
   if (user.status === 'suspended' || user.status === 'banned') {
     res.status(403).json({ error: user.restrictionReason || 'Hesabınız yönetici tarafından kısıtlanmıştır.' });
     return;
+  }
+  if (user.mustChangePassword) {
+    const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
+    const allowedWhileMustChange =
+      cleanPath === '/api/me' ||
+      cleanPath === '/api/me/change-password' ||
+      cleanPath === '/api/auth/logout' ||
+      cleanPath === '/api/auth/refresh' ||
+      cleanPath === '/api/bootstrap';
+    if (!allowedWhileMustChange) {
+      res.status(403).json({
+        error: 'Geçici şifre ile giriş yaptınız. Devam etmek için önce yeni şifrenizi belirlemelisiniz.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+      return;
+    }
   }
   user.lastActiveAt = new Date().toISOString();
   req.user = user;
@@ -1368,6 +1393,203 @@ app.post('/api/auth/phone/verify-register', rateLimit('sms-verify', 15, 15 * 60 
   }
 });
 
+// Direct Phone Registration (NO SMS code, NO Email required)
+app.post('/api/auth/register-phone', rateLimit('register-phone', 20, 15 * 60 * 1000), async (req, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+  const rawPasswordConfirm =
+    typeof req.body?.passwordConfirm === 'string' ? req.body.passwordConfirm : '';
+  const rawReferralCode = normalizeReferralCode(req.body?.referralCode);
+  const avatarUrl = sanitizeAvatar(req.body?.avatarUrl);
+
+  const phoneE164 = normalizePhoneE164(rawPhone);
+  if (!phoneE164) {
+    res.status(400).json({ error: 'Geçerli bir telefon numarası girin (ör. 05XX XXX XX XX).' });
+    return;
+  }
+  if (!isValidUsername(rawUsername)) {
+    res.status(400).json({
+      error: 'Kullanıcı adı 3-24 karakter olmalı ve yalnızca harf, rakam veya alt çizgi içermelidir.',
+    });
+    return;
+  }
+  const pwCheck = validatePasswordStrength(rawPassword);
+  if (!pwCheck.ok) {
+    res.status(400).json({ error: pwCheck.error ?? 'Geçersiz şifre.' });
+    return;
+  }
+  if (rawPassword !== rawPasswordConfirm) {
+    res.status(400).json({ error: 'Şifre ve şifre tekrarı birbiriyle eşleşmiyor.' });
+    return;
+  }
+
+  try {
+    const result = await withDbWrite((db) => {
+      const usernameLower = rawUsername.toLowerCase();
+      if (db.users.some((u) => u.phoneE164 === phoneE164)) {
+        return {
+          error: 'Bu telefon numarası zaten başka bir hesapta kayıtlı.' as const,
+          code: 'PHONE_ALREADY_EXISTS' as const,
+          status: 409,
+        };
+      }
+      if (db.users.some((u) => u.usernameLower === usernameLower)) {
+        return {
+          error: 'Bu kullanıcı adı zaten kullanılıyor.' as const,
+          code: 'USERNAME_ALREADY_EXISTS' as const,
+          status: 409,
+        };
+      }
+      const syntheticEmail = `${phoneE164.replace(/\+/g, '')}@phone.royalora.local`;
+      const emailLower = syntheticEmail.toLowerCase();
+
+      const conflict = checkRegistrationConflicts(db.users, {
+        usernameLower,
+        emailLower,
+        phoneE164,
+      });
+      if (!conflict.ok) {
+        return { error: conflict.error ?? 'Bu bilgilerle zaten kayıtlı bir hesap var.' as const, status: 409 };
+      }
+
+      const now = new Date().toISOString();
+      const { hash, salt } = hashPassword(rawPassword);
+      const welcomeAmount = Math.max(0, Math.round(db.settings.welcomeChips));
+      const newUserId = newId('usr');
+      const user: StoredUser = {
+        id: newUserId,
+        username: rawUsername,
+        usernameLower,
+        email: '',
+        emailLower,
+        emailVerified: false,
+        phone: maskPhoneE164(phoneE164),
+        phoneE164,
+        phoneVerified: false, // SMS verification is disabled; NEVER mark phone ownership verified!
+        passwordHash: hash,
+        passwordSalt: salt,
+        tempPasswordHash: null,
+        tempPasswordSalt: null,
+        tempPasswordExpiresAt: null,
+        tempPasswordUsed: false,
+        mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastPasswordChangedAt: now,
+        avatarUrl,
+        role: 'user',
+        status: 'active',
+        chips: welcomeAmount,
+        withdrawableBalance: 0,
+        payoutProfile: null,
+        referralCode: generateReferralCode(newUserId),
+        referredByUserId: null,
+        referralCount: 0,
+        referralEarnedChips: 0,
+        favorites: [],
+        createdAt: now,
+        lastActiveAt: now,
+        lastDailyBonusAt: null,
+        totalSpins: 0,
+        totalWon: 0,
+        totalWagered: 0,
+        biggestWin: 0,
+      };
+      db.users.push(user);
+
+      const welcomeTx: ChipTransaction | null =
+        welcomeAmount > 0
+          ? {
+              id: newId('tx'),
+              userId: user.id,
+              type: 'welcome',
+              amount: welcomeAmount,
+              balanceAfter: user.chips,
+              description: `Yeni üye hoş geldin bonusu (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
+              createdAt: now,
+            }
+          : null;
+      if (welcomeTx) {
+        db.transactions.push(welcomeTx);
+      }
+
+      let referrerUser: StoredUser | null = null;
+      let referralTx: ChipTransaction | null = null;
+      if (rawReferralCode) {
+        const candidateReferrer =
+          db.users.find((u) => u.referralCode && u.referralCode.toUpperCase() === rawReferralCode) ?? null;
+        const refCheck = checkReferralEligibility({
+          newUserId: user.id,
+          newUserStatus: user.status,
+          referrer: candidateReferrer,
+          existingRewards: db.referralRewards,
+          rewardAmount: DEFAULT_REFERRAL_REWARD_CHIPS,
+        });
+        if (candidateReferrer && refCheck.eligible && refCheck.amount > 0) {
+          user.referredByUserId = candidateReferrer.id;
+          candidateReferrer.chips += refCheck.amount;
+          candidateReferrer.referralCount = (candidateReferrer.referralCount ?? 0) + 1;
+          candidateReferrer.referralEarnedChips =
+            (candidateReferrer.referralEarnedChips ?? 0) + refCheck.amount;
+          const refTxId = newId('tx');
+          db.referralRewards.push({
+            id: newId('ref'),
+            referrerUserId: candidateReferrer.id,
+            referrerUsername: candidateReferrer.username,
+            inviteeUserId: user.id,
+            inviteeUsername: user.username,
+            referralCode: candidateReferrer.referralCode ?? rawReferralCode,
+            amount: refCheck.amount,
+            txId: refTxId,
+            createdAt: now,
+          });
+          referralTx = {
+            id: refTxId,
+            userId: candidateReferrer.id,
+            type: 'referral_bonus',
+            amount: refCheck.amount,
+            balanceAfter: candidateReferrer.chips,
+            description: `Davet ödülü: ${user.username} katıldı (+${refCheck.amount} TL)`,
+            createdAt: now,
+          };
+          db.transactions.push(referralTx);
+          referrerUser = candidateReferrer;
+        }
+      }
+
+      return { user, token: signSessionToken(user), welcomeTx, referrerUser, referralTx };
+    });
+
+    if ('error' in result) {
+      res.status(result.status ?? 400).json({ error: result.error });
+      return;
+    }
+
+    if (isPostgresConnected()) {
+      const saved = await syncUserToPostgres(result.user);
+      if (!saved) {
+        res.status(500).json({ error: 'Kayıt veritabanına kaydedilemedi. Lütfen tekrar deneyin.' });
+        return;
+      }
+      if (result.welcomeTx) await syncTransactionToPostgres(result.welcomeTx);
+      if (result.referrerUser) await syncUserToPostgres(result.referrerUser);
+      if (result.referralTx) await syncTransactionToPostgres(result.referralTx);
+      const parsed = verifySessionToken(result.token);
+      if (parsed?.jti) await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+    }
+
+    setSessionCookie(res, result.token, req);
+    res.status(201).json({
+      token: result.token,
+      user: toPublicUser(result.user),
+    });
+  } catch {
+    res.status(500).json({ error: 'Kayıt işlemi sırasında veritabanı hatası oluştu.' });
+  }
+});
+
 app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, res) => {
   const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
   const identifierLower = rawIdentifier.toLowerCase();
@@ -1375,16 +1597,16 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
   if (!rawIdentifier || !password) {
-    res.status(400).json({ error: 'Kullanıcı adı, e-posta veya telefon numarası ve şifre gereklidir.' });
+    res.status(400).json({ error: 'Telefon numarası veya kullanıcı adı ve şifre gereklidir.' });
     return;
   }
 
   const db = loadDb();
   let user = db.users.find(
     (u) =>
-      u.emailLower === identifierLower ||
+      (phoneLookup && u.phoneE164 === phoneLookup) ||
       u.usernameLower === identifierLower ||
-      (phoneLookup && u.phoneE164 === phoneLookup)
+      (u.emailLower && u.emailLower === identifierLower)
   );
   if (!user && isPostgresConnected()) {
     const fetched = await findUserInPostgresByIdentifier(identifierLower, phoneLookup);
@@ -1395,13 +1617,78 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
       user = fetched;
     }
   }
-  if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
-    res.status(401).json({ error: 'Kullanıcı bilgileri veya şifre hatalı.' });
+  if (!user) {
+    res.status(401).json({ error: 'Telefon numarası, kullanıcı adı veya şifre hatalı.' });
     return;
   }
+
+  // Brute-force lockout check
+  const lockState = isLoginLocked(user);
+  if (lockState.locked) {
+    const mins = Math.max(1, Math.ceil(lockState.remainingSec / 60));
+    res.status(429).json({
+      error: `Çok fazla hatalı şifre denemesi. Güvenlik için hesabınız ${mins} dakika geçici olarak kilitlendi.`,
+      code: 'ACCOUNT_TEMP_LOCKED',
+      remainingMs: lockState.remainingMs,
+    });
+    return;
+  }
+
+  const matchesPrimary = verifyPassword(password, user.passwordHash, user.passwordSalt);
+  let matchedTemp = false;
+  let tempExpiredOrUsed: 'expired' | 'used' | null = null;
+  if (!matchesPrimary) {
+    const tempCheck = canEvaluateTempPassword(user);
+    if (tempCheck.usable && user.tempPasswordHash && user.tempPasswordSalt) {
+      matchedTemp = verifyPassword(password, user.tempPasswordHash, user.tempPasswordSalt);
+    } else if (tempCheck.reason === 'expired' || tempCheck.reason === 'used') {
+      // Only mention temp status if this wasn't a normal password attempt with no temp set
+      if (user.tempPasswordHash && user.tempPasswordSalt) {
+        tempExpiredOrUsed = tempCheck.reason;
+      }
+    }
+  }
+
+  if (!matchesPrimary && !matchedTemp) {
+    const updatedLock = await withDbWrite((d) => {
+      const found = d.users.find((u) => u.id === user!.id);
+      if (!found) return null;
+      const next = registerFailedLoginAttempt(found);
+      found.failedLoginAttempts = next.failedLoginAttempts;
+      found.lockedUntil = next.lockedUntil;
+      return { user: found, next };
+    });
+    if (updatedLock && isPostgresConnected()) {
+      await syncUserToPostgres(updatedLock.user);
+    }
+    if (updatedLock?.next.lockedNow) {
+      res.status(429).json({
+        error: 'Çok fazla hatalı şifre denemesi. Güvenlik için hesabınız 10 dakika geçici olarak kilitlendi.',
+        code: 'ACCOUNT_TEMP_LOCKED',
+      });
+      return;
+    }
+    if (tempExpiredOrUsed === 'expired') {
+      res.status(401).json({ error: 'Geçici şifrenizin süresi dolmuş. Yöneticiden yeni geçici şifre isteyin.' });
+      return;
+    }
+    if (tempExpiredOrUsed === 'used') {
+      res.status(401).json({ error: 'Bu geçici şifre daha önce kullanıldı. Yeni şifrenizle giriş yapın.' });
+      return;
+    }
+    const attemptsLeft = Math.max(0, 5 - (updatedLock?.next.failedLoginAttempts ?? 0));
+    res.status(401).json({
+      error:
+        attemptsLeft > 0 && attemptsLeft <= 2
+          ? `Şifre hatalı. ${attemptsLeft} deneme hakkınız kaldı.`
+          : 'Telefon numarası, kullanıcı adı veya şifre hatalı.',
+    });
+    return;
+  }
+
   if (user.status === 'pending_verification') {
     res.status(403).json({
-      error: 'E-posta adresiniz henüz doğrulanmadı. Lütfen doğrulama kodunu onaylayın.',
+      error: 'Hesabınız henüz doğrulanmadı.',
       status: user.status,
       canAppeal: false,
     });
@@ -1423,20 +1710,38 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
     return;
   }
 
-  await withDbWrite((d) => {
+  const nowIso = new Date().toISOString();
+  const savedUser = await withDbWrite((d) => {
     const found = d.users.find((u) => u.id === user!.id);
-    if (found) found.lastActiveAt = new Date().toISOString();
+    if (!found) return null;
+    found.lastActiveAt = nowIso;
+    found.failedLoginAttempts = 0;
+    found.lockedUntil = null;
+    if (matchedTemp) {
+      // Single-use temporary password consumed immediately; force password change!
+      found.tempPasswordUsed = true;
+      found.tempPasswordHash = null;
+      found.tempPasswordSalt = null;
+      found.tempPasswordExpiresAt = null;
+      found.mustChangePassword = true;
+    }
+    return found;
   });
+  const activeUser = savedUser ?? user;
+  if (isPostgresConnected()) {
+    await syncUserToPostgres(activeUser);
+  }
 
-  const token = signSessionToken(user);
+  const token = signSessionToken(activeUser);
   const parsed = verifySessionToken(token);
   if (parsed?.jti && isPostgresConnected()) {
-    await syncSessionToPostgres(parsed.jti, user.id, parsed.exp);
+    await syncSessionToPostgres(parsed.jti, activeUser.id, parsed.exp);
   }
   setSessionCookie(res, token, req);
   res.json({
     token,
-    user: toPublicUser(user),
+    user: toPublicUser(activeUser),
+    mustChangePassword: Boolean(activeUser.mustChangePassword),
   });
 });
 
@@ -1661,23 +1966,66 @@ app.patch('/api/me/profile', requireAuth, async (req: AuthedRequest, res) => {
   const userId = req.user!.id;
   const rawAvatar = req.body?.avatarUrl;
   const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : undefined;
+  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : undefined;
 
-  if (rawUsername !== undefined && !/^[a-zA-Z0-9_ğüşöçıİĞÜŞÖÇ]{3,24}$/.test(rawUsername)) {
+  if (rawUsername !== undefined && !isValidUsername(rawUsername)) {
     res.status(400).json({ error: 'Kullanıcı adı 3-24 karakter olmalı ve özel karakter içermemelidir.' });
     return;
   }
 
+  let normalizedPhone: string | null | undefined;
+  if (rawPhone !== undefined) {
+    if (rawPhone === '') {
+      normalizedPhone = undefined;
+    } else {
+      const parsed = normalizePhoneE164(rawPhone);
+      if (!parsed) {
+        res.status(400).json({ error: 'Geçerli bir telefon numarası girin (ör. 05XX XXX XX XX).' });
+        return;
+      }
+      normalizedPhone = parsed;
+    }
+  }
+
   const result = await withDbWrite((db) => {
     const user = db.users.find((u) => u.id === userId);
-    if (!user) return { error: 'Kullanıcı bulunamadı.' as const };
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
 
     if (rawUsername && rawUsername.toLowerCase() !== user.usernameLower) {
-      if (db.users.some((u) => u.usernameLower === rawUsername.toLowerCase() && u.id !== userId)) {
-        return { error: 'Bu kullanıcı adı başka bir üyede kayıtlı.' as const };
+      const collision = db.users.find((u) => u.usernameLower === rawUsername.toLowerCase() && u.id !== userId);
+      if (collision) {
+        return {
+          error:
+            collision.role === 'admin'
+              ? 'Bu kullanıcı adı korumalı yönetici hesabına aittir.'
+              : ('Bu kullanıcı adı başka bir üyede kayıtlı.' as const),
+          status: 409,
+        };
       }
       user.username = rawUsername;
       user.usernameLower = rawUsername.toLowerCase();
     }
+
+    if (normalizedPhone !== undefined && normalizedPhone !== user.phoneE164) {
+      const phoneCollision = db.users.find((u) => u.phoneE164 === normalizedPhone && u.id !== userId);
+      if (phoneCollision) {
+        return {
+          error:
+            phoneCollision.role === 'admin'
+              ? 'Bu telefon numarası korumalı yönetici hesabına aittir.'
+              : ('Bu telefon numarası başka bir hesapta kayıtlı.' as const),
+          status: 409,
+        };
+      }
+      user.phoneE164 = normalizedPhone;
+      user.phone = normalizedPhone ? maskPhoneE164(normalizedPhone) : null;
+      if (!user.email && user.emailLower.endsWith('@phone.royalora.local') && normalizedPhone) {
+        user.emailLower = `${normalizedPhone.replace(/\+/g, '')}@phone.royalora.local`;
+      }
+      // SMS verification is disabled; NEVER mark changed phone ownership as verified!
+      user.phoneVerified = false;
+    }
+
     if (rawAvatar !== undefined) {
       user.avatarUrl = sanitizeAvatar(rawAvatar);
     }
@@ -1686,7 +2034,7 @@ app.patch('/api/me/profile', requireAuth, async (req: AuthedRequest, res) => {
   });
 
   if ('error' in result) {
-    res.status(400).json({ error: result.error });
+    res.status(result.status ?? 400).json({ error: result.error });
     return;
   }
   if (isPostgresConnected()) {
@@ -1697,6 +2045,78 @@ app.patch('/api/me/profile', requireAuth, async (req: AuthedRequest, res) => {
     }
   }
   res.json({ user: toPublicUser(result.user) });
+});
+
+app.post('/api/me/change-password', requireAuth, async (req: AuthedRequest, res) => {
+  const userId = req.user!.id;
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  const newPasswordConfirm =
+    typeof req.body?.newPasswordConfirm === 'string' ? req.body.newPasswordConfirm : '';
+
+  const pwCheck = validatePasswordStrength(newPassword);
+  if (!pwCheck.ok) {
+    res.status(400).json({ error: pwCheck.error ?? 'Yeni şifre en az 6 karakter olmalıdır.' });
+    return;
+  }
+  if (newPassword !== newPasswordConfirm) {
+    res.status(400).json({ error: 'Yeni şifre ve tekrarı eşleşmiyor.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const result = await withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    if (!user) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    const isForcedTempChange = Boolean(user.mustChangePassword);
+    if (!isForcedTempChange) {
+      if (!currentPassword || !verifyPassword(currentPassword, user.passwordHash, user.passwordSalt)) {
+        return { error: 'Mevcut şifreniz hatalı.' as const, status: 401 };
+      }
+    }
+
+    const { hash, salt } = hashPassword(newPassword);
+    user.passwordHash = hash;
+    user.passwordSalt = salt;
+    user.tempPasswordHash = null;
+    user.tempPasswordSalt = null;
+    user.tempPasswordExpiresAt = null;
+    user.tempPasswordUsed = true;
+    user.mustChangePassword = false;
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
+    user.passwordResetAt = nowIso;
+    user.lastPasswordChangedAt = nowIso;
+    user.lastActiveAt = nowIso;
+    return { user };
+  });
+
+  if ('error' in result) {
+    res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(result.user);
+    if (!saved) {
+      res.status(500).json({ error: 'Şifre değişikliği veritabanına kaydedilemedi.' });
+      return;
+    }
+  }
+
+  // Issue fresh token valid after passwordResetAt
+  const freshToken = signSessionToken(result.user);
+  const parsed = verifySessionToken(freshToken);
+  if (parsed?.jti && isPostgresConnected()) {
+    await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+  }
+  setSessionCookie(res, freshToken, req);
+  res.json({
+    ok: true,
+    token: freshToken,
+    user: toPublicUser(result.user),
+    message: 'Şifreniz başarıyla güncellendi.',
+  });
 });
 
 app.post('/api/me/favorites/:gameId', requireAuth, async (req: AuthedRequest, res) => {
@@ -3916,6 +4336,7 @@ app.post('/api/okey/start', requireAuth, async (req: AuthedRequest, res) => {
       mode,
       turboStars,
       idempotencyKey,
+      excludeNames: db.users.map((u) => u.username),
     });
     round.usedFromWithdrawable = spent.fromWithdrawable;
     if (spent.fromWithdrawable > 0) {
@@ -4501,6 +4922,71 @@ app.post('/api/admin/users/:userId/chips', requireAdmin, async (req: AuthedReque
     return;
   }
   res.json(result);
+});
+
+// Admin one-time temporary password reset (never stores/logs plaintext, 24h TTL, single-use, forced change)
+app.post('/api/admin/users/:userId/reset-password', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const targetId = req.params.userId;
+  const admin = req.user!;
+  const tempPassword = generateTemporaryPassword(10);
+  const expiresAtIso = new Date(Date.now() + TEMP_PASSWORD_TTL_MS).toISOString();
+  const nowIso = new Date().toISOString();
+
+  const result = await withDbWrite((db) => {
+    const target = db.users.find((u) => u.id === targetId);
+    if (!target) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+    if (target.role === 'admin' && target.id !== admin.id) {
+      return { error: 'Diğer yönetici hesaplarının şifresi bu araçla sıfırlanamaz.' as const, status: 403 };
+    }
+    if (target.role === 'admin' && target.id === admin.id) {
+      return { error: 'Kendi yönetici şifrenizi Profil → Şifre Değiştir alanından güncelleyin.' as const, status: 400 };
+    }
+
+    const { hash, salt } = hashPassword(tempPassword);
+    target.tempPasswordHash = hash;
+    target.tempPasswordSalt = salt;
+    target.tempPasswordExpiresAt = expiresAtIso;
+    target.tempPasswordUsed = false;
+    target.mustChangePassword = true;
+    target.failedLoginAttempts = 0;
+    target.lockedUntil = null;
+    // Invalidate any previously issued sessions for security
+    target.passwordResetAt = nowIso;
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: admin.id,
+      adminName: admin.username,
+      action: 'admin_temp_password_issued',
+      targetId: target.id,
+      targetName: target.username,
+      // NEVER log plaintext temporary password!
+      note: `Tek kullanımlık geçici şifre oluşturuldu (Son geçerlilik: ${expiresAtIso}).`,
+      createdAt: nowIso,
+    };
+    db.adminAuditLogs.push(log);
+    return { target, log };
+  });
+
+  if ('error' in result) {
+    res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(result.target);
+    if (!saved) {
+      res.status(500).json({ error: 'Geçici şifre veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncAuditLogToPostgres(result.log);
+  }
+  res.json({
+    tempPassword,
+    expiresAt: expiresAtIso,
+    user: toPublicUser(result.target),
+    message: 'Tek kullanımlık geçici şifre oluşturuldu. Lütfen bu şifreyi üyeye güvenli şekilde iletin (yalnızca bir kez gösterilir).',
+  });
 });
 
 // -------------------- Admin Seller Management (Max 3 Sellers) --------------------
@@ -5932,9 +6418,16 @@ async function startServer() {
     );
   }
 
+  const httpServer = http.createServer(app);
+
   if (!isProduction) {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+        hmr: hmrDisabled ? false : { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -5951,7 +6444,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`BARONBET sunucusu http://localhost:${PORT} adresinde çalışıyor`);
   });
 }

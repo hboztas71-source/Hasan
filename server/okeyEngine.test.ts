@@ -80,17 +80,32 @@ test('Turbo star prize pools scale monotonically from 1 to 6 stars', () => {
   assert.equal(computeTablePrizes(100, 6).pot, 1200);
 });
 
-test('discard + real Bot turn loop uses 15-20s think range and leaves discard ready', () => {
+test('discard + real Bot turn loop uses 10-15s think range, distinct play styles, natural names, and leaves discard ready', () => {
   const rng = makeRng(1337);
-  const round = createOkeyRound('u1', 100, rng);
+  const excludeNames = ['Gamze', 'Emre', 'Derya', 'Hboztas39', 'TestOyuncu1'];
+  const round = createOkeyRound('u1', 100, rng, { excludeNames });
+  assert.equal(BOT_THINK_MIN_SEC, 10);
+  assert.equal(BOT_THINK_MAX_SEC, 15);
+  const styles = new Set(round.opponents.map((o) => o.playStyle));
+  assert.equal(styles.size, 3);
+  const oppNames = round.opponents.map((o) => o.name);
+  assert.equal(new Set(oppNames).size, 3);
+  for (const n of oppNames) {
+    assert.equal(excludeNames.includes(n), false);
+    assert.equal(/bot/i.test(n), false);
+  }
   const out = discardOkeyTile(round, round.hand[0].id, rng);
   assert.equal(out.ok, true);
   assert.equal(round.phase, 'draw');
   assert.equal(round.turnCount, 2);
   assert.equal(round.lastBotTurns.length, 3);
+  // Each seat plays exactly once per cycle (no consecutive same-bot turns)
+  const seats = round.lastBotTurns.map((bt) => bt.seatId);
+  assert.equal(new Set(seats).size, 3);
   for (const bt of round.lastBotTurns) {
     assert.equal(bt.isBot, true);
     assert.ok(bt.thinkSeconds >= BOT_THINK_MIN_SEC && bt.thinkSeconds <= BOT_THINK_MAX_SEC);
+    assert.equal(/\[bot\]|\(bot\)/i.test(bt.actionText), false);
   }
   const drawn = drawOkeyTile(round, 'discard');
   assert.equal(drawn.ok, true);

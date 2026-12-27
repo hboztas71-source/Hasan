@@ -20,6 +20,8 @@ import {
   Database,
   Mail,
   Send,
+  KeyRound,
+  Copy,
 } from 'lucide-react';
 import { SLOT_GAMES } from '../shared/gamesCatalog.ts';
 import type {
@@ -80,6 +82,14 @@ export function AdminPanel({
   const [search, setSearch] = useState('');
   const [chipDrafts, setChipDrafts] = useState<Record<string, string>>({});
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>({});
+  const [resetPwBusyId, setResetPwBusyId] = useState<string | null>(null);
+  const [issuedTempPw, setIssuedTempPw] = useState<{
+    username: string;
+    phone?: string;
+    tempPassword: string;
+    expiresAt: string;
+  } | null>(null);
+  const [tempPwCopied, setTempPwCopied] = useState(false);
 
   // Seller management states (max 3 sellers)
   const [newSellerUsername, setNewSellerUsername] = useState('');
@@ -383,6 +393,10 @@ export function AdminPanel({
 
   const handleToggleUserStatus = async (target: UserPublic) => {
     setError(null);
+    if (target.role === 'admin') {
+      setError('Yönetici hesabı askıya alınamaz.');
+      return;
+    }
     const next = target.status === 'active' ? 'suspended' : 'active';
     try {
       await api.setUserStatus(target.id, next);
@@ -391,6 +405,47 @@ export function AdminPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Durum değiştirilemedi.');
     }
+  };
+
+  const handleIssueTempPassword = async (target: UserPublic) => {
+    if (target.role === 'admin') {
+      setError('Yönetici hesabı için geçici şifre oluşturulamaz.');
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    setResetPwBusyId(target.id);
+    try {
+      const res = await api.adminResetUserPassword(target.id);
+      setTempPwCopied(false);
+      setIssuedTempPw({
+        username: res.user.username,
+        phone: res.user.phone ?? undefined,
+        tempPassword: res.tempPassword,
+        expiresAt: res.expiresAt,
+      });
+      setNotice(`${res.user.username} için tek kullanımlık geçici şifre oluşturuldu.`);
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Geçici şifre oluşturulamadı.');
+    } finally {
+      setResetPwBusyId(null);
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    if (!issuedTempPw) return;
+    try {
+      await navigator.clipboard.writeText(issuedTempPw.tempPassword);
+      setTempPwCopied(true);
+    } catch {
+      setError('Panoya kopyalanamadı, lütfen şifreyi elle seçip kopyalayın.');
+    }
+  };
+
+  const closeTempPasswordModal = () => {
+    setIssuedTempPw(null);
+    setTempPwCopied(false);
   };
 
   const handleToggleGame = async (gameId: string, active: boolean) => {
@@ -574,7 +629,17 @@ export function AdminPanel({
   const filteredUsers = (overview?.users ?? []).filter((u) => {
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    const digitsOnly = q.replace(/\D/g, '');
+    const phoneMatch = Boolean(
+      u.phone &&
+        (u.phone.toLowerCase().includes(q) ||
+          (digitsOnly.length >= 3 && u.phone.replace(/\D/g, '').includes(digitsOnly)))
+    );
+    return (
+      u.username.toLowerCase().includes(q) ||
+      (u.email ?? '').toLowerCase().includes(q) ||
+      phoneMatch
+    );
   });
 
   return (
@@ -866,7 +931,7 @@ export function AdminPanel({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Kullanıcı ara..."
+                placeholder="Telefon, kullanıcı adı veya e-posta..."
                 className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
               />
             </div>
@@ -890,8 +955,25 @@ export function AdminPanel({
                       <span className={`text-xs font-medium ${u.status === 'active' ? 'text-[#4ade80]' : 'text-[#fb7185]'}`}>
                         {u.status === 'active' ? 'Aktif' : 'Askıda'}
                       </span>
+                      {u.hasTempPasswordActive && (
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                          Geçici şifre aktif
+                        </span>
+                      )}
+                      {u.mustChangePassword && (
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-rose-200">
+                          Şifre değişimi zorunlu
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-[#94a3b8] truncate">{u.email}</p>
+                    <p className="text-xs text-[#94a3b8] truncate">
+                      {u.phone ? (
+                        <span className="font-mono-num text-[#e2e8f0]">{u.phone}</span>
+                      ) : (
+                        <span className="text-[#64748b]">Telefon yok</span>
+                      )}
+                      {u.email ? ` · ${u.email}` : ''}
+                    </p>
                     <p className="text-xs font-mono-num text-[#f5c542] mt-0.5">
                       {u.role === 'seller' ? 'Çip Stoğu' : 'Bakiye'}: {(u.role === 'seller' ? (u.chipStock ?? u.chips) : u.chips).toLocaleString('tr-TR')} TL
                       {u.role === 'user' && (
@@ -921,30 +1003,42 @@ export function AdminPanel({
                   />
                   <button
                     onClick={() => void handleAdjustChips(u, 1)}
-                    className="min-h-[38px] px-3 rounded-lg bg-[#16a34a]/20 border border-[#22c55e]/50 text-[#bbf7d0] text-xs font-semibold flex items-center gap-1 hover:bg-[#16a34a]/30"
+                    className="min-h-[38px] px-3 rounded-lg bg-[#16a34a]/20 border border-[#22c55e]/50 text-[#bbf7d0] text-xs font-semibold flex items-center gap-1 hover:bg-[#16a34a]/30 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Ekle
                   </button>
                   <button
                     onClick={() => void handleAdjustChips(u, -1)}
-                    className="min-h-[38px] px-3 rounded-lg bg-[#d97706]/20 border border-[#f59e0b]/50 text-[#fde68a] text-xs font-semibold flex items-center gap-1 hover:bg-[#d97706]/30"
+                    className="min-h-[38px] px-3 rounded-lg bg-[#d97706]/20 border border-[#f59e0b]/50 text-[#fde68a] text-xs font-semibold flex items-center gap-1 hover:bg-[#d97706]/30 cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                     Düşür
                   </button>
-                  {u.id !== user.id && (
-                    <button
-                      onClick={() => void handleToggleUserStatus(u)}
-                      className={`min-h-[38px] px-3 rounded-lg border text-xs font-semibold flex items-center gap-1 ${
-                        u.status === 'active'
-                          ? 'bg-[#dc2626]/15 border-[#ef4444]/40 text-[#fecaca]'
-                          : 'bg-[#16a34a]/15 border-[#22c55e]/40 text-[#bbf7d0]'
-                      }`}
-                    >
-                      {u.status === 'active' ? <Ban className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                      {u.status === 'active' ? 'Askıya Al' : 'Aktifleştir'}
-                    </button>
+                  {u.id !== user.id && u.role !== 'admin' && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={resetPwBusyId === u.id}
+                        onClick={() => void handleIssueTempPassword(u)}
+                        className="min-h-[38px] px-3 rounded-lg bg-[#2563eb]/20 border border-[#60a5fa]/50 text-[#bfdbfe] text-xs font-semibold flex items-center gap-1 hover:bg-[#2563eb]/30 cursor-pointer disabled:opacity-50"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        {resetPwBusyId === u.id ? 'Üretiliyor...' : 'Geçici Şifre'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleUserStatus(u)}
+                        className={`min-h-[38px] px-3 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+                          u.status === 'active'
+                            ? 'bg-[#dc2626]/15 border-[#ef4444]/40 text-[#fecaca]'
+                            : 'bg-[#16a34a]/15 border-[#22c55e]/40 text-[#bbf7d0]'
+                        }`}
+                      >
+                        {u.status === 'active' ? <Ban className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                        {u.status === 'active' ? 'Askıya Al' : 'Aktifleştir'}
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -1822,6 +1916,78 @@ export function AdminPanel({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* One-time Temporary Password Modal */}
+      {issuedTempPw && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/75 flex items-center justify-center p-4"
+          onClick={closeTempPasswordModal}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#101529] border border-[#60a5fa]/50 p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#bfdbfe]">
+                <KeyRound className="w-5 h-5" />
+                <h3 className="font-display text-lg font-bold text-white">Tek Kullanımlık Geçici Şifre</h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeTempPasswordModal}
+                aria-label="Kapat"
+                className="text-[#94a3b8] hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="text-xs text-[#cbd5e1] space-y-1">
+              <p>
+                Üye: <strong className="text-white">{issuedTempPw.username}</strong>
+                {issuedTempPw.phone ? (
+                  <span className="font-mono-num text-[#e2e8f0]"> · {issuedTempPw.phone}</span>
+                ) : null}
+              </p>
+              <p className="text-[#fbbf24]">
+                Bu şifre yalnızca bu ekranda bir kez gösterilir ve veritabanında düz metin olarak saklanmaz.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-[#070a14] border border-[#f5c542]/50 p-3 flex items-center justify-between gap-2">
+              <code className="font-mono-num text-lg sm:text-xl font-bold tracking-wider text-[#fef08a] select-all">
+                {issuedTempPw.tempPassword}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopyTempPassword()}
+                className="min-h-[38px] px-3 rounded-lg bg-[#f5c542] text-[#1c0c02] text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 hover:bg-[#fde047]"
+              >
+                {tempPwCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {tempPwCopied ? 'Kopyalandı' : 'Kopyala'}
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-[#0b0f1e] border border-white/10 p-3 text-xs text-[#cbd5e1] space-y-1">
+              <p>
+                Son kullanma:{' '}
+                <strong className="text-white">
+                  {new Date(issuedTempPw.expiresAt).toLocaleString('tr-TR')}
+                </strong>
+              </p>
+              <p>Kullanıcının mevcut oturumları kapatıldı. Bu geçici şifreyle giriş yaptığında hemen yeni şifre belirlemesi zorunlu olacaktır.</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={closeTempPasswordModal}
+              className="w-full min-h-[42px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-sm font-semibold text-white cursor-pointer"
+            >
+              Şifreyi Aldım, Kapat
+            </button>
           </div>
         </div>
       )}

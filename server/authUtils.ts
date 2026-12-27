@@ -114,3 +114,29 @@ export function isValidUsername(raw: string): boolean {
 export function isValidEmail(raw: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw) && raw.length <= 120;
 }
+
+const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+
+/**
+ * Generates a readable, cryptographically random one-time temporary password.
+ * Avoids ambiguous characters (0, O, 1, l, I).
+ */
+export function generateTemporaryPassword(length = 10): string {
+  const safeLen = Math.max(8, Math.min(20, length));
+  let out = '';
+  for (let i = 0; i < safeLen; i += 1) {
+    out += TEMP_PASSWORD_ALPHABET[crypto.randomInt(0, TEMP_PASSWORD_ALPHABET.length)];
+  }
+  return out;
+}
+
+export function validatePasswordStrength(password: string): { ok: boolean; error?: string } {
+  if (typeof password !== 'string' || password.length < 6) {
+    return { ok: false, error: 'Şifre en az 6 karakter olmalıdır.' };
+  }
+  if (password.length > 100) {
+    return { ok: false, error: 'Şifre en fazla 100 karakter olabilir.' };
+  }
+  return { ok: true };
+}
+

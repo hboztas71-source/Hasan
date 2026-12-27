@@ -1,20 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   X,
   Gift,
   Lock,
-  Mail,
   User as UserIcon,
   Smartphone,
   ShieldCheck,
-  AlertTriangle,
   CheckCircle2,
   KeyRound,
   Scale,
+  Info,
 } from 'lucide-react';
 import { PRESET_AVATARS } from '../shared/gamesCatalog.ts';
-import type { EmailStatus, SmsStatus, UserPublic } from '../shared/types.ts';
-import { ApiError, api, getOrCreateConsentedDeviceId, setAuthToken } from '../lib/api.ts';
+import type { SmsStatus, UserPublic } from '../shared/types.ts';
+import { ApiError, api, setAuthToken } from '../lib/api.ts';
 import { BaronCrownLogo, SlotGlyph } from './SlotGlyphs.tsx';
 
 interface AuthModalProps {
@@ -35,25 +34,11 @@ export function AuthModal({
 }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>(initialMode);
   const [identifier, setIdentifier] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [referralCode, setReferralCode] = useState(initialReferralCode);
-  const [newPassword, setNewPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(`preset:${PRESET_AVATARS[0].id}`);
-  const [consentDeviceId, setConsentDeviceId] = useState(true);
-
-  // Free Email 6-digit OTP verification state
-  const [emailStatus, setEmailStatus] = useState<EmailStatus>({
-    configured: false,
-    provider: 'none',
-    fromConfigured: false,
-  });
-  const [emailChallengeId, setEmailChallengeId] = useState<string | null>(null);
-  const [resetSent, setResetSent] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpCooldown, setOtpCooldown] = useState(0);
 
   // Appeal state when a suspended / under_review / banned user attempts login
   const [restrictionAlert, setRestrictionAlert] = useState<string | null>(null);
@@ -63,51 +48,6 @@ export function AuthModal({
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .getEmailStatus()
-      .then((res) => {
-        if (active && res && typeof res.configured === 'boolean') {
-          setEmailStatus(res);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (otpCooldown <= 0) return;
-    const t = window.setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => window.clearTimeout(t);
-  }, [otpCooldown]);
-
-  const handleSendEmailCode = async (purpose: 'register' | 'password_reset') => {
-    setError(null);
-    setInfoMsg(null);
-    if (!email.trim()) {
-      setError('Lütfen geçerli bir e-posta adresi girin.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await api.sendEmailOtp(email.trim(), purpose);
-      if (purpose === 'register') {
-        setEmailChallengeId(res.challengeId);
-      } else {
-        setResetSent(true);
-      }
-      setOtpCooldown(60);
-      setInfoMsg(res.message);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Doğrulama kodu gönderilemedi.');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleSubmitAppeal = async () => {
     setError(null);
@@ -137,62 +77,49 @@ export function AuthModal({
     setError(null);
     setInfoMsg(null);
     setRestrictionAlert(null);
+
+    if (mode === 'reset') {
+      setMode('login');
+      return;
+    }
+
+    if (mode === 'register') {
+      if (!phone.trim()) {
+        setError('Telefon numarası gereklidir.');
+        return;
+      }
+      if (username.trim().length < 3) {
+        setError('Kullanıcı adı en az 3 karakter olmalıdır.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Şifre en az 6 karakter olmalıdır.');
+        return;
+      }
+      if (password !== passwordConfirm) {
+        setError('Şifre ve şifre tekrarı eşleşmiyor.');
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       if (mode === 'login') {
-        const res = await api.login({ identifier, password });
+        const res = await api.login({ identifier: identifier.trim(), password });
         setAuthToken(res.token);
         onSuccess(res.user);
         onClose();
         return;
       }
 
-      if (mode === 'reset') {
-        if (!resetSent) {
-          await handleSendEmailCode('password_reset');
-          return;
-        }
-        const res = await api.confirmPasswordReset({
-          email: email.trim(),
-          code: otpCode.trim(),
-          newPassword,
-        });
-        setInfoMsg(res.message);
-        setOtpCode('');
-        setNewPassword('');
-        setResetSent(false);
-        setMode('login');
-        return;
-      }
-
-      // Registration via 6-digit email OTP
-      if (!emailChallengeId) {
-        await handleSendEmailCode('register');
-        return;
-      }
-      const deviceId = consentDeviceId ? getOrCreateConsentedDeviceId() : undefined;
-      const res = await api.verifyEmailRegister({
-        challengeId: emailChallengeId,
-        code: otpCode.trim(),
+      const res = await api.registerPhone({
+        phone: phone.trim(),
         username: username.trim(),
         password,
-        phone: phone.trim() || undefined,
+        passwordConfirm,
         avatarUrl,
-        referralCode: referralCode.trim() || undefined,
-        consentDeviceId,
-        deviceId,
+        referralCode: initialReferralCode.trim() || undefined,
       });
-      if (res.underReview || !res.token) {
-        setRestrictionAlert(
-          res.restrictionReason ||
-            'Hesabınız geçici güvenlik incelemesine alındı. İsterseniz itiraz gönderebilirsiniz.'
-        );
-        setIdentifier(username.trim() || email.trim());
-        setEmailChallengeId(null);
-        setOtpCode('');
-        setMode('login');
-        return;
-      }
       setAuthToken(res.token);
       onSuccess(res.user);
       onClose();
@@ -214,7 +141,7 @@ export function AuthModal({
       aria-modal="true"
       aria-label="ROYALORA VİP Hesap Girişi ve Kayıt"
     >
-      <div className="w-full sm:max-w-md max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0e1224] border border-[#f5c542]/35 p-4 sm:p-5 shadow-2xl">
+      <div className="w-full sm:max-w-md max-h-[94dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl bg-[#0e1224] border border-[#f5c542]/35 p-4 sm:p-5 shadow-2xl">
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center gap-2.5">
             <BaronCrownLogo className="w-8 h-8" />
@@ -222,10 +149,10 @@ export function AuthModal({
               <h2 className="font-display text-xl font-bold text-gold-gradient">ROYALORA VİP</h2>
               <p className="text-xs text-[#a8b0c6]">
                 {mode === 'register'
-                  ? `E-posta doğrulamalı üyelik ve ${welcomeChips.toLocaleString('tr-TR')} TL hoş geldin bonusu`
+                  ? `Hızlı telefon kaydı — SMS ve e-posta gerekmez`
                   : mode === 'reset'
-                    ? '6 haneli e-posta kodu ile güvenli şifre sıfırlama'
-                    : 'Hesabına giriş yap ve oyuna kaldığın yerden devam et'}
+                    ? 'Tek kullanımlık geçici şifre ile güvenli şifre sıfırlama'
+                    : 'Telefon numaran veya kullanıcı adınla giriş yap'}
               </p>
             </div>
           </div>
@@ -280,25 +207,15 @@ export function AuthModal({
               mode === 'reset' ? 'bg-[#0284c7] text-white' : 'text-[#a8b0c6] hover:text-white'
             }`}
           >
-            Şifre Sıfırla
+            Şifremi Unuttum
           </button>
         </div>
 
-        {/* Honest unconfigured email banner */}
-        {(mode === 'register' || mode === 'reset') && !emailStatus.configured && (
-          <div className="mb-3 rounded-xl bg-[#f59e0b]/12 border border-[#f59e0b]/40 px-3 py-2.5 text-[11px] leading-relaxed text-[#fde68a] flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#f59e0b] shrink-0 mt-0.5" />
-            <span>
-              <strong>E-posta doğrulama servisi henüz ayarlanmadı.</strong> Gerçek kod gönderimi için Vercel ortam ayarlarına ücretsiz <strong>Resend</strong> veya <strong>Brevo</strong> API anahtarı (<code className="text-white">EMAIL_PROVIDER</code>, API anahtarı ve <code className="text-white">EMAIL_FROM</code>) eklenmelidir. Servis aktif olmadan sahte doğrulama kodu gösterilmez.
-            </span>
-          </div>
-        )}
-
         {mode === 'register' && (
-          <div className="mb-2.5 px-3 py-2 rounded-xl bg-[#f5c542]/10 border border-[#f5c542]/30 flex items-center gap-2 text-[11px] text-[#fde68a]">
+          <div className="mb-3 px-3 py-2 rounded-xl bg-[#f5c542]/10 border border-[#f5c542]/30 flex items-center gap-2 text-[11px] text-[#fde68a]">
             <Gift className="w-4 h-4 shrink-0 text-[#f5c542]" />
             <span>
-              E-postan doğrulandığında tek seferlik <strong>{welcomeChips.toLocaleString('tr-TR')} TL</strong> hoş geldin bonusu otomatik tanımlanır. Ücretli SMS zorunluluğu yoktur.
+              Kayıt olduğunda <strong>{welcomeChips.toLocaleString('tr-TR')} TL</strong> hoş geldin bonusu anında hesabına tanımlanır. SMS kodu veya e-posta gerekmez.
             </span>
           </div>
         )}
@@ -308,10 +225,10 @@ export function AuthModal({
             <>
               <div>
                 <label htmlFor="auth-identifier" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Kullanıcı Adı, E-posta veya Telefon
+                  Telefon Numarası veya Kullanıcı Adı
                 </label>
                 <div className="relative">
-                  <UserIcon className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Smartphone className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="auth-identifier"
                     type="text"
@@ -319,7 +236,7 @@ export function AuthModal({
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="ornek@eposta.com"
+                    placeholder="05XX XXX XX XX veya Kullanıcı Adı"
                     className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
                   />
                 </div>
@@ -342,69 +259,38 @@ export function AuthModal({
                   />
                 </div>
               </div>
+              <p className="text-[11px] text-[#94a3b8] flex items-center gap-1.5 pt-0.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                <span>Hatalı denemelerde hesabınız güvenlik için geçici olarak kilitlenir.</span>
+              </p>
             </>
           )}
 
           {mode === 'register' && (
             <>
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  E-posta Adresi (6 Haneli Doğrulama Kodu)
+                <label htmlFor="auth-phone" className="block text-xs font-medium text-[#cbd5e1] mb-1">
+                  1. Telefon Numarası
                 </label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Mail className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="auth-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => {
-                        setEmail(e.target.value);
-                        if (emailChallengeId) setEmailChallengeId(null);
-                      }}
-                      placeholder="ornek@eposta.com"
-                      className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy || otpCooldown > 0}
-                    onClick={() => void handleSendEmailCode('register')}
-                    className="min-h-[44px] px-3 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-55 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {otpCooldown > 0 ? `${otpCooldown}s` : emailChallengeId ? 'Tekrar Gönder' : 'Kod Gönder'}
-                  </button>
+                <div className="relative">
+                  <Smartphone className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-phone"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0555 123 45 67"
+                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+                  />
                 </div>
               </div>
 
-              {emailChallengeId && (
-                <div>
-                  <label htmlFor="auth-email-otp" className="block text-xs font-medium text-[#bae6fd] mb-1">
-                    6 Haneli E-posta Doğrulama Kodu
-                  </label>
-                  <div className="relative">
-                    <ShieldCheck className="w-4 h-4 text-[#38bdf8] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="auth-email-otp"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="\d{6}"
-                      maxLength={6}
-                      required
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="123456"
-                      className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-[#38bdf8]/50 focus:border-[#38bdf8] outline-none text-base font-mono-num tracking-[0.25em] text-white"
-                    />
-                  </div>
-                </div>
-              )}
-
               <div>
                 <label htmlFor="auth-username" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Kullanıcı Adı
+                  2. Kullanıcı Adı
                 </label>
                 <div className="relative">
                   <UserIcon className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -424,26 +310,8 @@ export function AuthModal({
               </div>
 
               <div>
-                <label htmlFor="auth-phone" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Telefon Numarası (İsteğe Bağlı)
-                </label>
-                <div className="relative">
-                  <Smartphone className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="auth-phone"
-                    type="tel"
-                    inputMode="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="0555 123 45 67"
-                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
-                  />
-                </div>
-              </div>
-
-              <div>
                 <label htmlFor="auth-reg-password" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Şifre
+                  3. Şifre
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -462,25 +330,27 @@ export function AuthModal({
               </div>
 
               <div>
-                <label htmlFor="auth-referral" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Davet Kodu (İsteğe Bağlı)
+                <label htmlFor="auth-reg-password-confirm" className="block text-xs font-medium text-[#cbd5e1] mb-1">
+                  4. Şifre Tekrarı
                 </label>
                 <div className="relative">
-                  <Gift className="w-4 h-4 text-[#f5c542] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <KeyRound className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    id="auth-referral"
-                    type="text"
-                    maxLength={16}
-                    value={referralCode}
-                    onChange={(e) => setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                    placeholder="Örn. RYL1A2B3C"
-                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm font-mono-num uppercase text-white"
+                    id="auth-reg-password-confirm"
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={passwordConfirm}
+                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    placeholder="Şifrenizi tekrar yazın"
+                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
                   />
                 </div>
               </div>
 
-              <div>
-                <span className="block text-xs font-medium text-[#cbd5e1] mb-1.5">Profil Avatarı Seç</span>
+              <div className="pt-1">
+                <span className="block text-xs font-medium text-[#cbd5e1] mb-1.5">Profil Fotoğrafı / Avatar</span>
                 <div className="grid grid-cols-6 gap-2">
                   {PRESET_AVATARS.map((av) => {
                     const key = `preset:${av.id}`;
@@ -502,89 +372,27 @@ export function AuthModal({
                   })}
                 </div>
               </div>
-
-              <label className="flex items-start gap-2 rounded-xl bg-[#080b16] border border-white/10 p-2.5 text-[11px] text-[#94a3b8] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={consentDeviceId}
-                  onChange={(e) => setConsentDeviceId(e.target.checked)}
-                  className="mt-0.5 accent-[#f5c542]"
-                />
-                <span>
-                  Çoklu hesap bonus suistimalini önlemek için bu tarayıcıya rastgele bir birinci taraf güvenlik anahtarı kaydedilmesine izin veriyorum (gizli parmak izi toplanmaz).
-                </span>
-              </label>
             </>
           )}
 
           {mode === 'reset' && (
-            <>
-              <div>
-                <label htmlFor="reset-email" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                  Kayıtlı E-posta Adresin
-                </label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Mail className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="reset-email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="ornek@eposta.com"
-                      className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#38bdf8] outline-none text-sm text-white"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy || otpCooldown > 0}
-                    onClick={() => void handleSendEmailCode('password_reset')}
-                    className="min-h-[44px] px-3 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-55 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {otpCooldown > 0 ? `${otpCooldown}s` : 'Kod Gönder'}
-                  </button>
+            <div className="rounded-xl bg-[#0b1730] border border-[#38bdf8]/35 p-4 space-y-2.5 text-xs text-[#e2e8f0]">
+              <div className="flex items-start gap-2.5">
+                <Info className="w-5 h-5 text-[#38bdf8] shrink-0 mt-0.5" />
+                <div className="space-y-1.5 leading-relaxed">
+                  <p className="font-bold text-white text-sm">Şifrenizi mi unuttunuz?</p>
+                  <p>
+                    SMS ve e-posta kodu kullanılmadığı için, şifrenizi sıfırlamak üzere <strong>yönetici (Admin)</strong> ile iletişime geçebilirsiniz.
+                  </p>
+                  <p className="text-[#bae6fd]">
+                    Yönetici size <strong>tek kullanımlık ve süreli bir geçici şifre</strong> tanımlar. Bu geçici şifreyle giriş yaptığınızda sistem sizden hemen yeni bir kalıcı şifre belirlemenizi ister.
+                  </p>
+                  <p className="text-[11px] text-[#94a3b8]">
+                    Güvenlik gereği mevcut şifreler kimse (yönetici dahil) tarafından görüntülenemez.
+                  </p>
                 </div>
               </div>
-              {resetSent && (
-                <>
-                  <div>
-                    <label htmlFor="reset-otp" className="block text-xs font-medium text-[#bae6fd] mb-1">
-                      6 Haneli Sıfırlama Kodu
-                    </label>
-                    <input
-                      id="reset-otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      required
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="123456"
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#080b16] border border-[#38bdf8]/50 outline-none text-base font-mono-num tracking-[0.25em] text-white"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="reset-new-pw" className="block text-xs font-medium text-[#cbd5e1] mb-1">
-                      Yeni Şifre (eski oturumlar kapatılır)
-                    </label>
-                    <div className="relative">
-                      <KeyRound className="w-4 h-4 text-[#8d96ad] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        id="reset-new-pw"
-                        type="password"
-                        required
-                        minLength={6}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="En az 6 karakter"
-                        className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#080b16] border border-white/15 outline-none text-sm text-white"
-                      />
-                    </div>
-                  </div>
-                </>
-              )}
-            </>
+            </div>
           )}
 
           {restrictionAlert && (
@@ -637,12 +445,8 @@ export function AuthModal({
               : mode === 'login'
                 ? 'Giriş Yap'
                 : mode === 'reset'
-                  ? resetSent
-                    ? 'Şifreyi Güncelle'
-                    : 'Sıfırlama Kodu Gönder'
-                  : emailChallengeId
-                    ? 'Kodu Doğrula ve Üye Ol'
-                    : 'E-posta Doğrulama Kodu Gönder'}
+                  ? 'Giriş Ekranına Dön'
+                  : 'Kayıt Ol ve Başla'}
           </button>
         </form>
       </div>

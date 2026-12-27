@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Gift, LogOut, Save, ShieldCheck, History, Coins, Trophy, Store, Wallet } from 'lucide-react';
+import { Gift, LogOut, Save, ShieldCheck, History, Coins, Trophy, Store, Wallet, KeyRound, Smartphone } from 'lucide-react';
 import { PRESET_AVATARS } from '../shared/gamesCatalog.ts';
 import type { ChipTransaction, SpinRecord, SystemSettings, UserPublic } from '../shared/types.ts';
-import { api } from '../lib/api.ts';
+import { api, setAuthToken } from '../lib/api.ts';
 import { SlotGlyph, UserAvatar } from './SlotGlyphs.tsx';
 
 interface ProfileViewProps {
@@ -55,9 +55,17 @@ export function ProfileView({
   const [loadingData, setLoadingData] = useState(true);
 
   const [username, setUsername] = useState(user.username);
+  const [phoneInput, setPhoneInput] = useState('');
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl);
   const [customUrl, setCustomUrl] = useState(user.avatarUrl.startsWith('https://') ? user.avatarUrl : '');
   const [saveBusy, setSaveBusy] = useState(false);
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+
   const [bonusBusy, setBonusBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,13 +99,53 @@ export function ProfileView({
     setError(null);
     try {
       const finalAvatar = customUrl.trim().startsWith('https://') ? customUrl.trim() : avatarUrl;
-      const res = await api.updateProfile({ username: username.trim(), avatarUrl: finalAvatar });
+      const payload: { username: string; avatarUrl: string; phone?: string } = {
+        username: username.trim(),
+        avatarUrl: finalAvatar,
+      };
+      if (phoneInput.trim()) {
+        payload.phone = phoneInput.trim();
+      }
+      const res = await api.updateProfile(payload);
       onUserUpdated(res.user);
-      setFeedback('Profil bilgilerin güncellendi.');
+      setPhoneInput('');
+      setFeedback('Profil bilgilerin veritabanına kaydedildi.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Profil kaydedilemedi.');
     } finally {
       setSaveBusy(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setError(null);
+    if (newPassword.length < 6) {
+      setError('Yeni şifre en az 6 karakter olmalıdır.');
+      return;
+    }
+    if (newPassword !== newPasswordConfirm) {
+      setError('Yeni şifre ve tekrarı eşleşmiyor.');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      const res = await api.changePassword({
+        currentPassword: user.mustChangePassword ? undefined : currentPassword,
+        newPassword,
+        newPasswordConfirm,
+      });
+      setAuthToken(res.token);
+      onUserUpdated(res.user);
+      setCurrentPassword('');
+      setNewPassword('');
+      setNewPasswordConfirm('');
+      setFeedback(res.message || 'Şifreniz başarıyla güncellendi.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Şifre değiştirilemedi.');
+    } finally {
+      setPwBusy(false);
     }
   };
 
@@ -136,17 +184,15 @@ export function ProfileView({
                 · {user.role === 'admin' ? 'Yönetici' : user.role === 'seller' ? 'Satıcı' : 'Üye'}
               </span>
             </div>
-            <p className="text-sm text-[#94a3b8] truncate">{user.email}</p>
+            {user.email ? <p className="text-sm text-[#94a3b8] truncate">{user.email}</p> : null}
             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
-              <span className={user.emailVerified ? 'text-[#4ade80]' : 'text-[#fbbf24]'}>
-                {user.emailVerified ? '✓ E-posta Doğrulandı' : '• E-posta Doğrulanmadı'}
+              <span className="text-[#cbd5e1] flex items-center gap-1">
+                <Smartphone className="w-3.5 h-3.5 text-[#f5c542]" />
+                {user.phone ? user.phone : 'Telefon eklenmemiş'}
               </span>
               <span className={user.phoneVerified ? 'text-[#4ade80]' : 'text-[#94a3b8]'}>
-                {user.phoneVerified ? '✓ Telefon Doğrulandı' : '• Telefon Doğrulanmadı'}
+                {user.phoneVerified ? '✓ Telefon Doğrulandı' : '• SMS Doğrulama Kapalı'}
               </span>
-              {user.welcomeBonusGranted && (
-                <span className="text-[#f5c542]">✓ Hoş Geldin Bonusu Alındı</span>
-              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-[#cbd5e1] font-mono-num">
               <span>Bakiye: <strong className="text-[#f5c542]">{user.chips.toLocaleString('tr-TR')} TL</strong></span>
@@ -243,72 +289,149 @@ export function ProfileView({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Edit Profile Form */}
-        <form
-          onSubmit={handleSaveProfile}
-          className="lg:col-span-4 rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-4 h-fit"
-        >
-          <h2 className="font-display text-lg font-bold text-[#fff3c4]">Profil Bilgilerim</h2>
-
-          <div>
-            <label className="block text-xs text-[#cbd5e1] mb-1">Kullanıcı Adı</label>
-            <input
-              type="text"
-              minLength={3}
-              maxLength={24}
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs text-[#cbd5e1] mb-2">Hazır Avatar Seç</label>
-            <div className="grid grid-cols-6 gap-2">
-              {PRESET_AVATARS.map((av) => {
-                const key = `preset:${av.id}`;
-                const active = avatarUrl === key && !customUrl.trim().startsWith('https://');
-                return (
-                  <button
-                    key={av.id}
-                    type="button"
-                    onClick={() => {
-                      setAvatarUrl(key);
-                      setCustomUrl('');
-                    }}
-                    title={av.label}
-                    className={`aspect-square rounded-full bg-gradient-to-br ${av.bg} flex items-center justify-center transition border-2 ${
-                      active ? 'border-[#f5c542] scale-105' : 'border-transparent opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <SlotGlyph glyph={av.glyph} color="#fff4c4" accent="#f5c542" className="w-3/5 h-3/5" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs text-[#cbd5e1] mb-1">Profil Fotoğrafı Bağlantısı (HTTPS)</label>
-            <input
-              type="url"
-              value={customUrl}
-              onChange={(e) => setCustomUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full min-h-[42px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-xs text-white"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={saveBusy}
-            className="w-full min-h-[44px] rounded-xl font-semibold text-sm text-[#171003] bg-[#f5c542] hover:brightness-105 disabled:opacity-60 flex items-center justify-center gap-2 transition cursor-pointer"
+        {/* Left Column: Edit Profile + Change Password */}
+        <div className="lg:col-span-4 space-y-5">
+          <form
+            onSubmit={handleSaveProfile}
+            className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-4 h-fit"
           >
-            <Save className="w-4 h-4" />
-            {saveBusy ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}
-          </button>
-        </form>
+            <h2 className="font-display text-lg font-bold text-[#fff3c4]">Profil Düzenle</h2>
+
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-1">Kullanıcı Adı</label>
+              <input
+                type="text"
+                minLength={3}
+                maxLength={24}
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-1">
+                Telefon Numarası Güncelle {user.phone ? `(Mevcut: ${user.phone})` : ''}
+              </label>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value)}
+                placeholder="05XX XXX XX XX (değiştirmek için yazın)"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+              />
+              <p className="text-[10px] text-[#94a3b8] mt-1">
+                SMS doğrulama kapalıdır; değişiklik sonrası numara &quot;doğrulanmadı&quot; olarak kaydedilir.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-2">Hazır Avatar Seç</label>
+              <div className="grid grid-cols-6 gap-2">
+                {PRESET_AVATARS.map((av) => {
+                  const key = `preset:${av.id}`;
+                  const active = avatarUrl === key && !customUrl.trim().startsWith('https://');
+                  return (
+                    <button
+                      key={av.id}
+                      type="button"
+                      onClick={() => {
+                        setAvatarUrl(key);
+                        setCustomUrl('');
+                      }}
+                      title={av.label}
+                      className={`aspect-square rounded-full bg-gradient-to-br ${av.bg} flex items-center justify-center transition border-2 cursor-pointer ${
+                        active ? 'border-[#f5c542] scale-105' : 'border-transparent opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <SlotGlyph glyph={av.glyph} color="#fff4c4" accent="#f5c542" className="w-3/5 h-3/5" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-1">Profil Fotoğrafı Bağlantısı (HTTPS)</label>
+              <input
+                type="url"
+                value={customUrl}
+                onChange={(e) => setCustomUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-xs text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={saveBusy}
+              className="w-full min-h-[44px] rounded-xl font-semibold text-sm text-[#171003] bg-[#f5c542] hover:brightness-105 disabled:opacity-60 flex items-center justify-center gap-2 transition cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              {saveBusy ? 'Kaydediliyor...' : 'Değişiklikleri Kaydet'}
+            </button>
+          </form>
+
+          {/* Change Password Card */}
+          <form
+            onSubmit={handleChangePassword}
+            className="rounded-2xl bg-[#101529] border border-white/10 p-5 space-y-3 h-fit"
+          >
+            <h2 className="font-display text-lg font-bold text-[#fff3c4] flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#f5c542]" />
+              Şifre Değiştir
+            </h2>
+            {!user.mustChangePassword && (
+              <div>
+                <label className="block text-xs text-[#cbd5e1] mb-1">Mevcut Şifre</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="••••••"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+                />
+              </div>
+            )}
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-1">Yeni Şifre</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="En az 6 karakter"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#cbd5e1] mb-1">Yeni Şifre Tekrarı</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={newPasswordConfirm}
+                onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                placeholder="Yeni şifreyi tekrar yazın"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#080b16] border border-white/15 focus:border-[#f5c542] outline-none text-sm text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={pwBusy}
+              className="w-full min-h-[42px] rounded-xl font-semibold text-sm text-white bg-[#7c3aed] hover:bg-[#6d28d9] disabled:opacity-60 transition cursor-pointer"
+            >
+              {pwBusy ? 'Güncelleniyor...' : 'Şifreyi Güncelle'}
+            </button>
+          </form>
+        </div>
 
         {/* Chip & Game Histories */}
         <div className="lg:col-span-8 rounded-2xl bg-[#101529] border border-white/10 p-5">

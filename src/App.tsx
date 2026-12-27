@@ -48,9 +48,10 @@ import type {
 } from './shared/types.ts';
 import { ApiError, api, setAuthToken } from './lib/api.ts';
 import { audioEngine } from './lib/audioEngine.ts';
-import { BaronCrownLogo } from './components/SlotGlyphs.tsx';
+import { BaronCrownLogo, UserAvatar } from './components/SlotGlyphs.tsx';
 import { GameCardArtwork } from './components/GameCardArtwork.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
+import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { resolveSpecialCover } from './components/miniGameAssets.ts';
@@ -640,14 +641,19 @@ export default function App() {
 
             {user ? (
               <button
-                onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
-                className="hidden sm:flex min-h-[38px] px-3 rounded-xl bg-[#13182f] border border-[#f5c542]/40 hover:border-[#f5c542] items-center gap-1.5 whitespace-nowrap shrink-0 transition cursor-pointer"
-                title="Profil & Bakiye"
+                onClick={() => navigate('profile')}
+                className="hidden sm:flex min-h-[38px] pl-1.5 pr-3 rounded-xl bg-[#13182f] border border-[#f5c542]/45 hover:border-[#f5c542] items-center gap-2 whitespace-nowrap shrink-0 transition cursor-pointer"
+                title="Profilimi Aç"
               >
-                <Coins className="w-4 h-4 text-[#f5c542]" />
-                <span className="font-mono-num text-xs font-bold text-[#f5c542]">
-                  {user.chips.toLocaleString('tr-TR')} TL
-                </span>
+                <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
+                <div className="flex flex-col items-start leading-tight">
+                  <span className="text-[11px] font-bold text-white max-w-[100px] truncate">
+                    {user.username}
+                  </span>
+                  <span className="font-mono-num text-[10px] font-bold text-[#f5c542]">
+                    {user.chips.toLocaleString('tr-TR')} TL
+                  </span>
+                </div>
               </button>
             ) : (
               <button
@@ -661,21 +667,28 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Logged-In Balance Strip (prevents header overlap & surfaces 20% withdrawable TL) */}
+      {/* Mobile Logged-In Profile & Balance Strip (avatar, username, balance, withdrawable TL) */}
       {user && view !== 'special' && (
-        <div className="sm:hidden bg-[#0c1124]/95 border-b border-[#f5c542]/20 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+        <div className="sm:hidden bg-[#0c1124]/95 border-b border-[#f5c542]/25 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
-            onClick={() => navigate(user.role === 'seller' ? 'seller' : 'profile')}
-            className="flex items-center gap-1.5 font-mono-num font-bold text-[#fde68a] cursor-pointer"
+            onClick={() => navigate('profile')}
+            className="flex items-center gap-2 min-w-0 cursor-pointer"
+            title="Profilimi Aç"
           >
-            <Coins className="w-3.5 h-3.5 text-[#f5c542]" />
-            <span>{user.chips.toLocaleString('tr-TR')} TL</span>
+            <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
+            <div className="flex flex-col items-start leading-tight min-w-0">
+              <span className="font-bold text-white truncate max-w-[130px]">{user.username}</span>
+              <span className="font-mono-num font-bold text-[#fde68a] flex items-center gap-1">
+                <Coins className="w-3 h-3 text-[#f5c542]" />
+                {user.chips.toLocaleString('tr-TR')} TL
+              </span>
+            </div>
           </button>
           <button
             type="button"
             onClick={() => navigate('wallet')}
-            className="flex items-center gap-1 font-mono-num font-bold text-emerald-300 cursor-pointer"
+            className="flex items-center gap-1 font-mono-num font-bold text-emerald-300 shrink-0 cursor-pointer"
           >
             <Sparkles className="w-3 h-3" />
             <span>Çekilebilir: {(user.withdrawableBalance ?? 0).toLocaleString('tr-TR')} TL</span>
@@ -1513,6 +1526,20 @@ export default function App() {
           onSuccess={(u) => {
             setUser(u);
             showToast(`Hoş geldin, ${u.username}!`);
+          }}
+        />
+      )}
+
+      {/* Mandatory Password Change Modal (triggered after login with one-time temporary password) */}
+      {user?.mustChangePassword && (
+        <ForcePasswordChangeModal
+          user={user}
+          onSuccess={(u) => {
+            setUser(u);
+            showToast('Yeni şifreniz kaydedildi!');
+          }}
+          onLogout={() => {
+            void handleLogout();
           }}
         />
       )}

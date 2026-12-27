@@ -277,6 +277,20 @@ export const api = {
     });
   },
 
+  registerPhone(payload: {
+    phone: string;
+    username: string;
+    password: string;
+    passwordConfirm: string;
+    avatarUrl: string;
+    referralCode?: string;
+  }) {
+    return request<{ token: string; user: UserPublic }>('/api/auth/register-phone', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   sendPhoneOtp(phone: string) {
     return request<{
       challengeId: string;
@@ -306,7 +320,7 @@ export const api = {
   },
 
   login(payload: { identifier: string; password: string }) {
-    return request<{ token: string; user: UserPublic }>('/api/auth/login', {
+    return request<{ token: string; user: UserPublic; mustChangePassword?: boolean }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -328,11 +342,25 @@ export const api = {
     return request<{ user: UserPublic }>('/api/me');
   },
 
-  updateProfile(payload: { username?: string; avatarUrl?: string }) {
+  updateProfile(payload: { username?: string; avatarUrl?: string; phone?: string }) {
     return request<{ user: UserPublic }>('/api/me/profile', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+  },
+
+  changePassword(payload: {
+    currentPassword?: string;
+    newPassword: string;
+    newPasswordConfirm: string;
+  }) {
+    return request<{ ok: boolean; token: string; user: UserPublic; message: string }>(
+      '/api/me/change-password',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   toggleFavorite(gameId: string) {
@@ -557,6 +585,13 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ status, reason }),
     });
+  },
+
+  adminResetUserPassword(userId: string) {
+    return request<{ tempPassword: string; expiresAt: string; user: UserPublic; message: string }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/reset-password`,
+      { method: 'POST' }
+    );
   },
 
   getAdminSecurity() {

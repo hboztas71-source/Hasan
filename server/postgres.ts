@@ -315,6 +315,29 @@ function rowToStoredUser(row: Record<string, unknown>): StoredUser {
         : typeof row.password_reset_at === 'string'
           ? row.password_reset_at
           : null,
+    tempPasswordHash: typeof row.temp_password_hash === 'string' ? row.temp_password_hash : null,
+    tempPasswordSalt: typeof row.temp_password_salt === 'string' ? row.temp_password_salt : null,
+    tempPasswordExpiresAt:
+      row.temp_password_expires_at instanceof Date
+        ? row.temp_password_expires_at.toISOString()
+        : typeof row.temp_password_expires_at === 'string'
+          ? row.temp_password_expires_at
+          : null,
+    tempPasswordUsed: Boolean(row.temp_password_used),
+    mustChangePassword: Boolean(row.must_change_password),
+    failedLoginAttempts: Number(row.failed_login_attempts ?? 0),
+    lockedUntil:
+      row.locked_until instanceof Date
+        ? row.locked_until.toISOString()
+        : typeof row.locked_until === 'string'
+          ? row.locked_until
+          : null,
+    lastPasswordChangedAt:
+      row.last_password_changed_at instanceof Date
+        ? row.last_password_changed_at.toISOString()
+        : typeof row.last_password_changed_at === 'string'
+          ? row.last_password_changed_at
+          : null,
     avatarUrl: typeof row.avatar_url === 'string' && row.avatar_url ? row.avatar_url : 'preset:crown-gold',
     role,
     status: (typeof row.status === 'string' ? row.status : 'active') as AccountStatus,
@@ -798,107 +821,205 @@ export async function syncGameStatusToPostgres(gs: PublicGameStatus): Promise<bo
 }
 
 export async function syncUserToPostgres(user: StoredUser): Promise<boolean> {
-  const res = await querySafe(
-    `INSERT INTO users (
-      id, username, username_lower, email, email_lower, email_verified,
-      phone_e164, phone_verified, password_hash, password_salt, password_reset_at,
-      avatar_url, role, status, review_status, risk_score, risk_level, risk_reasons,
-      restriction_reason, device_id_hash, signup_ip_hash,
-      welcome_bonus_granted, welcome_bonus_tx_id,
-      chips, withdrawable_balance, chip_stock, seller_label,
-      payout_full_name, payout_masked_iban, payout_updated_at,
-      favorites, free_spins_by_game, created_at, last_active_at, last_daily_bonus_at,
-      total_spins, total_won, total_wagered, biggest_win
-    ) VALUES (
-      $1,$2,$3,$4,$5,$6,
-      $7,$8,$9,$10,$11,
-      $12,$13,$14,$15,$16,$17,$18::jsonb,
-      $19,$20,$21,
-      $22,$23,
-      $24,$25,$26,$27,
-      $28,$29,$30,
-      $31::jsonb,$32::jsonb,$33,$34,$35,
-      $36,$37,$38,$39
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      email = EXCLUDED.email,
-      email_lower = EXCLUDED.email_lower,
-      email_verified = EXCLUDED.email_verified,
-      phone_e164 = EXCLUDED.phone_e164,
-      phone_verified = EXCLUDED.phone_verified,
-      password_hash = EXCLUDED.password_hash,
-      password_salt = EXCLUDED.password_salt,
-      password_reset_at = EXCLUDED.password_reset_at,
-      avatar_url = EXCLUDED.avatar_url,
-      role = EXCLUDED.role,
-      status = EXCLUDED.status,
-      review_status = EXCLUDED.review_status,
-      risk_score = EXCLUDED.risk_score,
-      risk_level = EXCLUDED.risk_level,
-      risk_reasons = EXCLUDED.risk_reasons,
-      restriction_reason = EXCLUDED.restriction_reason,
-      device_id_hash = EXCLUDED.device_id_hash,
-      signup_ip_hash = EXCLUDED.signup_ip_hash,
-      welcome_bonus_granted = EXCLUDED.welcome_bonus_granted,
-      welcome_bonus_tx_id = EXCLUDED.welcome_bonus_tx_id,
-      chips = EXCLUDED.chips,
-      withdrawable_balance = EXCLUDED.withdrawable_balance,
-      chip_stock = EXCLUDED.chip_stock,
-      seller_label = EXCLUDED.seller_label,
-      payout_full_name = EXCLUDED.payout_full_name,
-      payout_masked_iban = EXCLUDED.payout_masked_iban,
-      payout_updated_at = EXCLUDED.payout_updated_at,
-      favorites = EXCLUDED.favorites,
-      free_spins_by_game = EXCLUDED.free_spins_by_game,
-      last_active_at = EXCLUDED.last_active_at,
-      last_daily_bonus_at = EXCLUDED.last_daily_bonus_at,
-      total_spins = EXCLUDED.total_spins,
-      total_won = EXCLUDED.total_won,
-      total_wagered = EXCLUDED.total_wagered,
-      biggest_win = EXCLUDED.biggest_win`,
-    [
-      user.id,
-      user.username,
-      user.usernameLower,
-      user.email,
-      user.emailLower,
-      Boolean(user.emailVerified),
-      user.phoneE164 ?? null,
-      Boolean(user.phoneVerified),
-      user.passwordHash,
-      user.passwordSalt,
-      user.passwordResetAt ?? null,
-      user.avatarUrl,
-      user.role,
-      user.status,
-      user.reviewStatus ?? 'clear',
-      user.riskScore ?? 0,
-      user.riskLevel ?? 'low',
-      JSON.stringify(user.riskReasons ?? []),
-      user.restrictionReason ?? null,
-      user.deviceIdHash ?? null,
-      user.signupIpHash ?? null,
-      Boolean(user.welcomeBonusGranted),
-      user.welcomeBonusTxId ?? null,
-      user.chips,
-      user.withdrawableBalance ?? 0,
-      user.chipStock ?? null,
-      user.sellerLabel ?? null,
-      user.payoutProfile?.fullName ?? null,
-      user.payoutProfile?.maskedIban ?? null,
-      user.payoutProfile?.updatedAt ?? null,
-      JSON.stringify(user.favorites ?? []),
-      JSON.stringify(user.freeSpinsByGame ?? {}),
-      user.createdAt,
-      user.lastActiveAt,
-      user.lastDailyBonusAt ?? null,
-      user.totalSpins,
-      user.totalWon,
-      user.totalWagered,
-      user.biggestWin,
-    ]
-  );
-  return Boolean(res);
+  if (!pool || !lastConnected) return false;
+  const baseValues = [
+    user.id,
+    user.username,
+    user.usernameLower,
+    user.email,
+    user.emailLower,
+    Boolean(user.emailVerified),
+    user.phoneE164 ?? null,
+    Boolean(user.phoneVerified),
+    user.passwordHash,
+    user.passwordSalt,
+    user.passwordResetAt ?? null,
+    user.avatarUrl,
+    user.role,
+    user.status,
+    user.reviewStatus ?? 'clear',
+    user.riskScore ?? 0,
+    user.riskLevel ?? 'low',
+    JSON.stringify(user.riskReasons ?? []),
+    user.restrictionReason ?? null,
+    user.deviceIdHash ?? null,
+    user.signupIpHash ?? null,
+    Boolean(user.welcomeBonusGranted),
+    user.welcomeBonusTxId ?? null,
+    user.chips,
+    user.withdrawableBalance ?? 0,
+    user.chipStock ?? null,
+    user.sellerLabel ?? null,
+    user.payoutProfile?.fullName ?? null,
+    user.payoutProfile?.maskedIban ?? null,
+    user.payoutProfile?.updatedAt ?? null,
+    JSON.stringify(user.favorites ?? []),
+    JSON.stringify(user.freeSpinsByGame ?? {}),
+    user.createdAt,
+    user.lastActiveAt,
+    user.lastDailyBonusAt ?? null,
+    user.totalSpins,
+    user.totalWon,
+    user.totalWagered,
+    user.biggestWin,
+  ];
+  try {
+    await pool.query(
+      `INSERT INTO users (
+        id, username, username_lower, email, email_lower, email_verified,
+        phone_e164, phone_verified, password_hash, password_salt, password_reset_at,
+        avatar_url, role, status, review_status, risk_score, risk_level, risk_reasons,
+        restriction_reason, device_id_hash, signup_ip_hash,
+        welcome_bonus_granted, welcome_bonus_tx_id,
+        chips, withdrawable_balance, chip_stock, seller_label,
+        payout_full_name, payout_masked_iban, payout_updated_at,
+        favorites, free_spins_by_game, created_at, last_active_at, last_daily_bonus_at,
+        total_spins, total_won, total_wagered, biggest_win,
+        temp_password_hash, temp_password_salt, temp_password_expires_at, temp_password_used,
+        must_change_password, failed_login_attempts, locked_until, last_password_changed_at
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6,
+        $7,$8,$9,$10,$11,
+        $12,$13,$14,$15,$16,$17,$18::jsonb,
+        $19,$20,$21,
+        $22,$23,
+        $24,$25,$26,$27,
+        $28,$29,$30,
+        $31::jsonb,$32::jsonb,$33,$34,$35,
+        $36,$37,$38,$39,
+        $40,$41,$42,$43,
+        $44,$45,$46,$47
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        username = EXCLUDED.username,
+        username_lower = EXCLUDED.username_lower,
+        email = EXCLUDED.email,
+        email_lower = EXCLUDED.email_lower,
+        email_verified = EXCLUDED.email_verified,
+        phone_e164 = EXCLUDED.phone_e164,
+        phone_verified = EXCLUDED.phone_verified,
+        password_hash = EXCLUDED.password_hash,
+        password_salt = EXCLUDED.password_salt,
+        password_reset_at = EXCLUDED.password_reset_at,
+        avatar_url = EXCLUDED.avatar_url,
+        role = EXCLUDED.role,
+        status = EXCLUDED.status,
+        review_status = EXCLUDED.review_status,
+        risk_score = EXCLUDED.risk_score,
+        risk_level = EXCLUDED.risk_level,
+        risk_reasons = EXCLUDED.risk_reasons,
+        restriction_reason = EXCLUDED.restriction_reason,
+        device_id_hash = EXCLUDED.device_id_hash,
+        signup_ip_hash = EXCLUDED.signup_ip_hash,
+        welcome_bonus_granted = EXCLUDED.welcome_bonus_granted,
+        welcome_bonus_tx_id = EXCLUDED.welcome_bonus_tx_id,
+        chips = EXCLUDED.chips,
+        withdrawable_balance = EXCLUDED.withdrawable_balance,
+        chip_stock = EXCLUDED.chip_stock,
+        seller_label = EXCLUDED.seller_label,
+        payout_full_name = EXCLUDED.payout_full_name,
+        payout_masked_iban = EXCLUDED.payout_masked_iban,
+        payout_updated_at = EXCLUDED.payout_updated_at,
+        favorites = EXCLUDED.favorites,
+        free_spins_by_game = EXCLUDED.free_spins_by_game,
+        last_active_at = EXCLUDED.last_active_at,
+        last_daily_bonus_at = EXCLUDED.last_daily_bonus_at,
+        total_spins = EXCLUDED.total_spins,
+        total_won = EXCLUDED.total_won,
+        total_wagered = EXCLUDED.total_wagered,
+        biggest_win = EXCLUDED.biggest_win,
+        temp_password_hash = EXCLUDED.temp_password_hash,
+        temp_password_salt = EXCLUDED.temp_password_salt,
+        temp_password_expires_at = EXCLUDED.temp_password_expires_at,
+        temp_password_used = EXCLUDED.temp_password_used,
+        must_change_password = EXCLUDED.must_change_password,
+        failed_login_attempts = EXCLUDED.failed_login_attempts,
+        locked_until = EXCLUDED.locked_until,
+        last_password_changed_at = EXCLUDED.last_password_changed_at`,
+      [
+        ...baseValues,
+        user.tempPasswordHash ?? null,
+        user.tempPasswordSalt ?? null,
+        user.tempPasswordExpiresAt ?? null,
+        Boolean(user.tempPasswordUsed),
+        Boolean(user.mustChangePassword),
+        Math.max(0, user.failedLoginAttempts ?? 0),
+        user.lockedUntil ?? null,
+        user.lastPasswordChangedAt ?? null,
+      ]
+    );
+    return true;
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code?: unknown }).code) : '';
+    if (code === '42703') {
+      // Older schema without temp_password_* columns yet — fall back to core columns
+      const res = await querySafe(
+        `INSERT INTO users (
+          id, username, username_lower, email, email_lower, email_verified,
+          phone_e164, phone_verified, password_hash, password_salt, password_reset_at,
+          avatar_url, role, status, review_status, risk_score, risk_level, risk_reasons,
+          restriction_reason, device_id_hash, signup_ip_hash,
+          welcome_bonus_granted, welcome_bonus_tx_id,
+          chips, withdrawable_balance, chip_stock, seller_label,
+          payout_full_name, payout_masked_iban, payout_updated_at,
+          favorites, free_spins_by_game, created_at, last_active_at, last_daily_bonus_at,
+          total_spins, total_won, total_wagered, biggest_win
+        ) VALUES (
+          $1,$2,$3,$4,$5,$6,
+          $7,$8,$9,$10,$11,
+          $12,$13,$14,$15,$16,$17,$18::jsonb,
+          $19,$20,$21,
+          $22,$23,
+          $24,$25,$26,$27,
+          $28,$29,$30,
+          $31::jsonb,$32::jsonb,$33,$34,$35,
+          $36,$37,$38,$39
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          username = EXCLUDED.username,
+          username_lower = EXCLUDED.username_lower,
+          email = EXCLUDED.email,
+          email_lower = EXCLUDED.email_lower,
+          email_verified = EXCLUDED.email_verified,
+          phone_e164 = EXCLUDED.phone_e164,
+          phone_verified = EXCLUDED.phone_verified,
+          password_hash = EXCLUDED.password_hash,
+          password_salt = EXCLUDED.password_salt,
+          password_reset_at = EXCLUDED.password_reset_at,
+          avatar_url = EXCLUDED.avatar_url,
+          role = EXCLUDED.role,
+          status = EXCLUDED.status,
+          review_status = EXCLUDED.review_status,
+          risk_score = EXCLUDED.risk_score,
+          risk_level = EXCLUDED.risk_level,
+          risk_reasons = EXCLUDED.risk_reasons,
+          restriction_reason = EXCLUDED.restriction_reason,
+          device_id_hash = EXCLUDED.device_id_hash,
+          signup_ip_hash = EXCLUDED.signup_ip_hash,
+          welcome_bonus_granted = EXCLUDED.welcome_bonus_granted,
+          welcome_bonus_tx_id = EXCLUDED.welcome_bonus_tx_id,
+          chips = EXCLUDED.chips,
+          withdrawable_balance = EXCLUDED.withdrawable_balance,
+          chip_stock = EXCLUDED.chip_stock,
+          seller_label = EXCLUDED.seller_label,
+          payout_full_name = EXCLUDED.payout_full_name,
+          payout_masked_iban = EXCLUDED.payout_masked_iban,
+          payout_updated_at = EXCLUDED.payout_updated_at,
+          favorites = EXCLUDED.favorites,
+          free_spins_by_game = EXCLUDED.free_spins_by_game,
+          last_active_at = EXCLUDED.last_active_at,
+          last_daily_bonus_at = EXCLUDED.last_daily_bonus_at,
+          total_spins = EXCLUDED.total_spins,
+          total_won = EXCLUDED.total_won,
+          total_wagered = EXCLUDED.total_wagered,
+          biggest_win = EXCLUDED.biggest_win`,
+        baseValues
+      );
+      return Boolean(res);
+    }
+    console.error('[BARONBET PG] syncUserToPostgres failed:', sanitizeDbError(err));
+    return false;
+  }
 }
 
 export async function syncTransactionToPostgres(tx: ChipTransaction): Promise<boolean> {

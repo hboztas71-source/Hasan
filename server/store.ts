@@ -94,6 +94,14 @@ export interface StoredUser {
   passwordHash: string;
   passwordSalt: string;
   passwordResetAt?: string | null;
+  tempPasswordHash?: string | null;
+  tempPasswordSalt?: string | null;
+  tempPasswordExpiresAt?: string | null;
+  tempPasswordUsed?: boolean;
+  mustChangePassword?: boolean;
+  failedLoginAttempts?: number;
+  lockedUntil?: string | null;
+  lastPasswordChangedAt?: string | null;
   avatarUrl: string;
   role: UserRole;
   status: AccountStatus;
@@ -291,6 +299,14 @@ function parseDbJson(raw: string): DatabaseSchema {
           welcomeBonusGranted: Boolean(u.welcomeBonusGranted),
           welcomeBonusTxId: u.welcomeBonusTxId ?? null,
           passwordResetAt: u.passwordResetAt ?? null,
+          tempPasswordHash: typeof u.tempPasswordHash === 'string' ? u.tempPasswordHash : null,
+          tempPasswordSalt: typeof u.tempPasswordSalt === 'string' ? u.tempPasswordSalt : null,
+          tempPasswordExpiresAt: typeof u.tempPasswordExpiresAt === 'string' ? u.tempPasswordExpiresAt : null,
+          tempPasswordUsed: Boolean(u.tempPasswordUsed),
+          mustChangePassword: Boolean(u.mustChangePassword),
+          failedLoginAttempts: typeof u.failedLoginAttempts === 'number' ? Math.max(0, u.failedLoginAttempts) : 0,
+          lockedUntil: typeof u.lockedUntil === 'string' ? u.lockedUntil : null,
+          lastPasswordChangedAt: typeof u.lastPasswordChangedAt === 'string' ? u.lastPasswordChangedAt : null,
           withdrawableBalance,
           ...(u.role === 'seller' ? { chipStock, chips: chipStock ?? 0 } : {}),
           payoutProfile: u.payoutProfile ?? null,
@@ -652,6 +668,19 @@ export function toPublicUser(user: StoredUser): UserPublic {
     referredByUserId: user.referredByUserId ?? null,
     referralCount: typeof user.referralCount === 'number' ? user.referralCount : 0,
     referralEarnedChips: typeof user.referralEarnedChips === 'number' ? user.referralEarnedChips : 0,
+    mustChangePassword: Boolean(user.mustChangePassword),
+    hasTempPasswordActive: Boolean(
+      user.tempPasswordHash &&
+        user.tempPasswordSalt &&
+        !user.tempPasswordUsed &&
+        user.tempPasswordExpiresAt &&
+        new Date(user.tempPasswordExpiresAt).getTime() > Date.now()
+    ),
+    tempPasswordExpiresAt:
+      user.tempPasswordHash && !user.tempPasswordUsed ? user.tempPasswordExpiresAt ?? null : null,
+    lastPasswordChangedAt: user.lastPasswordChangedAt ?? null,
+    lockedUntil:
+      user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now() ? user.lockedUntil : null,
   };
 }
 

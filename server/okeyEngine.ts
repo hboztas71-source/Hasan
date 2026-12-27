@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import {
   OKEY_ENTRY_BETS,
   OKEY_TURBO_TABLES,
+  type OkeyBotPlayStyle,
   type OkeyBotTurnSummary,
   type OkeyChatEntry,
   type OkeyColor,
@@ -18,11 +19,37 @@ export type OkeyRealColor = Exclude<OkeyColor, 'joker'>;
 
 export const OKEY_COLORS: readonly OkeyRealColor[] = ['red', 'blue', 'black', 'yellow'];
 export { OKEY_ENTRY_BETS, OKEY_TURBO_TABLES };
-export const BOT_THINK_MIN_SEC = 15;
-export const BOT_THINK_MAX_SEC = 20;
+export const BOT_THINK_MIN_SEC = 10;
+export const BOT_THINK_MAX_SEC = 15;
+
+export interface BotProfileCandidate {
+  name: string;
+  avatarKey: string;
+}
+
+export const TURKISH_BOT_NAME_POOL: readonly BotProfileCandidate[] = [
+  { name: 'Mehmet', avatarKey: 'emre' },
+  { name: 'Ahmet', avatarKey: 'emre' },
+  { name: 'Emre', avatarKey: 'emre' },
+  { name: 'Gamze', avatarKey: 'gamze' },
+  { name: 'Merve', avatarKey: 'derya' },
+  { name: 'Burak', avatarKey: 'emre' },
+  { name: 'Zeynep', avatarKey: 'gamze' },
+  { name: 'Derya', avatarKey: 'derya' },
+  { name: 'Can', avatarKey: 'emre' },
+  { name: 'Elif', avatarKey: 'gamze' },
+  { name: 'Murat', avatarKey: 'emre' },
+  { name: 'Selin', avatarKey: 'derya' },
+  { name: 'Deniz', avatarKey: 'derya' },
+  { name: 'Kaan', avatarKey: 'emre' },
+  { name: 'Ece', avatarKey: 'gamze' },
+];
+
+const BOT_STYLES: readonly OkeyBotPlayStyle[] = ['seri_master', 'pair_hunter', 'tactical_defender'];
 
 export interface OkeyOpponentInternal extends OkeyOpponentPublic {
   hand: OkeyTile[];
+  playStyle: OkeyBotPlayStyle;
 }
 
 export interface OkeyRoundInternal {
@@ -436,6 +463,7 @@ export interface CreateOkeyOptions {
   mode?: OkeyMode;
   turboStars?: OkeyTurboStar | null;
   idempotencyKey?: string;
+  excludeNames?: string[];
 }
 
 export function createOkeyRound(
@@ -471,26 +499,63 @@ export function createOkeyRound(
   const leftHand = taggedDeck.splice(0, 21);
   const rightHand = taggedDeck.splice(0, 21);
 
+  const excludedLower = new Set(
+    (options.excludeNames ?? []).map((n) => n.trim().toLowerCase()).filter(Boolean)
+  );
+  const availableProfiles = TURKISH_BOT_NAME_POOL.filter(
+    (p) => !excludedLower.has(p.name.toLowerCase())
+  );
+  const fallbackPool =
+    availableProfiles.length >= 3
+      ? [...availableProfiles]
+      : [
+          { name: 'Oyuncu_Kuzey', avatarKey: 'gamze' },
+          { name: 'Oyuncu_Bati', avatarKey: 'emre' },
+          { name: 'Oyuncu_Dogu', avatarKey: 'derya' },
+        ];
+  // Fisher-Yates shuffle with rng so bot names vary cleanly between games
+  for (let i = fallbackPool.length - 1; i > 0; i -= 1) {
+    const j = rng(i + 1);
+    const tmp = fallbackPool[i];
+    fallbackPool[i] = fallbackPool[j];
+    fallbackPool[j] = tmp;
+  }
+  const styles = [...BOT_STYLES];
+  for (let i = styles.length - 1; i > 0; i -= 1) {
+    const j = rng(i + 1);
+    const tmp = styles[i];
+    styles[i] = styles[j];
+    styles[j] = tmp;
+  }
+  const pickedProfiles = fallbackPool.slice(0, 3);
+  const startingChips = [
+    125000 + rng(90) * 1000,
+    118000 + rng(95) * 1000,
+    132000 + rng(85) * 1000,
+  ];
+
   const opponents: OkeyOpponentInternal[] = [
     {
       id: 'top',
-      name: 'Gamze34',
-      avatarKey: 'gamze',
+      name: pickedProfiles[0].name,
+      avatarKey: pickedProfiles[0].avatarKey,
       isBot: true,
-      chips: 197500,
+      playStyle: styles[0],
+      chips: startingChips[0],
       tileCount: topHand.length,
       openedType: 'none',
       openedPoints: 0,
       melds: [],
       hand: topHand,
-      lastMessage: 'Bol şans! (Bot)',
+      lastMessage: 'Bol şans, keyifli oyun!',
     },
     {
       id: 'left',
-      name: 'Emre06',
-      avatarKey: 'emre',
+      name: pickedProfiles[1].name,
+      avatarKey: pickedProfiles[1].avatarKey,
       isBot: true,
-      chips: 142300,
+      playStyle: styles[1],
+      chips: startingChips[1],
       tileCount: leftHand.length,
       openedType: 'none',
       openedPoints: 0,
@@ -499,10 +564,11 @@ export function createOkeyRound(
     },
     {
       id: 'right',
-      name: 'Derya34',
-      avatarKey: 'derya',
+      name: pickedProfiles[2].name,
+      avatarKey: pickedProfiles[2].avatarKey,
       isBot: true,
-      chips: 168200,
+      playStyle: styles[2],
+      chips: startingChips[2],
       tileCount: rightHand.length,
       openedType: 'none',
       openedPoints: 0,
@@ -545,7 +611,7 @@ export function createOkeyRound(
       {
         id: makeId('msg'),
         senderId: 'top',
-        senderName: 'Gamze34',
+        senderName: pickedProfiles[0].name,
         isBot: true,
         text: `${modeLabel}${turboLabel} masasına hoş geldin! Bol şans.`,
         createdAt: now,
@@ -735,54 +801,157 @@ export function layOffOkeyTile(
   };
 }
 
+function countAdjacentSynergy(
+  tile: OkeyTile,
+  hand: OkeyTile[],
+  okeyRef: { color: OkeyRealColor; value: number }
+): number {
+  const r = resolveOkeyTile(tile, okeyRef);
+  if (r.isWild) return 100;
+  let score = 0;
+  for (const other of hand) {
+    if (other.id === tile.id) continue;
+    const o = resolveOkeyTile(other, okeyRef);
+    if (o.isWild) continue;
+    // Same color consecutive or 1-gap connector
+    if (o.color === r.color) {
+      const diff = Math.abs(o.value - r.value);
+      if (diff === 1 || (r.value === 1 && o.value === 13) || (r.value === 13 && o.value === 1)) {
+        score += 4;
+      } else if (diff === 2) {
+        score += 2;
+      } else if (diff === 0) {
+        score += 3; // pair synergy
+      }
+    } else if (o.value === r.value) {
+      score += 3; // set synergy
+    }
+  }
+  return score;
+}
+
 function shouldBotTakeDiscard(
   opp: OkeyOpponentInternal,
   discardTile: OkeyTile,
-  okeyRef: { color: OkeyRealColor; value: number }
+  round: OkeyRoundInternal,
+  rng: RngFn
 ): boolean {
+  const okeyRef = round.okeyRef;
   if (resolveOkeyTile(discardTile, okeyRef).isWild) return true;
+
+  // If already opened, take if it can immediately lay off onto any open table meld
+  if (opp.openedType !== 'none') {
+    const canLayOff = getAllOpenMelds(round).some(
+      (m) => m.kind === 'seri' && tryExtendMeld(m, discardTile, okeyRef).ok
+    );
+    if (canLayOff) return true;
+  }
+
   const currentMeldsPts = detectBestMelds(opp.hand, okeyRef).reduce((s, m) => s + m.points, 0);
   const currentPairs = detectPairs(opp.hand, okeyRef).length;
   const withTile = [...opp.hand, discardTile];
   const nextMeldsPts = detectBestMelds(withTile, okeyRef).reduce((s, m) => s + m.points, 0);
   const nextPairs = detectPairs(withTile, okeyRef).length;
-  if (nextMeldsPts > currentMeldsPts + 2) return true;
-  if (nextPairs > currentPairs) return true;
+  const synergy = countAdjacentSynergy(discardTile, opp.hand, okeyRef);
+
+  if (opp.playStyle === 'pair_hunter') {
+    if (nextPairs > currentPairs) return true;
+    if (nextMeldsPts >= currentMeldsPts + 18) return true;
+    return synergy >= 6 && rng(100) < 35;
+  }
+
+  if (opp.playStyle === 'seri_master') {
+    if (nextMeldsPts > currentMeldsPts + 2) return true;
+    if (nextPairs > currentPairs && currentPairs >= 3) return true;
+    return synergy >= 5 && rng(100) < 40;
+  }
+
+  // tactical_defender: conservative unless high value gain
+  if (nextMeldsPts >= currentMeldsPts + 12) return true;
+  if (nextPairs > currentPairs && currentPairs >= 4) return true;
   return false;
 }
 
 function pickSmartBotDiscardIndex(
-  hand: OkeyTile[],
-  okeyRef: { color: OkeyRealColor; value: number }
+  opp: OkeyOpponentInternal,
+  round: OkeyRoundInternal,
+  rng: RngFn
 ): number {
+  const hand = opp.hand;
+  const okeyRef = round.okeyRef;
   const activeMelds = detectBestMelds(hand, okeyRef);
-  const protectedIds = new Set(activeMelds.flatMap((m) => m.tiles.map((t) => t.id)));
+  const pairMelds = detectPairs(hand, okeyRef);
+  const protectedSeriIds = new Set(activeMelds.flatMap((m) => m.tiles.map((t) => t.id)));
+  const protectedPairIds = new Set(pairMelds.flatMap((m) => m.tiles.map((t) => t.id)));
 
-  // Prefer highest value non-joker tile NOT part of an active meld
-  let bestIdx = -1;
-  let bestScore = -1;
+  // Track frequencies of tiles already discarded/opened on table to avoid feeding opponents
+  const seenCounts = new Map<string, number>();
+  for (const dt of round.discardPile) {
+    const r = resolveOkeyTile(dt, okeyRef);
+    const key = `${r.color}:${r.value}`;
+    seenCounts.set(key, (seenCounts.get(key) ?? 0) + 1);
+  }
+  for (const meld of getAllOpenMelds(round)) {
+    for (const mt of meld.tiles) {
+      const r = resolveOkeyTile(mt, okeyRef);
+      const key = `${r.color}:${r.value}`;
+      seenCounts.set(key, (seenCounts.get(key) ?? 0) + 1);
+    }
+  }
+
+  const tableSeris = getAllOpenMelds(round).filter((m) => m.kind === 'seri');
+
+  // Rank non-wild candidate tiles by how expendable they are (higher score = safer/better to discard)
+  const candidates: Array<{ idx: number; score: number }> = [];
   for (let i = 0; i < hand.length; i += 1) {
     const t = hand[i];
     const r = resolveOkeyTile(t, okeyRef);
     if (r.isWild) continue;
-    if (protectedIds.has(t.id)) continue;
-    if (r.value > bestScore) {
-      bestScore = r.value;
-      bestIdx = i;
-    }
-  }
-  if (bestIdx >= 0) return bestIdx;
 
-  // Fallback: highest non-wild tile
-  for (let i = 0; i < hand.length; i += 1) {
-    const r = resolveOkeyTile(hand[i], okeyRef);
-    if (r.isWild) continue;
-    if (r.value > bestScore) {
-      bestScore = r.value;
-      bestIdx = i;
+    let score = r.value; // High isolated tiles incur heavier penalties if unplayed
+    const inSeri = protectedSeriIds.has(t.id);
+    const inPair = protectedPairIds.has(t.id);
+
+    if (inSeri) {
+      score -= opp.playStyle === 'pair_hunter' ? 28 : 45;
     }
+    if (inPair) {
+      score -= opp.playStyle === 'pair_hunter' ? 42 : 16;
+    }
+
+    // Protect connectors (adjacent / 1-gap / same-number tiles)
+    const synergy = countAdjacentSynergy(t, hand, okeyRef);
+    score -= synergy * (opp.playStyle === 'tactical_defender' ? 2.8 : 2.2);
+
+    // Defensive bonus: if tile copy already seen on table, safer to discard
+    const seen = seenCounts.get(`${r.color}:${r.value}`) ?? 0;
+    if (opp.playStyle === 'tactical_defender') {
+      score += seen * 5;
+    } else {
+      score += seen * 2;
+    }
+
+    // If bot hasn't opened yet, avoid throwing a tile that directly extends an opponent's opened meld
+    if (opp.openedType === 'none') {
+      const feedsOpponent = tableSeris.some((m) => tryExtendMeld(m, t, okeyRef).ok);
+      if (feedsOpponent) {
+        score -= opp.playStyle === 'tactical_defender' ? 14 : 5;
+      }
+    }
+
+    // Slight controlled variance so decisions aren't identical deterministic loops
+    score += rng(4);
+    candidates.push({ idx: i, score });
   }
-  return bestIdx >= 0 ? bestIdx : 0;
+
+  if (candidates.length === 0) return 0;
+  candidates.sort((a, b) => b.score - a.score);
+
+  // Occasionally pick the 2nd best discard when scores are close for natural human-like variation
+  if (candidates.length >= 2 && candidates[0].score - candidates[1].score <= 3 && rng(100) < 28) {
+    return candidates[1].idx;
+  }
+  return candidates[0].idx;
 }
 
 function settleDeckEmpty(round: OkeyRoundInternal): void {
@@ -855,7 +1024,7 @@ export function discardOkeyTile(
 
     let tookDiscard = false;
     const topDiscard = round.discardPile[round.discardPile.length - 1];
-    if (topDiscard && shouldBotTakeDiscard(opp, topDiscard, round.okeyRef)) {
+    if (topDiscard && shouldBotTakeDiscard(opp, topDiscard, round, rng)) {
       const taken = round.discardPile.pop()!;
       opp.hand.push(taken);
       tookDiscard = true;
@@ -872,25 +1041,18 @@ export function discardOkeyTile(
     let openedPoints: number | undefined;
     let laidOffCount = 0;
 
-    // Bot checks if it can open Seri or Cift legally respecting Katlamali/Katlamasiz rules
+    // Bot checks if it can open Seri or Cift legally respecting Katlamali/Katlamasiz rules and playStyle
     if (opp.openedType === 'none') {
       const bestSeri = detectBestMelds(opp.hand, round.okeyRef, opp.id);
       const seriPts = bestSeri.reduce((s, m) => s + m.points, 0);
       const bestPairs = detectPairs(opp.hand, round.okeyRef, opp.id);
 
-      if (seriPts >= round.minOpenPoints && bestSeri.length > 0) {
-        const usedIds = new Set(bestSeri.flatMap((m) => m.tiles.map((t) => t.id)));
-        opp.hand = opp.hand.filter((t) => !usedIds.has(t.id));
-        opp.melds.push(...bestSeri);
-        opp.openedType = 'seri';
-        opp.openedPoints = seriPts;
-        openedKind = 'seri';
-        openedPoints = seriPts;
-        applyOpeningThresholdUpdate(round, 'seri', seriPts, 0);
-        const txt = `${seriPts} puan ile Seri Açtım!`;
-        opp.lastMessage = txt;
-        round.chat.push({ id: makeId('msg'), senderId: opp.id, senderName: opp.name, isBot: true, text: txt, createdAt: new Date().toISOString() });
-      } else if (bestPairs.length >= round.minOpenPairs) {
+      const preferPairs =
+        opp.playStyle === 'pair_hunter' && bestPairs.length >= round.minOpenPairs;
+      const canOpenSeri = seriPts >= round.minOpenPoints && bestSeri.length > 0;
+      const canOpenCift = bestPairs.length >= round.minOpenPairs;
+
+      if (preferPairs || (!canOpenSeri && canOpenCift)) {
         const usedIds = new Set(bestPairs.flatMap((m) => m.tiles.map((t) => t.id)));
         opp.hand = opp.hand.filter((t) => !usedIds.has(t.id));
         opp.melds.push(...bestPairs);
@@ -900,6 +1062,18 @@ export function discardOkeyTile(
         openedPoints = bestPairs.length;
         applyOpeningThresholdUpdate(round, 'cift', 0, bestPairs.length);
         const txt = `${bestPairs.length} Çift Açtım!`;
+        opp.lastMessage = txt;
+        round.chat.push({ id: makeId('msg'), senderId: opp.id, senderName: opp.name, isBot: true, text: txt, createdAt: new Date().toISOString() });
+      } else if (canOpenSeri) {
+        const usedIds = new Set(bestSeri.flatMap((m) => m.tiles.map((t) => t.id)));
+        opp.hand = opp.hand.filter((t) => !usedIds.has(t.id));
+        opp.melds.push(...bestSeri);
+        opp.openedType = 'seri';
+        opp.openedPoints = seriPts;
+        openedKind = 'seri';
+        openedPoints = seriPts;
+        applyOpeningThresholdUpdate(round, 'seri', seriPts, 0);
+        const txt = `${seriPts} puan ile Seri Açtım!`;
         opp.lastMessage = txt;
         round.chat.push({ id: makeId('msg'), senderId: opp.id, senderName: opp.name, isBot: true, text: txt, createdAt: new Date().toISOString() });
       }
@@ -923,7 +1097,7 @@ export function discardOkeyTile(
     }
 
     // Smart discard
-    const dropIdx = pickSmartBotDiscardIndex(opp.hand, round.okeyRef);
+    const dropIdx = pickSmartBotDiscardIndex(opp, round, rng);
     const [oppDrop] = opp.hand.splice(dropIdx, 1);
     round.discardPile.push(oppDrop);
     opp.tileCount = opp.hand.length;
@@ -964,7 +1138,7 @@ export function discardOkeyTile(
       round.status = 'lost';
       round.winnerSeat = opp.id;
       round.payout = 0;
-      round.statusMessage = `${opp.name} (Bot) elini bitirdi ve masayı kazandı.`;
+      round.statusMessage = `${opp.name} elini bitirdi ve masayı kazandı.`;
       round.lastBotTurns = botTurns;
       round.updatedAt = new Date().toISOString();
       return { ok: true };
@@ -976,8 +1150,9 @@ export function discardOkeyTile(
   round.turnCount += 1;
   round.phase = 'draw';
   const lastDrop = round.discardPile[round.discardPile.length - 1];
+  const leftOppName = round.opponents.find((o) => o.id === 'left')?.name ?? 'Rakip';
   round.statusMessage = lastDrop
-    ? `Sıra sende! Desteden taş çek veya Emre06 [BOT] attığı taşı al.`
+    ? `Sıra sende! Desteden taş çek veya ${leftOppName} attığı taşı al.`
     : 'Sıra sende! Desteden taş çek.';
   round.updatedAt = new Date().toISOString();
   return { ok: true };

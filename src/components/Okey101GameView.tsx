@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Bot,
   Crown,
   Database,
   Maximize2,
@@ -33,6 +32,7 @@ import avatarDerya from '../assets/images/okey_avatar_derya_1798406640781.jpg';
 import { api } from '../lib/api';
 import { audioEngine } from '../lib/audioEngine';
 import { PWAInstallButton } from './PWAInstallButton';
+import { UserAvatar } from './SlotGlyphs';
 import {
   OKEY_ENTRY_BETS,
   OKEY_TURBO_TABLES,
@@ -58,11 +58,15 @@ interface Okey101GameViewProps {
 
 const QUICK_EMOJIS = ['😊', '👏', '🔥', '👑', '🍀', '🎯', '😂', '💪'];
 
-const AVATAR_MAP: Record<'gamze' | 'emre' | 'derya', string> = {
+const AVATAR_MAP: Record<string, string> = {
   gamze: avatarGamze,
   emre: avatarEmre,
   derya: avatarDerya,
 };
+
+function getOpponentAvatar(key?: string): string {
+  return (key && AVATAR_MAP[key]) || avatarGamze;
+}
 
 const PREVIEW_HAND: OkeyTile[] = [
   { id: 'pv-1', color: 'red', value: 9 },
@@ -510,7 +514,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     return () => window.clearInterval(interval);
   }, [round?.turnCount, round?.phase, round?.status, round?.roundId, botThinkBanner]);
 
-  // Bot thinking live countdown (honors 15-20s bot think time with skip button)
+  // Bot thinking live countdown (honors 10-15s automated opponent think time with skip button)
   useEffect(() => {
     if (!botThinkBanner) return;
     setBotThinkRemaining(botThinkBanner.thinkSeconds);
@@ -799,9 +803,9 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const leftOpp = round?.opponents.find((o) => o.id === 'left');
   const rightOpp = round?.opponents.find((o) => o.id === 'right');
 
-  const topName = topOpp?.name ?? 'Gamze34';
-  const leftName = leftOpp?.name ?? 'Emre06';
-  const rightName = rightOpp?.name ?? 'Derya34';
+  const topName = topOpp?.name ?? 'Gamze';
+  const leftName = leftOpp?.name ?? 'Emre';
+  const rightName = rightOpp?.name ?? 'Derya';
 
   const topChips = topOpp?.chips ?? 6750;
   const leftChips = leftOpp?.chips ?? 5500;
@@ -838,7 +842,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       for (const m of opp.melds) {
         list.push({
           id: m.id,
-          ownerName: `${opp.name} [BOT]`,
+          ownerName: opp.name,
           kind: m.kind,
           points: m.points,
           tiles: m.tiles,
@@ -849,7 +853,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   }, [round, user?.username]);
 
   const activeTurnSeatLabel = botThinkBanner
-    ? `${botThinkBanner.name} (BOT) düşünüyor · ${botThinkRemaining} sn`
+    ? `${botThinkBanner.name} düşünüyor · ${botThinkRemaining} sn`
     : round?.status === 'active'
     ? round.phase === 'draw'
       ? `Sıra Sende: Taş Çek · ${formatTimer(timer)}`
@@ -892,7 +896,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     const name = opp?.name ?? fallbackName;
     const chips = opp?.chips ?? fallbackChips;
     const count = opp?.tileCount ?? 21;
-    const avatar = AVATAR_MAP[opp?.avatarKey ?? fallbackKey];
+    const avatar = getOpponentAvatar(opp?.avatarKey ?? fallbackKey);
     const isThinking = Boolean(botThinkBanner && opp && botThinkBanner.seatId === opp.id);
 
     return (
@@ -914,9 +918,6 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             referrerPolicy="no-referrer"
             className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-[6px] object-cover border border-[#f5c542]/70"
           />
-          <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#0c1a2a] border border-cyan-400/70 text-[7px] font-black text-cyan-200 leading-tight">
-            BOT
-          </span>
         </div>
         <div className="min-w-0 leading-tight">
           <div className="text-[10px] sm:text-xs font-bold text-white whitespace-nowrap max-w-[84px] sm:max-w-[98px] truncate">
@@ -960,15 +961,28 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           <button
             type="button"
             onClick={openFairnessModal}
-            title="Bakiye & Adil Oyun"
-            className="h-7 sm:h-8 lg:h-9 px-2 sm:px-3 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 sm:gap-1.5 shadow cursor-pointer shrink-0"
+            title="Oyuncu Bilgisi, Bakiye & Adil Oyun"
+            className="h-7 sm:h-8 lg:h-9 pl-1 pr-2 sm:pr-2.5 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1.5 shadow cursor-pointer shrink-0 max-w-[165px]"
           >
-            <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#b45309] text-[#1c0c02] font-black text-[9px] flex items-center justify-center">
-              ₺
-            </span>
-            <span className="font-mono-num text-[11px] sm:text-xs font-extrabold text-[#fef08a] tabular-nums">
-              {user ? formatShortChips(user.chips) : '156.8K'}
-            </span>
+            {user ? (
+              <div className="shrink-0 scale-75 origin-center -mx-1">
+                <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
+              </div>
+            ) : (
+              <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#b45309] text-[#1c0c02] font-black text-[9px] flex items-center justify-center shrink-0">
+                ₺
+              </span>
+            )}
+            <div className="flex items-center gap-1 min-w-0">
+              {user && (
+                <span className="md:hidden text-[10px] font-bold text-white truncate max-w-[60px]">
+                  {user.username}
+                </span>
+              )}
+              <span className="font-mono-num text-[11px] sm:text-xs font-extrabold text-[#fef08a] tabular-nums shrink-0">
+                {user ? `${formatShortChips(user.chips)} TL` : '156.8K'}
+              </span>
+            </div>
           </button>
 
           <button
@@ -1136,7 +1150,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             onClick={() => void handleDraw('discard')}
             title="Yandan Al (Iskarta)"
             aria-label="Yandan Al"
-            className="flex flex-col items-center gap-0.5 cursor-pointer group shrink-0"
+            className="flex flex-col items-center gap-1 cursor-pointer group shrink-0"
           >
             <IvoryTile
               tile={pickupDiscardTile}
@@ -1329,7 +1343,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             onClick={() => void handleDiscard()}
             title="Seçili Taşı Yere At"
             aria-label="Yere At"
-            className="flex flex-col items-center gap-0.5 cursor-pointer shrink-0"
+            className="flex flex-col items-center gap-1 cursor-pointer shrink-0"
           >
             <IvoryTile
               tile={PREVIEW_PLAYER_DISCARD}
@@ -1345,7 +1359,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       </main>
 
       {/* ==================== ACTION MEDALLION STRIP ABOVE WOODEN RACK ==================== */}
-      <div className="relative z-20 flex items-center justify-between gap-1 sm:gap-2 px-1.5 sm:px-3 pb-1 shrink-0 overflow-x-auto no-scrollbar">
+      <div className="relative z-20 flex flex-wrap justify-center sm:flex-nowrap sm:justify-between items-center gap-x-2 gap-y-1 sm:gap-2 px-1.5 sm:px-3 pb-1 shrink-0">
         {/* DİZ + AÇ Carved Wooden Medallions */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <div className="flex items-center gap-1 sm:gap-1.5">
@@ -1389,15 +1403,21 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
         {/* Center Active Player Badge */}
         <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded-lg bg-[#1d050c]/95 border-2 border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.45)] shrink-0">
-          <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-[6px] bg-gradient-to-br from-[#fde047] to-[#b45309] flex items-center justify-center text-[#1c0c02] shrink-0">
-            <Crown className="w-5 h-5" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-xs font-extrabold text-white max-w-[100px] truncate">
-              {user?.username ?? 'Sen'}
+          {user ? (
+            <div className="shrink-0">
+              <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
             </div>
-            <div className="font-mono-num text-[10px] font-bold text-[#fde047] tabular-nums">
-              {user ? user.chips.toLocaleString('tr-TR') : '156.800'}
+          ) : (
+            <div className="w-8 h-8 rounded-[6px] bg-gradient-to-br from-[#fde047] to-[#b45309] flex items-center justify-center text-[#1c0c02] shrink-0">
+              <Crown className="w-4 h-4" />
+            </div>
+          )}
+          <div className="leading-tight min-w-0">
+            <div className="text-[11px] lg:text-xs font-extrabold text-white max-w-[96px] truncate">
+              {user?.username ?? 'Misafir'}
+            </div>
+            <div className="font-mono-num text-[10px] font-bold text-[#fde047] tabular-nums whitespace-nowrap">
+              {user ? `${user.chips.toLocaleString('tr-TR')} TL` : '156.800 TL'}
             </div>
           </div>
         </div>
@@ -1650,6 +1670,12 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
               {fairnessData?.statement ??
                 'Tüm oyun sonuçları sunucu tarafında güvenli kriptografik CSPRNG ile üretilir. Yönetici paneli dahil hiçbir hesap sonuçlara müdahale edemez.'}
             </p>
+            <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-400/40 text-[#fef3c7] space-y-1">
+              <div className="font-bold text-[#fde047]">101 Okey Otomatik Rakipler Hakkında Şeffaf Bilgilendirme</div>
+              <p className="text-[#f5e7c1] leading-relaxed">
+                Bu masadaki diğer 3 koltuk, gerçek 101 Okey kurallarıyla çalışan otomatik (yapay zekâ / bot) rakiplerdir. Her oyunda gerçek üye hesaplarıyla çakışmayan doğal Türkçe isimler atanır; farklı oyun tarzlarıyla (seri odaklı, çift odaklı, savunma odaklı) 10–15 saniye aralığında düşünerek oynarlar. Tüm hamleler ve taş dağıtımı sunucu tarafında doğrulanır.
+              </p>
+            </div>
             {round && (
               <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 font-mono-num text-[11px] text-emerald-200 break-all">
                 Bu el deste özeti (SHA-256 seedHash): <strong>{round.seedHash}</strong>
@@ -1684,16 +1710,13 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              src={AVATAR_MAP[profileOpp.avatarKey]}
+              src={getOpponentAvatar(profileOpp.avatarKey)}
               alt={profileOpp.name}
               referrerPolicy="no-referrer"
               className="w-20 h-20 rounded-xl object-cover border-2 border-[#facc15] mx-auto"
             />
-            <div className="font-display text-lg font-bold text-white flex items-center justify-center gap-1.5">
+            <div className="font-display text-lg font-bold text-white">
               {profileOpp.name}
-              <span className="px-1.5 py-0.5 rounded bg-cyan-900/60 border border-cyan-400/60 text-[10px] font-black text-cyan-200 inline-flex items-center gap-0.5">
-                <Bot className="w-3 h-3" /> BOT
-              </span>
             </div>
             <div className="text-xs text-[#fde047] font-mono-num font-bold tabular-nums">
               Bakiye: {profileOpp.chips.toLocaleString('tr-TR')} TL
@@ -1704,13 +1727,23 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 ? 'Henüz açmadı'
                 : `${profileOpp.openedType.toUpperCase()} açtı (${profileOpp.openedPoints} puan)`}
             </div>
+            {profileOpp.playStyle && (
+              <div className="text-[11px] text-[#f5d08a]">
+                Oyun tarzı:{' '}
+                {profileOpp.playStyle === 'seri_master'
+                  ? 'Seri odaklı'
+                  : profileOpp.playStyle === 'pair_hunter'
+                  ? 'Çift odaklı'
+                  : 'Taktik savunma'}
+              </div>
+            )}
             {profileOpp.lastAction && (
               <div className="text-[11px] text-cyan-200 bg-cyan-950/50 border border-cyan-400/35 rounded-lg px-3 py-1.5">
                 Son hamle: {profileOpp.lastAction}
               </div>
             )}
             <p className="text-[10px] text-[#e5c7cf]/80">
-              Gerçek 101 Okey kurallarıyla çalışan şeffaf Bot (15–20 sn düşünme süresi).
+              Otomatik masa rakibi · 10–15 sn düşünme süresiyle gerçek 101 Okey kurallarına göre oynar. Ayrıntılar Adil Oyun bilgisindedir.
             </p>
           </div>
         </div>
@@ -1754,7 +1787,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 {
                   id: 'c1',
                   senderId: 'top',
-                  senderName: 'Gamze34',
+                  senderName: 'Gamze',
                   isBot: true,
                   text: 'Hoş geldin! Bordo masada güzel bir 101 eli olsun.',
                   createdAt: '',
@@ -1762,7 +1795,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 {
                   id: 'c2',
                   senderId: 'left',
-                  senderName: 'Emre06',
+                  senderName: 'Emre',
                   isBot: true,
                   text: 'Herkese bol şans!',
                   createdAt: '',
@@ -1771,8 +1804,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             ).map((msg) => (
               <div key={msg.id} className="leading-snug">
                 <span className="font-bold text-[#fde047]">
-                  {msg.senderName}
-                  {msg.isBot ? ' [BOT]' : ''}:{' '}
+                  {msg.senderName}:{' '}
                 </span>
                 <span className="text-[#f5e3e8]">{msg.text}</span>
               </div>
@@ -1854,8 +1886,8 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                     key={opp.id}
                     className="flex items-center justify-between p-2.5 rounded-xl bg-black/35"
                   >
-                    <span className="font-bold text-white flex items-center gap-1">
-                      {opp.name} <span className="text-[9px] text-cyan-300">[BOT]</span>
+                    <span className="font-bold text-white">
+                      {opp.name}
                     </span>
                     <span className="tabular-nums">
                       {opp.tileCount} taş · {opp.openedPoints} puan

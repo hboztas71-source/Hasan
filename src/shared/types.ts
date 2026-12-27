@@ -296,6 +296,11 @@ export interface UserPublic {
   referredByUserId?: string | null;
   referralCount?: number;
   referralEarnedChips?: number;
+  mustChangePassword?: boolean;
+  hasTempPasswordActive?: boolean;
+  tempPasswordExpiresAt?: string | null;
+  lastPasswordChangedAt?: string | null;
+  lockedUntil?: string | null;
 }
 
 export interface ChipTransaction {
@@ -964,11 +969,14 @@ export interface OkeyMeld {
   points: number;
 }
 
+export type OkeyBotPlayStyle = 'seri_master' | 'pair_hunter' | 'tactical_defender';
+
 export interface OkeyOpponentPublic {
   id: Exclude<OkeySeatId, 'player'>;
   name: string;
-  avatarKey: 'gamze' | 'emre' | 'derya';
+  avatarKey: string;
   isBot: true;
+  playStyle?: OkeyBotPlayStyle;
   chips: number;
   tileCount: number;
   openedType: 'none' | 'seri' | 'cift';
