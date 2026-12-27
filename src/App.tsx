@@ -51,6 +51,8 @@ import { audioEngine } from './lib/audioEngine.ts';
 import { BaronCrownLogo } from './components/SlotGlyphs.tsx';
 import { GameCardArtwork } from './components/GameCardArtwork.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
+import { PWAInstallButton } from './components/PWAInstallButton.tsx';
+import { OfflineIndicator } from './components/OfflineIndicator.tsx';
 import { resolveSpecialCover } from './components/miniGameAssets.ts';
 import {
   DealerTopupModal,
@@ -634,6 +636,7 @@ export default function App() {
               <Wallet className="w-4 h-4" />
               <span className="text-[9px] font-semibold text-[#cbd5e1] leading-tight mt-0.5">Para Çek</span>
             </button>
+            <PWAInstallButton compact />
 
             {user ? (
               <button
@@ -755,6 +758,12 @@ export default function App() {
                 onUserUpdated={setUser}
                 onRequireAuth={() => openAuth('register')}
                 sfxMuted={sfxMuted}
+                onToggleSfx={toggleSfx}
+                dbWarning={
+                  dbStatus && !dbStatus.connected
+                    ? dbStatus.persistentWarning ?? 'Yerel geliştirme modu (data/baronbet-db.json). Supabase PostgreSQL bağlı değil.'
+                    : null
+                }
               />
             ) : activeSpecialGame.kind === 'horse-race' ||
               activeSpecialGame.kind === 'card-match' ||
@@ -1443,6 +1452,7 @@ export default function App() {
         </div>
       </nav>
       )}
+      <OfflineIndicator />
 
       {/* ROYALORA VİP Modals */}
       {shopOpen && (

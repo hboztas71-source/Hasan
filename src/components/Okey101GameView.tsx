@@ -1,33 +1,38 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDownToLine,
-  BarChart3,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
   Bot,
   Crown,
-  Layers,
-  Menu,
+  Database,
+  Maximize2,
   MessageCircle,
+  Minimize2,
   Plus,
+  RotateCcw,
   Send,
   ShieldCheck,
-  Shuffle,
   Smile,
-  Sparkles,
+  Smartphone,
   Star,
   Timer,
   Trash2,
   Trophy,
   Users,
+  Volume2,
+  VolumeX,
   X,
   Zap,
 } from 'lucide-react';
-import loungeWallImg from '../assets/images/okey_lounge_wall_1798406640295.jpg';
+import burgundyFeltImg from '../assets/images/burgundy_okey_felt_1798410797041.jpg';
 import avatarGamze from '../assets/images/okey_avatar_gamze_1798406640149.jpg';
 import avatarEmre from '../assets/images/okey_avatar_emre_1798406642151.jpg';
 import avatarDerya from '../assets/images/okey_avatar_derya_1798406640781.jpg';
 import { api } from '../lib/api';
 import { audioEngine } from '../lib/audioEngine';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   OKEY_ENTRY_BETS,
   OKEY_TURBO_TABLES,
@@ -47,6 +52,8 @@ interface Okey101GameViewProps {
   onUserUpdated: (user: UserPublic) => void;
   onRequireAuth: () => void;
   sfxMuted?: boolean;
+  onToggleSfx?: () => void;
+  dbWarning?: string | null;
 }
 
 const QUICK_EMOJIS = ['😊', '👏', '🔥', '👑', '🍀', '🎯', '😂', '💪'];
@@ -58,61 +65,63 @@ const AVATAR_MAP: Record<'gamze' | 'emre' | 'derya', string> = {
 };
 
 const PREVIEW_HAND: OkeyTile[] = [
-  { id: 'pv-1', color: 'red', value: 1 },
-  { id: 'pv-2', color: 'red', value: 2 },
-  { id: 'pv-3', color: 'blue', value: 3 },
-  { id: 'pv-4', color: 'black', value: 4 },
-  { id: 'pv-5', color: 'red', value: 5 },
-  { id: 'pv-6', color: 'blue', value: 6 },
-  { id: 'pv-7', color: 'blue', value: 7 },
-  { id: 'pv-8', color: 'red', value: 8 },
-  { id: 'pv-9', color: 'black', value: 9 },
-  { id: 'pv-10', color: 'black', value: 10 },
-  { id: 'pv-11', color: 'black', value: 11 },
-  { id: 'pv-12', color: 'red', value: 12 },
-  { id: 'pv-13', color: 'blue', value: 12 },
-  { id: 'pv-14', color: 'black', value: 13 },
-  { id: 'pv-15', color: 'black', value: 13 },
-  { id: 'pv-16', color: 'black', value: 6 },
-  { id: 'pv-17', color: 'blue', value: 7 },
-  { id: 'pv-18', color: 'red', value: 8 },
-  { id: 'pv-19', color: 'blue', value: 9 },
-  { id: 'pv-20', color: 'black', value: 10 },
-  { id: 'pv-21', color: 'black', value: 11 },
-  { id: 'pv-22', color: 'black', value: 13 },
+  { id: 'pv-1', color: 'red', value: 9 },
+  { id: 'pv-2', color: 'red', value: 10 },
+  { id: 'pv-3', color: 'red', value: 11 },
+  { id: 'pv-4', color: 'red', value: 12 },
+  { id: 'pv-5', color: 'yellow', value: 10 },
+  { id: 'pv-6', color: 'yellow', value: 11 },
+  { id: 'pv-7', color: 'yellow', value: 12 },
+  { id: 'pv-8', color: 'yellow', value: 13 },
+  { id: 'pv-9', color: 'blue', value: 6 },
+  { id: 'pv-10', color: 'red', value: 6 },
+  { id: 'pv-11', color: 'yellow', value: 6 },
+  { id: 'pv-12', color: 'blue', value: 2 },
+  { id: 'pv-13', color: 'black', value: 3 },
+  { id: 'pv-14', color: 'joker', value: 0, isJoker: true, isFakeJoker: true },
+  { id: 'pv-15', color: 'black', value: 8 },
+  { id: 'pv-16', color: 'yellow', value: 8 },
+  { id: 'pv-17', color: 'yellow', value: 8 },
+  { id: 'pv-18', color: 'black', value: 11 },
+  { id: 'pv-19', color: 'black', value: 12 },
+  { id: 'pv-20', color: 'blue', value: 12 },
+  { id: 'pv-21', color: 'blue', value: 13 },
+  { id: 'pv-22', color: 'red', value: 4 },
 ];
 
-const PREVIEW_TOP_TILES = [1, 1, 1, 5, 5, 7, 8, 8, 11, 12];
-const PREVIEW_LEFT_TILES = [2, 3, 4, 6, 7, 9, 10, 13];
-const PREVIEW_RIGHT_TILES = [2, 4, 5, 7, 8, 9, 10, 11];
+const PREVIEW_INDICATOR: OkeyTile = { id: 'pv-ind', color: 'black', value: 4 };
+const PREVIEW_DISCARD: OkeyTile = { id: 'pv-dis', color: 'red', value: 1 };
+const PREVIEW_TOP_DISCARD: OkeyTile = { id: 'pv-td', color: 'black', value: 1 };
+const PREVIEW_RIGHT_DISCARD: OkeyTile = { id: 'pv-rd', color: 'blue', value: 1 };
+const PREVIEW_PLAYER_DISCARD: OkeyTile = { id: 'pv-pd', color: 'black', value: 1 };
 
 function tileColorClass(color: OkeyColor): string {
   switch (color) {
     case 'red':
-      return 'text-[#d91e2b]';
+      return 'text-[#b91c1c]';
     case 'blue':
-      return 'text-[#1648c7]';
+      return 'text-[#1d4ed8]';
     case 'black':
       return 'text-[#18181b]';
     case 'yellow':
-      return 'text-[#b45309]';
+      return 'text-[#ca8a04]';
     case 'joker':
-      return 'text-[#7c3aed]';
+      return 'text-[#92400e]';
   }
 }
 
 function tileDotBg(color: OkeyColor): string {
   switch (color) {
     case 'red':
-      return 'bg-[#d91e2b]';
+      return 'bg-[#dc2626]';
     case 'blue':
-      return 'bg-[#1648c7]';
+      return 'bg-[#2563eb]';
     case 'black':
       return 'bg-[#18181b]';
     case 'yellow':
-      return 'bg-[#d97706]';
+      return 'bg-[#eab308]';
     case 'joker':
-      return 'bg-[#7c3aed]';
+      return 'bg-[#d97706]';
   }
 }
 
@@ -131,6 +140,12 @@ function colorNameTr(color: OkeyColor): string {
   }
 }
 
+function formatShortChips(amount: number): string {
+  if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(2).replace(/\.00$/, '')}M`;
+  if (amount >= 10_000) return `${(amount / 1_000).toFixed(amount >= 100_000 ? 1 : 2).replace(/\.0$/, '')}K`;
+  return amount.toLocaleString('tr-TR');
+}
+
 function formatTimer(seconds: number): string {
   const s = Math.max(0, seconds);
   const m = Math.floor(s / 60);
@@ -145,72 +160,106 @@ function makeClientIdemKey(): string {
 interface IvoryTileProps {
   tile: OkeyTile;
   selected?: boolean;
-  compact?: boolean;
+  multiSelected?: boolean;
+  size?: 'xs' | 'sm' | 'rack' | 'slot';
   asDiv?: boolean;
   draggable?: boolean;
-  onClick?: () => void;
+  glow?: 'none' | 'green' | 'gold';
+  onClick?: (e: React.MouseEvent) => void;
   onDragStart?: (e: React.DragEvent) => void;
   onDragOver?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
+  onPointerUp?: (e: React.PointerEvent) => void;
 }
 
 const IvoryTile: React.FC<IvoryTileProps> = ({
   tile,
   selected,
-  compact,
+  multiSelected,
+  size = 'rack',
   asDiv,
   draggable,
+  glow = 'none',
   onClick,
   onDragStart,
   onDragOver,
   onDrop,
+  onPointerDown,
+  onPointerUp,
 }) => {
-  const isFake = tile.isFakeJoker;
-  const isJoker = tile.isJoker;
+  const isFake = Boolean(tile.isFakeJoker);
+  const isJoker = Boolean(tile.isJoker);
 
-  const tileClass = `relative select-none flex flex-col items-center justify-center rounded-[7px] transition-all duration-150 ${
+  const dims =
+    size === 'xs'
+      ? 'w-[22px] h-[30px] sm:w-[26px] sm:h-[36px] text-[13px] sm:text-[16px] rounded-[4px]'
+      : size === 'sm'
+      ? 'w-[28px] h-[38px] sm:w-[34px] sm:h-[46px] text-[16px] sm:text-[21px] rounded-[5px]'
+      : size === 'slot'
+      ? 'w-[30px] h-[40px] sm:w-[34px] sm:h-[44px] [@media(max-height:480px)]:w-[26px] [@media(max-height:480px)]:h-[34px] lg:w-[44px] lg:h-[60px] text-[16px] sm:text-[20px] [@media(max-height:480px)]:text-[14px] lg:text-[28px] rounded-[6px]'
+      : 'w-[30px] h-[44px] sm:w-[38px] sm:h-[50px] [@media(max-height:480px)]:w-[38px] [@media(max-height:480px)]:h-[44px] md:w-[46px] md:h-[62px] lg:w-[54px] lg:h-[74px] text-[17px] sm:text-[21px] [@media(max-height:480px)]:text-[20px] md:text-[28px] lg:text-[34px] rounded-[6px] sm:rounded-[7px]';
+
+  const ringClass =
+    selected || multiSelected
+      ? '-translate-y-1.5 sm:-translate-y-2 ring-2 ring-[#facc15] shadow-[0_8px_18px_rgba(250,204,21,0.5),inset_0_2px_1px_rgba(255,255,255,0.95)] z-20'
+      : glow === 'green'
+      ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.7),0_3px_0_#b69d78,inset_0_1px_1px_rgba(255,255,255,0.95)]'
+      : glow === 'gold'
+      ? 'ring-2 ring-[#facc15] shadow-[0_0_16px_rgba(250,204,21,0.65),0_3px_0_#b69d78,inset_0_1px_1px_rgba(255,255,255,0.95)]'
+      : 'hover:-translate-y-0.5 shadow-[0_3px_0_#b69d78,0_5px_10px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.95)]';
+
+  const cls = `relative select-none flex flex-col items-center justify-center transition-transform duration-150 shrink-0 touch-none ${
     asDiv ? '' : 'cursor-pointer'
-  } shrink-0 ${
-    compact
-      ? 'w-7 h-10 sm:w-8 sm:h-11 text-sm sm:text-base'
-      : 'w-[29px] h-[44px] sm:w-[44px] sm:h-[62px] lg:w-[50px] lg:h-[68px] text-[15px] sm:text-[26px] lg:text-[29px]'
-  } ${
-    selected
-      ? '-translate-y-2.5 ring-2 ring-[#facc15] shadow-[0_12px_24px_rgba(250,204,21,0.45),inset_0_2px_1px_rgba(255,255,255,0.95)] z-20'
-      : 'hover:-translate-y-1 shadow-[0_4px_0_#b69d78,0_7px_12px_rgba(0,0,0,0.45),inset_0_2px_1px_rgba(255,255,255,0.95)]'
-  }`;
+  } ${dims} ${ringClass}`;
 
-  const tileStyle = {
-    background: 'linear-gradient(180deg, #fffdf8 0%, #f6ebd5 72%, #ead8b8 100%)',
-    border: '1px solid #d5bfa0',
+  const style: React.CSSProperties = {
+    background: 'linear-gradient(180deg, #fffef9 0%, #f5ead4 74%, #e5d2b0 100%)',
+    border: '1px solid #cdb594',
   };
 
   const inner = (
     <>
-      {isJoker && (
-        <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#f59e0b] text-[#1f1303] flex items-center justify-center shadow text-[9px] font-black">
+      {isJoker && !isFake && (
+        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] text-[#1c0c02] flex items-center justify-center text-[8px] font-black shadow">
           ★
         </span>
       )}
       {isFake ? (
-        <div className="flex flex-col items-center leading-none">
-          <Crown className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4 sm:w-6 sm:h-6'} text-[#7c3aed]`} />
-          <span className={`${compact ? 'text-[7px]' : 'text-[7px] sm:text-[9px]'} font-black text-[#6d28d9] mt-0.5`}>
+        <div className="flex flex-col items-center justify-center leading-none">
+          <Crown
+            className={`${
+              size === 'xs'
+                ? 'w-3 h-3'
+                : size === 'sm' || size === 'slot'
+                ? 'w-4 h-4 sm:w-5 sm:h-5'
+                : 'w-4 h-4 sm:w-6 sm:h-6 lg:w-7 lg:h-7'
+            } text-[#b45309] fill-[#facc15]`}
+          />
+          <span
+            className={`${
+              size === 'xs' ? 'text-[5px]' : 'text-[6px] sm:text-[8px]'
+            } font-black tracking-wider text-[#7c2d12] mt-0.5`}
+          >
             OKEY
           </span>
         </div>
       ) : (
         <>
           <span
-            className={`font-black leading-none tracking-tight ${tileColorClass(tile.color)}`}
-            style={{ textShadow: '0 1px 0 rgba(255,255,255,0.75)' }}
+            className={`font-black leading-none tracking-tight tabular-nums ${tileColorClass(
+              tile.color
+            )}`}
+            style={{ textShadow: '0 1px 0 rgba(255,255,255,0.85)' }}
           >
             {tile.value}
           </span>
           <span
-            className={`${compact ? 'w-1.5 h-1.5 mt-0.5' : 'w-1.5 h-1.5 sm:w-2 sm:h-2 mt-1'} rounded-full ${tileDotBg(
-              tile.color
-            )} shadow-inner`}
+            className={`${
+              size === 'xs'
+                ? 'w-1 h-1 mt-0.5'
+                : 'w-1.5 h-1.5 sm:w-2 sm:h-2 mt-0.5 sm:mt-1'
+            } rounded-full ${tileDotBg(tile.color)} shadow-inner`}
           />
         </>
       )}
@@ -221,8 +270,8 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
     return (
       <div
         aria-label={isFake ? 'Sahte Okey' : `${colorNameTr(tile.color)} ${tile.value}`}
-        className={tileClass}
-        style={tileStyle}
+        className={cls}
+        style={style}
       >
         {inner}
       </div>
@@ -237,14 +286,74 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
       aria-label={isFake ? 'Sahte Okey' : `${colorNameTr(tile.color)} ${tile.value}`}
-      className={tileClass}
-      style={tileStyle}
+      className={cls}
+      style={style}
     >
       {inner}
     </button>
   );
 };
+
+interface WoodMedallionProps {
+  kind: 'seri' | 'cift';
+  direction: 'down' | 'up';
+  disabled?: boolean;
+  onClick: () => void;
+  title: string;
+}
+
+const WoodMedallion: React.FC<WoodMedallionProps> = ({
+  kind,
+  direction,
+  disabled,
+  onClick,
+  title,
+}) => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    title={title}
+    aria-label={title}
+    className={`relative w-[36px] h-[36px] sm:w-[44px] sm:h-[44px] lg:w-[50px] lg:h-[50px] rounded-full flex flex-col items-center justify-center transition-transform duration-150 shrink-0 cursor-pointer border-2 border-[#d49a47] shadow-[0_3px_0_#381a06,0_5px_12px_rgba(0,0,0,0.55),inset_0_2px_2px_rgba(255,222,162,0.45)] ${
+      disabled
+        ? 'opacity-50 cursor-not-allowed'
+        : 'hover:scale-105 active:scale-95 active:translate-y-0.5'
+    }`}
+    style={{
+      background:
+        'radial-gradient(circle at 35% 28%, #b66c27 0%, #834413 55%, #512508 100%)',
+    }}
+  >
+    {direction === 'up' && (
+      <ArrowUp className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#fef08a] -mb-0.5 drop-shadow" />
+    )}
+    <div className="flex items-center gap-[2px]">
+      {(kind === 'seri' ? ['1', '2', '3'] : ['1', '1']).map((num, idx) => (
+        <span
+          key={idx}
+          className={`px-[2px] sm:px-[3px] py-[1px] rounded-[2px] bg-[#fffaf0] text-[8px] sm:text-[10px] font-black leading-none shadow-sm ${
+            kind === 'seri'
+              ? idx === 0
+                ? 'text-[#1d4ed8]'
+                : idx === 1
+                ? 'text-[#b91c1c]'
+                : 'text-[#18181b]'
+              : 'text-[#1d4ed8]'
+          }`}
+        >
+          {num}
+        </span>
+      ))}
+    </div>
+    {direction === 'down' && (
+      <ArrowDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#fef08a] -mt-0.5 drop-shadow" />
+    )}
+  </button>
+);
 
 export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   user,
@@ -252,7 +361,10 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   onUserUpdated,
   onRequireAuth,
   sfxMuted = false,
+  onToggleSfx,
+  dbWarning = null,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [round, setRound] = useState<OkeyRoundPublicState | null>(null);
   const [localHand, setLocalHand] = useState<OkeyTile[]>(PREVIEW_HAND);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -272,14 +384,57 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const [fairnessOpen, setFairnessOpen] = useState(false);
   const [fairnessData, setFairnessData] = useState<GameFairnessInfo | null>(null);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [dbInfoOpen, setDbInfoOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false);
   const [botThinkBanner, setBotThinkBanner] = useState<OkeyBotTurnSummary | null>(null);
   const [botThinkRemaining, setBotThinkRemaining] = useState(0);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [pointerDragFrom, setPointerDragFrom] = useState<string | null>(null);
   const [playerBubble, setPlayerBubble] = useState<string | null>(null);
-  const [profileOpp, setProfileOpp] = useState<OkeyRoundPublicState['opponents'][number] | null>(null);
+  const [profileOpp, setProfileOpp] = useState<
+    OkeyRoundPublicState['opponents'][number] | null
+  >(null);
 
   const bubbleTimerRef = useRef<number | null>(null);
   const botQueueRef = useRef<number | null>(null);
+
+  // Track viewport orientation & fullscreen status
+  useEffect(() => {
+    const checkLayout = () => {
+      setIsPortrait(window.innerHeight > window.innerWidth && window.innerWidth < 768);
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    checkLayout();
+    window.addEventListener('resize', checkLayout);
+    window.addEventListener('orientationchange', checkLayout);
+    document.addEventListener('fullscreenchange', checkLayout);
+    return () => {
+      window.removeEventListener('resize', checkLayout);
+      window.removeEventListener('orientationchange', checkLayout);
+      document.removeEventListener('fullscreenchange', checkLayout);
+    };
+  }, []);
+
+  const toggleFullscreen = async (lockLandscape = false) => {
+    try {
+      if (!document.fullscreenElement) {
+        const el = containerRef.current ?? document.documentElement;
+        await el.requestFullscreen();
+        if (lockLandscape && 'orientation' in screen && typeof (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock === 'function') {
+          try {
+            await (screen.orientation as ScreenOrientation & { lock: (o: string) => Promise<void> }).lock('landscape');
+          } catch {
+            // iOS Safari / desktop browsers ignore orientation.lock gracefully
+          }
+        }
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      notify('Tam ekran bu tarayıcıda desteklenmiyor. Telefonu yatay çevirebilirsiniz.');
+    }
+  };
 
   const playClick = () => {
     if (!sfxMuted) {
@@ -511,7 +666,11 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       setMultiSelectIds([]);
       onUserUpdated(res.user);
       playClick();
-      if (res.round.lastBotTurns && res.round.lastBotTurns.length > 0 && res.round.status === 'active') {
+      if (
+        res.round.lastBotTurns &&
+        res.round.lastBotTurns.length > 0 &&
+        res.round.status === 'active'
+      ) {
         const last = res.round.lastBotTurns[res.round.lastBotTurns.length - 1];
         setBotThinkBanner(last);
       }
@@ -537,7 +696,9 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       setRound(res.round);
       onUserUpdated(res.user);
       setExitConfirmOpen(false);
-      notify(`Oyun terk edildi. Ceza: ${res.penaltyApplied} TL giriş ücreti yandı, kalan bakiyen korundu.`);
+      notify(
+        `Oyun terk edildi. Ceza: ${res.penaltyApplied} TL giriş ücreti yandı, kalan bakiyen korundu.`
+      );
       onBack();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Çıkış yapılamadı.');
@@ -583,6 +744,21 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     }
   };
 
+  const swapTilesById = (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    setLocalHand((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === fromId);
+      const toIdx = prev.findIndex((t) => t.id === toId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const tmp = next[fromIdx];
+      next[fromIdx] = next[toIdx];
+      next[toIdx] = tmp;
+      return next;
+    });
+    playClick();
+  };
+
   const handleTileClick = (tile: OkeyTile, e?: React.MouseEvent) => {
     playClick();
     if (e?.shiftKey) {
@@ -593,22 +769,6 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     }
     setMultiSelectIds([]);
     setSelectedId((cur) => (cur === tile.id ? null : tile.id));
-  };
-
-  const handleDropSwap = (targetId: string) => {
-    if (!draggingId || draggingId === targetId) return;
-    setLocalHand((prev) => {
-      const fromIdx = prev.findIndex((t) => t.id === draggingId);
-      const toIdx = prev.findIndex((t) => t.id === targetId);
-      if (fromIdx < 0 || toIdx < 0) return prev;
-      const next = [...prev];
-      const tmp = next[fromIdx];
-      next[fromIdx] = next[toIdx];
-      next[toIdx] = tmp;
-      return next;
-    });
-    setDraggingId(null);
-    playClick();
   };
 
   const sortHandSeri = () => {
@@ -639,779 +799,761 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const leftOpp = round?.opponents.find((o) => o.id === 'left');
   const rightOpp = round?.opponents.find((o) => o.id === 'right');
 
-  const topDisplayChips = topOpp?.chips ?? 197500;
-  const leftDisplayChips = leftOpp?.chips ?? 142300;
-  const rightDisplayChips = rightOpp?.chips ?? 168200;
+  const topName = topOpp?.name ?? 'Gamze34';
+  const leftName = leftOpp?.name ?? 'Emre06';
+  const rightName = rightOpp?.name ?? 'Derya34';
+
+  const topChips = topOpp?.chips ?? 6750;
+  const leftChips = leftOpp?.chips ?? 5500;
+  const rightChips = rightOpp?.chips ?? 5600;
+
+  const isPlayerTurnToDraw = Boolean(round && round.status === 'active' && round.phase === 'draw' && !botThinkBanner);
+  const isPlayerTurnToDiscard = Boolean(round && round.status === 'active' && round.phase === 'discard' && !botThinkBanner);
+
+  const indicatorTile = round?.gosterge ?? PREVIEW_INDICATOR;
+  const pickupDiscardTile = round?.topDiscard ?? PREVIEW_DISCARD;
+  const deckRemaining = round?.deckCount ?? 17;
+  const minOpenPts = round?.minOpenPoints ?? 101;
+  const potDisplay = round?.pot ?? currentPrizePreview.pot;
+
+  const allTableMelds = useMemo(() => {
+    if (!round) return [];
+    const list: Array<{
+      id: string;
+      ownerName: string;
+      kind: 'seri' | 'cift';
+      points: number;
+      tiles: OkeyTile[];
+    }> = [];
+    for (const m of round.playerMelds) {
+      list.push({
+        id: m.id,
+        ownerName: user?.username ?? 'Sen',
+        kind: m.kind,
+        points: m.points,
+        tiles: m.tiles,
+      });
+    }
+    for (const opp of round.opponents) {
+      for (const m of opp.melds) {
+        list.push({
+          id: m.id,
+          ownerName: `${opp.name} [BOT]`,
+          kind: m.kind,
+          points: m.points,
+          tiles: m.tiles,
+        });
+      }
+    }
+    return list;
+  }, [round, user?.username]);
+
+  const activeTurnSeatLabel = botThinkBanner
+    ? `${botThinkBanner.name} (BOT) düşünüyor · ${botThinkRemaining} sn`
+    : round?.status === 'active'
+    ? round.phase === 'draw'
+      ? `Sıra Sende: Taş Çek · ${formatTimer(timer)}`
+      : `Sıra Sende: Aç / İşle / Yere At · ${formatTimer(timer)}`
+    : `${mode === 'katlamali' ? 'Katlamalı' : 'Katlamasız'} · 101 Okey · ${formatTimer(timer)}`;
+
+  const renderTileButton = (tile: OkeyTile) => (
+    <IvoryTile
+      key={tile.id}
+      tile={tile}
+      size="rack"
+      draggable
+      selected={selectedId === tile.id}
+      multiSelected={multiSelectIds.includes(tile.id)}
+      onClick={(e) => handleTileClick(tile, e)}
+      onDragStart={() => setDraggingId(tile.id)}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (draggingId) swapTilesById(draggingId, tile.id);
+        setDraggingId(null);
+      }}
+      onPointerDown={() => setPointerDragFrom(tile.id)}
+      onPointerUp={() => {
+        if (pointerDragFrom && pointerDragFrom !== tile.id) {
+          swapTilesById(pointerDragFrom, tile.id);
+        }
+        setPointerDragFrom(null);
+      }}
+    />
+  );
+
+  const renderOpponentCard = (
+    opp: OkeyRoundPublicState['opponents'][number] | undefined,
+    fallbackName: string,
+    fallbackKey: 'gamze' | 'emre' | 'derya',
+    fallbackChips: number,
+    compactHorizontal = false
+  ) => {
+    const name = opp?.name ?? fallbackName;
+    const chips = opp?.chips ?? fallbackChips;
+    const count = opp?.tileCount ?? 21;
+    const avatar = AVATAR_MAP[opp?.avatarKey ?? fallbackKey];
+    const isThinking = Boolean(botThinkBanner && opp && botThinkBanner.seatId === opp.id);
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          if (opp) setProfileOpp(opp);
+        }}
+        className={`group flex items-center gap-1.5 sm:gap-2 rounded-lg bg-[#1d050c]/92 border transition text-left shrink-0 cursor-pointer ${
+          isThinking
+            ? 'border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.6)]'
+            : 'border-[#d49a47]/55 hover:border-[#fde047]'
+        } ${compactHorizontal ? 'px-1.5 py-1' : 'p-1 sm:p-1.5'}`}
+      >
+        <div className="relative shrink-0">
+          <img
+            src={avatar}
+            alt={name}
+            referrerPolicy="no-referrer"
+            className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-[6px] object-cover border border-[#f5c542]/70"
+          />
+          <span className="absolute -bottom-1 -right-1 px-1 rounded bg-[#0c1a2a] border border-cyan-400/70 text-[7px] font-black text-cyan-200 leading-tight">
+            BOT
+          </span>
+        </div>
+        <div className="min-w-0 leading-tight">
+          <div className="text-[10px] sm:text-xs font-bold text-white whitespace-nowrap max-w-[84px] sm:max-w-[98px] truncate">
+            {name}
+          </div>
+          <div className="font-mono-num text-[9px] sm:text-[10px] font-bold text-[#fde047] tabular-nums">
+            {formatShortChips(chips)}
+          </div>
+          <div className="text-[8px] sm:text-[9px] text-[#e5c7cf] tabular-nums">
+            {count} taş{opp && opp.openedPoints > 0 ? ` · ${opp.openedPoints}` : ''}
+          </div>
+        </div>
+      </button>
+    );
+  };
 
   return (
-    <div className="relative w-full min-h-[calc(100vh-56px)] sm:min-h-[calc(100vh-64px)] overflow-hidden flex flex-col justify-between bg-[#0e071c] text-white select-none">
-      {/* Penthouse City Skyline Background */}
+    <div
+      ref={containerRef}
+      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden flex flex-col justify-between text-white select-none bg-[#1c040b]"
+    >
+      {/* Rich Burgundy / Dark Crimson Velvet Felt Backdrop */}
       <img
-        src={loungeWallImg}
-        alt="VIP Penthouse 101 Okey Salonu"
-        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-80"
+        src={burgundyFeltImg}
+        alt="ROYALORA VİP Bordo 101 Okey Masası"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center"
       />
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse at 50% 48%, rgba(88,28,135,0.22) 0%, rgba(16,6,34,0.72) 70%, rgba(6,2,16,0.92) 100%)',
+            'radial-gradient(ellipse 75% 60% at 50% 42%, rgba(118,22,46,0.22) 0%, rgba(44,6,17,0.48) 65%, rgba(16,2,6,0.78) 100%)',
         }}
       />
 
-      {/* Top In-Game HUD Bar */}
-      <div className="relative z-20 px-2 sm:px-5 pt-2 sm:pt-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 order-1">
+      {/* ==================== TOP EDGE HUD BAR ==================== */}
+      <header className="relative z-20 flex items-center justify-between gap-1.5 sm:gap-2 px-1.5 sm:px-3 pt-1 sm:pt-1.5 shrink-0">
+        {/* Left: Balance Pill + Back + Sound + Fullscreen + PWA */}
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={openFairnessModal}
+            title="Bakiye & Adil Oyun"
+            className="h-7 sm:h-8 lg:h-9 px-2 sm:px-3 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 sm:gap-1.5 shadow cursor-pointer shrink-0"
+          >
+            <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#b45309] text-[#1c0c02] font-black text-[9px] flex items-center justify-center">
+              ₺
+            </span>
+            <span className="font-mono-num text-[11px] sm:text-xs font-extrabold text-[#fef08a] tabular-nums">
+              {user ? formatShortChips(user.chips) : '156.8K'}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={handleBackClick}
             title="Lobiye Dön"
             aria-label="Lobiye Dön"
-            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#160b2c]/85 border border-purple-400/40 hover:border-[#facc15] flex items-center justify-center text-white transition cursor-pointer shrink-0 shadow-lg"
+            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#fef08a] cursor-pointer shrink-0"
           >
-            <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
+
+          {onToggleSfx && (
+            <button
+              type="button"
+              onClick={onToggleSfx}
+              title={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              aria-label={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+            >
+              {sfxMuted ? (
+                <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen(true)}
+            title={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+            aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <PWAInstallButton
+            compact
+            className="hidden sm:inline-flex items-center gap-1 h-8 px-2 rounded-full bg-[#3d0c1a]/90 border border-[#d49a47]/55 hover:border-[#fde047] text-[10px] font-bold text-[#fef08a] cursor-pointer shrink-0"
+          />
+
+          {dbWarning && (
+            <button
+              type="button"
+              onClick={() => setDbInfoOpen(true)}
+              title="Veritabanı Bilgisi"
+              aria-label="Veritabanı Bilgisi"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-amber-900/75 border border-amber-400/60 flex items-center justify-center text-amber-300 cursor-pointer shrink-0"
+            >
+              <Database className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Center: Top Opponent Card (Desktop & Landscape) */}
+        <div className="hidden sm:flex items-center gap-2 lg:gap-3">
+          <div className="px-2 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow">
+            <div className="font-mono-num text-xs lg:text-sm font-black text-white leading-tight tabular-nums">
+              {minOpenPts}
+            </div>
+            <div className="text-[7px] uppercase tracking-wider text-[#f5d08a] leading-none">
+              Açma
+            </div>
+          </div>
+
+          {renderOpponentCard(topOpp, topName, 'gamze', topChips, true)}
+
+          <div className="px-2 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow">
+            <div className="font-mono-num text-xs lg:text-sm font-black text-[#fde047] leading-tight tabular-nums">
+              {round?.playerOpenedPoints ?? 0}
+            </div>
+            <div className="text-[7px] uppercase tracking-wider text-[#f5d08a] leading-none">
+              Puan
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Turbo + Chat + Fairness + Pot */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setTurboOpen(true)}
-            className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[#140928]/85 border border-[#f5c542]/45 hover:border-[#facc15] text-[10px] sm:text-[11px] font-bold text-[#fde68a] cursor-pointer whitespace-nowrap"
+            title="Turbo Yıldızlı Masalar"
+            aria-label="Turbo Masalar"
+            className="h-7 sm:h-8 lg:h-9 px-1.5 sm:px-2.5 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/55 hover:border-[#fde047] flex items-center gap-1 text-[#fde047] text-[10px] sm:text-[11px] font-bold cursor-pointer"
           >
-            <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#facc15]" />
-            {turboStars ? `${turboStars}★` : 'Turbo'}
-            <span className="hidden sm:inline">{turboStars ? 'Turbo' : 'Masalar'}</span>
+            <Zap className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">{turboStars ? `${turboStars}★` : 'Turbo'}</span>
           </button>
-        </div>
 
-        {/* Center Crowned 101 Okey Pill */}
-        <div className="order-3 sm:order-2 w-full sm:w-auto flex justify-center">
-          <div className="px-3 sm:px-5 py-0.5 sm:py-1 rounded-full bg-gradient-to-b from-[#2b124f]/95 to-[#16082c]/95 border-2 border-[#f5c542]/80 shadow-[0_0_24px_rgba(245,197,66,0.28)] flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <Crown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#facc15]" />
-            <span className="font-display text-xs sm:text-lg font-black tracking-wide text-gold-gradient whitespace-nowrap">
-              101 Okey · {(round?.mode ?? mode) === 'katlamali' ? 'Katlamalı' : 'Katlamasız'}
-            </span>
-            <Crown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#facc15]" />
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => setChatOpen((v) => !v)}
+            title="Masa Sohbeti"
+            aria-label="Masa Sohbeti"
+            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer"
+          >
+            <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
 
-        {/* Right HUD Balance + Fairness + Scoreboard */}
-        <div className="flex items-center gap-1.5 shrink-0 order-2 sm:order-3">
-          <div className="h-8 sm:h-10 pl-2 pr-1 rounded-full bg-[#160b2c]/90 border border-[#f5c542]/55 flex items-center gap-1.5 shadow-lg">
-            <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] text-[#1c1002] font-black text-[10px] sm:text-[11px] flex items-center justify-center">
-              ₺
-            </span>
-            <span className="font-mono-num text-[11px] sm:text-sm font-extrabold text-[#fef08a]">
-              {user ? user.chips.toLocaleString('tr-TR') : '156.800'}
-            </span>
-            <button
-              type="button"
-              onClick={() => void openFairnessModal()}
-              className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500/90 hover:bg-emerald-400 text-[#052e16] flex items-center justify-center font-black cursor-pointer"
-              title="Adil Oyun & Olasılıklar"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void openFairnessModal()}
+            title="Adil Oyun & Şeffaf RNG"
+            aria-label="Adil Oyun & Olasılıklar"
+            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-emerald-400/55 hover:border-emerald-300 flex items-center justify-center text-emerald-300 cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          </button>
+
           <button
             type="button"
             onClick={() => setScoreOpen((v) => !v)}
-            title="Skor Tablosu"
-            className="w-9 h-9 rounded-xl bg-[#160b2c]/85 border border-purple-400/35 hover:border-[#facc15] flex items-center justify-center text-purple-100 cursor-pointer"
+            title="Ödül Havuzu & Skor"
+            className="h-7 sm:h-8 lg:h-9 px-2 sm:px-3 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 shadow cursor-pointer"
           >
-            <BarChart3 className="w-4 h-4" />
+            <span className="font-mono-num text-[11px] sm:text-xs font-black text-[#fef08a] tabular-nums">
+              {potDisplay.toLocaleString('tr-TR')}
+            </span>
+            <Trophy className="w-3.5 h-3.5 text-[#f5c542]" />
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Timer + Bot Think Ticker + Dynamic Katlamali Threshold */}
-      <div className="relative z-20 px-2.5 sm:px-6 pt-1 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="flex items-center gap-1.5 pointer-events-auto">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#150a28]/90 border border-[#f5c542]/65 shadow-lg">
-            <Timer className={`w-3.5 h-3.5 ${timer <= 10 ? 'text-rose-400 animate-pulse' : 'text-[#facc15]'}`} />
-            <span className={`font-mono-num text-xs font-black ${timer <= 10 ? 'text-rose-300' : 'text-[#fef08a]'}`}>
-              {formatTimer(round?.status === 'active' ? timer : 37)}
-            </span>
+      {/* Portrait Mobile Opponents Row + Landscape Hint */}
+      {isPortrait && (
+        <div className="relative z-20 px-2 pt-1.5 flex flex-col gap-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-1.5">
+            {renderOpponentCard(leftOpp, leftName, 'emre', leftChips, true)}
+            {renderOpponentCard(topOpp, topName, 'gamze', topChips, true)}
+            {renderOpponentCard(rightOpp, rightName, 'derya', rightChips, true)}
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-[#150a28]/85 border border-purple-400/40 text-[10px] sm:text-[11px] font-bold text-[#fde68a]">
-            Açma: {round?.minOpenPoints ?? 101} puan / {round?.minOpenPairs ?? 5} çift
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 pointer-events-auto max-w-full">
-          {botThinkBanner ? (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2b124f]/95 border border-cyan-400/60 text-[10px] sm:text-xs font-bold text-cyan-200">
-              <Bot className="w-3.5 h-3.5" />
-              <span>
-                {botThinkBanner.name} [BOT] · {botThinkBanner.actionText} ({botThinkRemaining}s)
-              </span>
-              <button
-                type="button"
-                onClick={() => setBotThinkBanner(null)}
-                className="underline text-[#fde047] ml-1 cursor-pointer"
-              >
-                Geç
-              </button>
-            </div>
-          ) : (
-            <div className="truncate px-3 py-0.5 rounded-full bg-[#150a28]/85 border border-purple-400/35 text-[10px] sm:text-xs font-semibold text-purple-100 max-w-[66vw] sm:max-w-[440px]">
-              {round ? round.statusMessage : 'VIP Masa Hazır · 3 Şeffaf Bot (15–20 sn) · Sanal Oyun Kredisi'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Main Oval Purple Velvet Table Stage */}
-      <div className="relative z-10 flex-1 flex items-center justify-center px-1 sm:px-6 py-1">
-        <div className="relative w-full max-w-[1180px] flex-1 min-h-[390px] sm:min-h-[490px] lg:min-h-[520px] flex flex-col justify-between items-center">
-          {/* Oval Table Felt + Dark Mahogany Wooden Rail */}
-          <div
-            className="absolute inset-x-1 sm:inset-x-8 top-6 sm:top-8 bottom-12 sm:bottom-10 rounded-[48%] border-[10px] sm:border-[14px] border-[#4b2713] shadow-[0_24px_60px_rgba(0,0,0,0.85),inset_0_0_0_3px_#c8963e,inset_0_0_80px_rgba(0,0,0,0.65)] overflow-hidden"
-            style={{
-              background:
-                'radial-gradient(ellipse at 50% 42%, #5a2794 0%, #3b1668 48%, #220b42 82%, #150629 100%)',
-            }}
-          >
-            <div className="absolute inset-2 sm:inset-3 rounded-[48%] border border-[#f5c542]/30 pointer-events-none" />
-            <div className="absolute inset-x-0 top-[54%] -translate-y-1/2 flex flex-col items-center justify-center pointer-events-none opacity-80">
-              <Crown className="w-7 h-7 sm:w-9 sm:h-9 text-[#f5c542]/90 -mb-1" />
-              <div className="flex items-center gap-2">
-                <span className="text-[#f5c542]/70 text-lg sm:text-2xl">❧</span>
-                <span className="font-display text-2xl sm:text-4xl lg:text-5xl font-black italic tracking-wide text-gold-gradient">
-                  101 Okey
-                </span>
-                <span className="text-[#f5c542]/70 text-lg sm:text-2xl scale-x-[-1]">❧</span>
-              </div>
-            </div>
-          </div>
-
-          {/* TOP OPPONENT SEAT — Gamze34 [BOT] */}
-          <div className="relative z-20 flex flex-col items-center pt-0.5">
-            <button
-              type="button"
-              onClick={() => topOpp && setProfileOpp(topOpp)}
-              className="flex items-center gap-2 bg-[#160a2a]/90 border border-[#f5c542]/60 rounded-full pl-1 pr-3 py-0.5 shadow-xl cursor-pointer hover:border-cyan-300 transition"
-            >
-              <div className="relative">
-                <img
-                  src={AVATAR_MAP.gamze}
-                  alt="Gamze34"
-                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border-2 border-[#facc15]"
-                />
-                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#160a2a]" />
-              </div>
-              <div className="leading-tight text-left">
-                <div className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-                  Gamze34
-                  <span className="px-1.5 py-0.2 rounded bg-cyan-500/25 border border-cyan-400/50 text-[8px] sm:text-[9px] font-black text-cyan-200 inline-flex items-center gap-0.5">
-                    <Bot className="w-2.5 h-2.5" /> BOT
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] sm:text-xs font-mono-num font-bold text-[#fde047]">
-                  {topDisplayChips.toLocaleString('tr-TR')} TL · {topOpp?.tileCount ?? 21} taş
-                </div>
-              </div>
-            </button>
-
-            <div
-              className="mt-1 px-2 py-0.5 rounded-md border-2 border-[#8c5228] shadow-[0_6px_16px_rgba(0,0,0,0.65)] flex items-center gap-0.5 sm:gap-1"
-              style={{ background: 'linear-gradient(180deg, #7c431f 0%, #4e2610 100%)' }}
-            >
-              {(topOpp ? Array.from({ length: Math.min(10, topOpp.tileCount) }) : PREVIEW_TOP_TILES).map(
-                (val, i) => (
-                  <div
-                    key={i}
-                    className="w-4 h-6 sm:w-6 sm:h-8 rounded-[3px] flex items-center justify-center text-[10px] sm:text-xs font-black shadow-sm"
-                    style={{
-                      background: 'linear-gradient(180deg,#fffaf0,#e6d4b3)',
-                      color:
-                        typeof val === 'number'
-                          ? i < 1 || (i >= 5 && i <= 7)
-                            ? '#d91e2b'
-                            : i >= 3 && i <= 4
-                            ? '#18181b'
-                            : '#1648c7'
-                          : '#4b5563',
-                    }}
-                  >
-                    {typeof val === 'number' ? val : '•'}
-                  </div>
-                )
-              )}
-            </div>
-          </div>
-
-          {/* MIDDLE ROW: Emre06 [BOT] | Wide Deck & Discard Zone | Derya34 [BOT] */}
-          <div className="relative z-20 w-full flex items-center justify-between px-1 sm:px-4 my-auto gap-2">
-            {/* LEFT SEAT — Emre06 [BOT] */}
-            <div className="hidden sm:flex flex-col items-start gap-1.5 w-[178px] lg:w-[220px]">
-              <button
-                type="button"
-                onClick={() => leftOpp && setProfileOpp(leftOpp)}
-                className="flex items-center gap-2 bg-[#160a2a]/90 border border-[#f5c542]/55 rounded-full pl-1 pr-3 py-0.5 shadow-xl cursor-pointer hover:border-cyan-300"
-              >
-                <img
-                  src={AVATAR_MAP.emre}
-                  alt="Emre06"
-                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-full object-cover border-2 border-[#facc15]"
-                />
-                <div className="leading-tight text-left">
-                  <div className="text-xs font-bold text-white flex items-center gap-1">
-                    Emre06
-                    <span className="px-1 rounded bg-cyan-500/25 border border-cyan-400/50 text-[8px] font-black text-cyan-200">
-                      BOT
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono-num font-bold text-[#fde047]">
-                    {leftDisplayChips.toLocaleString('tr-TR')} TL
-                  </div>
-                </div>
-              </button>
-              <div
-                className="px-2 py-1 rounded-md border-2 border-[#8c5228] shadow-[0_8px_18px_rgba(0,0,0,0.7)] flex items-center gap-0.5 origin-left"
-                style={{
-                  background: 'linear-gradient(180deg, #7c431f 0%, #4e2610 100%)',
-                  transform: 'perspective(380px) rotateY(14deg) rotateZ(-4deg)',
-                }}
-              >
-                {PREVIEW_LEFT_TILES.slice(0, leftOpp ? Math.min(8, leftOpp.tileCount) : 8).map((val, i) => (
-                  <div
-                    key={i}
-                    className="w-5 h-7 lg:w-6 lg:h-9 rounded-[3px] flex items-center justify-center text-[10px] lg:text-xs font-black shadow"
-                    style={{
-                      background: 'linear-gradient(180deg,#fffaf0,#e6d4b3)',
-                      color: i === 0 || i === 5 ? '#d91e2b' : i === 1 || i === 2 ? '#1648c7' : '#18181b',
-                    }}
-                  >
-                    {leftOpp ? '•' : val}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* WIDE SEPARATED CENTER: Deck Stack | Open Discard Area | Opened Melds */}
-            <div className="flex flex-col items-center justify-center gap-2 mx-auto">
-              {/* Mobile compact bot badges */}
-              <div className="flex sm:hidden items-center justify-between w-full gap-3 px-1">
-                <div className="flex items-center gap-1 bg-[#160a2a]/85 border border-[#f5c542]/45 rounded-full pr-2 pl-0.5 py-0.5">
-                  <img src={AVATAR_MAP.emre} alt="Emre06" className="w-7 h-7 rounded-full object-cover border border-[#facc15]" />
-                  <div className="leading-none">
-                    <div className="text-[9px] font-bold flex items-center gap-1">
-                      Emre06 <span className="text-cyan-300 text-[8px]">BOT</span>
-                    </div>
-                    <div className="text-[9px] text-[#fde047] font-mono-num">{leftOpp?.tileCount ?? 21} taş</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 bg-[#160a2a]/85 border border-[#f5c542]/45 rounded-full pl-2 pr-0.5 py-0.5">
-                  <div className="leading-none text-right">
-                    <div className="text-[9px] font-bold flex items-center gap-1 justify-end">
-                      <span className="text-cyan-300 text-[8px]">BOT</span> Derya34
-                    </div>
-                    <div className="text-[9px] text-[#fde047] font-mono-num">{rightOpp?.tileCount ?? 21} taş</div>
-                  </div>
-                  <img src={AVATAR_MAP.derya} alt="Derya34" className="w-7 h-7 rounded-full object-cover border border-[#facc15]" />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-center gap-8 sm:gap-14">
-                {/* DRAW DECK AREA (Distinct from discard) */}
-                <button
-                  type="button"
-                  onClick={() => (round ? void handleDraw('deck') : void startRound())}
-                  disabled={busy}
-                  className={`relative group cursor-pointer transition-transform hover:-translate-y-0.5 active:scale-95 ${
-                    round?.phase === 'draw' ? 'ring-2 ring-[#facc15] rounded-xl ring-offset-2 ring-offset-[#361360]' : ''
-                  }`}
-                  title="Desteden Taş Çek"
-                >
-                  <div className="w-[74px] h-[54px] sm:w-[116px] sm:h-[78px] rounded-xl bg-[#d4d4d8] translate-y-2.5 shadow-xl border border-[#71717a]" />
-                  <div className="absolute inset-0 w-[74px] h-[54px] sm:w-[116px] sm:h-[78px] rounded-xl bg-[#e4e4e7] translate-y-1.5 border border-[#a1a1aa]" />
-                  <div
-                    className="absolute inset-0 w-[74px] h-[54px] sm:w-[116px] sm:h-[78px] rounded-xl border-2 border-[#f5c542] flex flex-col items-center justify-center shadow-inner"
-                    style={{ background: 'linear-gradient(145deg, #2e1065 0%, #170a3b 100%)' }}
-                  >
-                    <Crown className="w-4 h-4 sm:w-5 sm:h-5 text-[#facc15] mb-0.5" />
-                    <span className="font-display text-[10px] sm:text-sm font-black text-[#fef08a] tracking-wide">
-                      101 Okey
-                    </span>
-                    <span className="text-[8px] sm:text-[10px] font-bold text-purple-200/90 mt-0.5">
-                      {round ? `Deste: ${round.deckCount}` : 'Taş Çek'}
-                    </span>
-                  </div>
-                </button>
-
-                {/* DISCARD / ISKARTA AREA (Distinct glowing side slot) */}
-                <div className="flex flex-col items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => (round ? void handleDraw('discard') : void startRound())}
-                    disabled={busy || (round ? !round.topDiscard : false)}
-                    className={`relative p-2 sm:p-3 rounded-2xl border-2 transition cursor-pointer ${
-                      round?.phase === 'draw' && round?.topDiscard
-                        ? 'border-[#facc15] bg-[#facc15]/15 shadow-[0_0_28px_rgba(250,204,21,0.55)] animate-pulse'
-                        : 'border-[#f5c542]/75 bg-[#facc15]/10 shadow-[0_0_22px_rgba(245,197,66,0.3)]'
-                    }`}
-                    title="Yandan Atılan Taşı Al"
-                  >
-                    {round ? (
-                      round.topDiscard ? (
-                        <IvoryTile tile={round.topDiscard} compact asDiv />
-                      ) : (
-                        <div className="w-7 h-10 sm:w-8 sm:h-11 rounded-md border border-dashed border-[#f5c542]/60 flex items-center justify-center text-[8px] text-[#fde68a]/70 font-bold">
-                          BOŞ
-                        </div>
-                      )
-                    ) : (
-                      <IvoryTile tile={{ id: 'disc-prev', color: 'red', value: 6 }} compact asDiv />
-                    )}
-                  </button>
-                  <span className="text-[9px] font-bold text-[#fde68a]/85 uppercase tracking-wider">
-                    Yandan Al (Iskarta)
-                  </span>
-                </div>
-              </div>
-
-              {round && (
-                <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-[#120724]/85 border border-purple-400/40 text-[10px] sm:text-xs font-semibold text-purple-100">
-                  <span>
-                    Gösterge:{' '}
-                    <strong className="text-[#fde047]">
-                      {colorNameTr(round.gosterge.color)} {round.gosterge.value}
-                    </strong>
-                  </span>
-                  <span className="text-purple-400">|</span>
-                  <span>
-                    Okey:{' '}
-                    <strong className="text-emerald-300">
-                      {colorNameTr(round.okeyRef.color)} {round.okeyRef.value}
-                    </strong>
-                  </span>
-                </div>
-              )}
-
-              {/* Opened Table Melds (Clickable for TAŞ İŞLEME!) */}
-              {round && (round.playerMelds.length > 0 || round.opponents.some((o) => o.melds.length > 0)) && (
-                <div className="max-w-[540px] flex flex-wrap items-center justify-center gap-1.5 bg-[#120624]/70 border border-[#f5c542]/35 rounded-xl px-2.5 py-1.5">
-                  {[
-                    ...round.playerMelds.map((m) => ({ ...m, ownerLabel: 'Sen' })),
-                    ...round.opponents.flatMap((o) => o.melds.map((m) => ({ ...m, ownerLabel: o.name }))),
-                  ].map((meld) => (
-                    <button
-                      key={meld.id}
-                      type="button"
-                      onClick={() => void handleLayoff(meld.id)}
-                      title={`${meld.ownerLabel} serisine seçili taşı işle`}
-                      className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-black/40 border border-white/15 hover:border-[#facc15] transition cursor-pointer"
-                    >
-                      {meld.tiles.map((t) => (
-                        <IvoryTile key={t.id} tile={t} compact asDiv />
-                      ))}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* RIGHT SEAT — Derya34 [BOT] */}
-            <div className="hidden sm:flex flex-col items-end gap-1.5 w-[178px] lg:w-[220px]">
-              <button
-                type="button"
-                onClick={() => rightOpp && setProfileOpp(rightOpp)}
-                className="flex items-center gap-2 bg-[#160a2a]/90 border border-[#f5c542]/55 rounded-full pl-3 pr-1 py-0.5 shadow-xl cursor-pointer hover:border-cyan-300"
-              >
-                <div className="leading-tight text-right">
-                  <div className="text-xs font-bold text-white flex items-center justify-end gap-1">
-                    <span className="px-1 rounded bg-cyan-500/25 border border-cyan-400/50 text-[8px] font-black text-cyan-200">
-                      BOT
-                    </span>
-                    Derya34
-                  </div>
-                  <div className="text-[10px] font-mono-num font-bold text-[#fde047]">
-                    {rightDisplayChips.toLocaleString('tr-TR')} TL
-                  </div>
-                </div>
-                <img
-                  src={AVATAR_MAP.derya}
-                  alt="Derya34"
-                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-full object-cover border-2 border-[#facc15]"
-                />
-              </button>
-              <div
-                className="px-2 py-1 rounded-md border-2 border-[#8c5228] shadow-[0_8px_18px_rgba(0,0,0,0.7)] flex items-center gap-0.5 origin-right"
-                style={{
-                  background: 'linear-gradient(180deg, #7c431f 0%, #4e2610 100%)',
-                  transform: 'perspective(380px) rotateY(-14deg) rotateZ(4deg)',
-                }}
-              >
-                {PREVIEW_RIGHT_TILES.slice(0, rightOpp ? Math.min(8, rightOpp.tileCount) : 8).map((val, i) => (
-                  <div
-                    key={i}
-                    className="w-5 h-7 lg:w-6 lg:h-9 rounded-[3px] flex items-center justify-center text-[10px] lg:text-xs font-black shadow"
-                    style={{
-                      background: 'linear-gradient(180deg,#fffaf0,#e6d4b3)',
-                      color:
-                        i === 0 || i === 3 || i === 4
-                          ? '#d91e2b'
-                          : i === 1 || i === 2 || i === 7
-                          ? '#1648c7'
-                          : '#18181b',
-                    }}
-                  >
-                    {rightOpp ? '•' : val}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* BOTTOM PLAYER AREA: Avatar + Wide 2-Row 3D Walnut Rack + 5 Action Buttons */}
-          <div className="relative z-20 w-full flex flex-col lg:flex-row items-center lg:items-end justify-center gap-2 pt-1">
-            <div className="hidden lg:flex flex-col items-center shrink-0 mb-2">
-              {playerBubble && (
-                <div className="mb-1.5 px-3 py-1 rounded-xl bg-white text-[#1e1033] text-xs font-bold shadow-lg max-w-[150px] truncate">
-                  {playerBubble}
-                </div>
-              )}
-              <div className="relative">
-                <Crown className="absolute -top-4 left-1/2 -translate-x-1/2 w-6 h-6 text-[#facc15] drop-shadow" />
-                <div className="w-14 h-14 rounded-full border-[3px] border-[#facc15] bg-gradient-to-br from-[#3b0764] to-[#1e1b4b] flex items-center justify-center shadow-[0_0_24px_rgba(250,204,21,0.35)]">
-                  <Crown className="w-7 h-7 text-[#fde047]" />
-                </div>
-                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#160a2a]" />
-              </div>
-              <div className="mt-1 px-3 py-0.5 rounded-full bg-[#160a2a]/95 border border-[#f5c542]/60 text-center shadow-lg">
-                <div className="text-xs font-extrabold text-white">{user?.username ?? 'Sen'}</div>
-                <div className="text-[10px] font-mono-num font-bold text-[#fde047]">
-                  {(user?.chips ?? 215700).toLocaleString('tr-TR')} TL
-                </div>
-              </div>
-            </div>
-
-            {/* WIDE 2-ROW 3D WALNUT WOODEN RACK */}
-            <div className="relative w-full max-w-[720px]">
-              <div className="flex items-center justify-between px-2 mb-1">
-                <div className="flex items-center gap-1.5 lg:hidden">
-                  <Crown className="w-4 h-4 text-[#facc15]" />
-                  <span className="text-[11px] font-bold text-[#fde047]">
-                    {user?.username ?? 'Sen'} · {localHand.length} taş
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <button
-                    type="button"
-                    onClick={sortHandSeri}
-                    className="px-2 py-0.5 rounded-md bg-[#160a2a]/85 border border-[#f5c542]/45 text-[10px] font-bold text-[#fde68a] hover:bg-[#2a124d] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Shuffle className="w-3 h-3" /> Seri Diz
-                  </button>
-                  <button
-                    type="button"
-                    onClick={sortHandPairs}
-                    className="px-2 py-0.5 rounded-md bg-[#160a2a]/85 border border-[#f5c542]/45 text-[10px] font-bold text-[#fde68a] hover:bg-[#2a124d] flex items-center gap-1 cursor-pointer"
-                  >
-                    <Layers className="w-3 h-3" /> Çift Diz
-                  </button>
-                </div>
-              </div>
-
-              <div
-                className="relative rounded-xl border-[4px] border-[#9a5c28] shadow-[0_14px_34px_rgba(0,0,0,0.85),inset_0_2px_0_rgba(255,215,150,0.35),inset_0_-8px_16px_rgba(0,0,0,0.55)] p-1.5 sm:p-2 flex flex-col gap-1.5 overflow-x-auto no-scrollbar"
-                style={{
-                  background:
-                    'linear-gradient(180deg, #8b4c20 0%, #5b2d0f 38%, #3e1d08 50%, #743d18 52%, #4a230a 100%)',
-                }}
-              >
-                <div className="flex items-end justify-center gap-1 sm:gap-1.5 min-w-max mx-auto px-1">
-                  {rowSplit.top.map((tile) => (
-                    <IvoryTile
-                      key={tile.id}
-                      tile={tile}
-                      selected={selectedId === tile.id || multiSelectIds.includes(tile.id)}
-                      draggable
-                      onClick={(/* evt */) => handleTileClick(tile)}
-                      onDragStart={() => setDraggingId(tile.id)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => handleDropSwap(tile.id)}
-                    />
-                  ))}
-                </div>
-                <div className="h-[3px] w-full rounded-full bg-black/50 border-b border-amber-300/20" />
-                <div className="flex items-end justify-center gap-1 sm:gap-1.5 min-w-max mx-auto px-1">
-                  {rowSplit.bottom.map((tile) => (
-                    <IvoryTile
-                      key={tile.id}
-                      tile={tile}
-                      selected={selectedId === tile.id || multiSelectIds.includes(tile.id)}
-                      draggable
-                      onClick={() => handleTileClick(tile)}
-                      onDragStart={() => setDraggingId(tile.id)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={() => handleDropSwap(tile.id)}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT ACTION BUTTONS: Seri Aç / Çift Aç / Taş İşle / Taş Çek / Yere At */}
-            <div className="grid grid-cols-5 lg:grid-cols-1 gap-1 sm:gap-1.5 w-full lg:w-[144px] shrink-0">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => (round ? void handleOpenMelds('seri') : void startRound())}
-                className="min-h-[40px] px-1.5 sm:px-3 rounded-xl bg-[#1a0d2e]/95 hover:bg-[#2a154d] border border-[#f5c542]/55 hover:border-[#facc15] text-white font-bold text-[10px] sm:text-xs flex items-center justify-center lg:justify-start gap-1.5 shadow-lg cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
-                <span>Seri Aç</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => (round ? void handleOpenMelds('cift') : void startRound())}
-                className="min-h-[40px] px-1.5 sm:px-3 rounded-xl bg-[#1a0d2e]/95 hover:bg-[#2a154d] border border-[#f5c542]/55 hover:border-[#facc15] text-white font-bold text-[10px] sm:text-xs flex items-center justify-center lg:justify-start gap-1.5 shadow-lg cursor-pointer disabled:opacity-50"
-              >
-                <Layers className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
-                <span>Çift Aç</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy || !round || round.playerOpenedType === 'none'}
-                onClick={() => void handleLayoff()}
-                className="min-h-[40px] px-1.5 sm:px-3 rounded-xl bg-[#1a0d2e]/95 hover:bg-[#2a154d] border border-emerald-400/55 text-emerald-200 font-bold text-[10px] sm:text-xs flex items-center justify-center lg:justify-start gap-1.5 shadow-lg cursor-pointer disabled:opacity-45"
-              >
-                <Plus className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                <span>Taş İşle</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy || (round ? round.phase !== 'draw' : false)}
-                onClick={() => (round ? void handleDraw('deck') : void startRound())}
-                className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl border font-bold text-[10px] sm:text-xs flex items-center justify-center lg:justify-start gap-1.5 shadow-lg cursor-pointer disabled:opacity-50 ${
-                  round?.phase === 'draw'
-                    ? 'bg-gradient-to-r from-[#f59e0b] to-[#d97706] border-[#fde047] text-[#1c1002]'
-                    : 'bg-[#1a0d2e]/95 hover:bg-[#2a154d] border-[#f5c542]/55 text-white'
-                }`}
-              >
-                <ArrowDownToLine className={`w-3.5 h-3.5 shrink-0 ${round?.phase === 'draw' ? 'text-[#1c1002]' : 'text-[#facc15]'}`} />
-                <span>Taş Çek</span>
-              </button>
-              <button
-                type="button"
-                disabled={busy || (round ? round.phase !== 'discard' : false)}
-                onClick={() => (round ? void handleDiscard() : void startRound())}
-                className={`min-h-[40px] px-1.5 sm:px-3 rounded-xl border font-bold text-[10px] sm:text-xs flex items-center justify-center lg:justify-start gap-1.5 shadow-lg cursor-pointer disabled:opacity-50 ${
-                  round?.phase === 'discard' && selectedId
-                    ? 'bg-gradient-to-r from-[#7c3aed] to-[#9333ea] border-[#facc15] text-white'
-                    : 'bg-[#1a0d2e]/95 hover:bg-[#2a154d] border-[#f5c542]/55 text-white'
-                }`}
-              >
-                <Trash2 className="w-3.5 h-3.5 text-[#facc15] shrink-0" />
-                <span>Yere At</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Non-Blocking Lobby Control Strip (Modes + Entry Bets 50–300 + Turbo Star Selector) */}
-          {(!round || round.status !== 'active') && (
-            <div className="relative z-30 w-full flex flex-col items-center gap-1.5 py-1.5 px-2">
-              <div className="flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-2xl bg-[#140826]/92 backdrop-blur-md border border-[#f5c542]/70 shadow-[0_12px_36px_rgba(0,0,0,0.75)]">
-                {/* Mode Toggle */}
-                <div className="inline-flex rounded-lg bg-black/40 border border-white/10 p-0.5 text-[10px] sm:text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setMode('katlamasiz')}
-                    className={`px-2 py-1 rounded-md cursor-pointer ${
-                      mode === 'katlamasiz' ? 'bg-[#7c3aed] text-white' : 'text-purple-200'
-                    }`}
-                  >
-                    Katlamasız
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode('katlamali')}
-                    className={`px-2 py-1 rounded-md cursor-pointer ${
-                      mode === 'katlamali' ? 'bg-[#7c3aed] text-white' : 'text-purple-200'
-                    }`}
-                  >
-                    Katlamalı
-                  </button>
-                </div>
-
-                {/* Entry Fees: 50, 100, 150, 200, 250, 300 TL */}
-                <div className="flex flex-wrap items-center justify-center gap-1">
-                  {OKEY_ENTRY_BETS.map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => setEntryBet(b)}
-                      className={`min-h-[28px] px-2 rounded-lg text-[10px] sm:text-[11px] font-extrabold border cursor-pointer transition ${
-                        entryBet === b
-                          ? 'bg-[#f5c542] text-[#171003] border-[#fef08a]'
-                          : 'bg-white/5 text-purple-100 border-white/15 hover:border-[#f5c542]/60'
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setTurboOpen(true)}
-                  className="min-h-[28px] px-2.5 rounded-lg bg-purple-900/70 border border-[#facc15]/55 text-[10px] sm:text-[11px] font-bold text-[#fde047] flex items-center gap-1 cursor-pointer"
-                >
-                  <Star className="w-3 h-3 fill-[#facc15] text-[#facc15]" />
-                  {turboStars ? `${turboStars}★ Turbo` : 'Turbo'}
-                </button>
-
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => (user ? void startRound() : onRequireAuth())}
-                  className="min-h-[34px] px-4 rounded-xl bg-gradient-to-r from-[#fde047] via-[#f5c542] to-[#d97706] text-[#171003] font-black text-xs shadow-lg hover:brightness-105 cursor-pointer disabled:opacity-60"
-                >
-                  {busy
-                    ? 'Başlatılıyor...'
-                    : user
-                    ? `${entryBet} TL · Havuz: ${currentPrizePreview.pot} TL`
-                    : 'Giriş Yap & Oyna'}
-                </button>
-              </div>
-              {error && (
-                <div className="text-xs text-rose-300 bg-rose-500/20 border border-rose-400/50 rounded-lg px-3 py-1">
-                  {error}
-                </div>
-              )}
-              <div className="text-[10px] text-purple-200/75">
-                Sanal oyun kredisi · 3 Şeffaf Bot rakip · Kriptografik CSPRNG adil dağıtım
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom Glass Chat Bar */}
-      <div className="relative z-20 px-2 sm:px-5 pb-20 lg:pb-2.5 pt-1 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setChatOpen((v) => !v)}
-          title="Masa Sohbeti"
-          className="w-10 h-10 rounded-full bg-[#160a2a]/90 border border-purple-400/50 hover:border-[#facc15] flex items-center justify-center text-purple-100 shrink-0 cursor-pointer"
-        >
-          <MessageCircle className="w-5 h-5" />
-        </button>
-
-        <form
-          className="flex-1 flex items-center gap-2 bg-[#140826]/90 border border-purple-400/40 rounded-full px-4 h-10 shadow-inner"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSendChat();
-          }}
-        >
-          <input
-            type="text"
-            value={chatText}
-            onChange={(e) => setChatText(e.target.value)}
-            placeholder="Mesaj yazın..."
-            maxLength={140}
-            className="flex-1 bg-transparent text-xs sm:text-sm text-white placeholder-purple-300/60 focus:outline-none"
-          />
-        </form>
-
-        <div className="relative">
           <button
             type="button"
-            onClick={() => setEmojiOpen((v) => !v)}
-            className="w-10 h-10 rounded-full bg-[#160a2a]/90 border border-purple-400/50 hover:border-[#facc15] flex items-center justify-center text-[#fde047] shrink-0 cursor-pointer"
-            title="Emoji"
+            onClick={() => void toggleFullscreen(true)}
+            className="w-full py-1 rounded-lg bg-[#420c1c]/90 border border-[#d49a47]/50 text-[10px] font-bold text-[#fef08a] flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Smile className="w-5 h-5" />
+            <Smartphone className="w-3.5 h-3.5 rotate-90 text-[#f5c542]" />
+            En iyi deneyim için telefonu yatay çevirin veya Tam Ekran yapın
           </button>
-          {emojiOpen && (
-            <div className="absolute bottom-12 right-0 bg-[#1a0d2e] border border-[#f5c542]/50 rounded-2xl p-2 grid grid-cols-4 gap-1 shadow-2xl z-40">
-              {QUICK_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => void handleSendChat(em)}
-                  className="w-9 h-9 rounded-lg hover:bg-white/10 text-lg cursor-pointer"
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void handleSendChat()}
-          className="w-10 h-10 rounded-full bg-[#2b124f] hover:bg-[#4c1d95] border border-[#f5c542]/60 flex items-center justify-center text-white shrink-0 cursor-pointer"
-          title="Gönder"
-        >
-          <Send className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Toast / Error */}
-      {(toast || (error && round?.status === 'active')) && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#160a2a]/95 border border-[#f5c542]/70 text-xs font-bold text-[#fef08a] shadow-2xl flex items-center gap-2 max-w-[92vw]">
-          <span>{error && round?.status === 'active' ? error : toast}</span>
-          {error && round?.status === 'active' && (
-            <button type="button" onClick={() => setError(null)} className="cursor-pointer">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
       )}
 
-      {/* Turbo Yıldızlı Masa Seçimi (1–6 Yıldız) */}
+      {/* ==================== MIDDLE PLAY ARENA (SIDE BOTS + GRID MAT) ==================== */}
+      <main className="relative z-10 flex-1 min-h-0 flex items-stretch justify-between gap-1.5 sm:gap-2.5 px-1.5 sm:px-3 py-1 sm:py-1.5">
+        {/* LEFT COLUMN: Top discard + Left BOT + Pickup discard (Yandan Al) */}
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[114px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+          {/* Top-left slot (Top BOT discard preview — hidden on ultra-short landscape heights) */}
+          <div className="hidden [@media(min-height:481px)]:block opacity-90">
+            <IvoryTile tile={PREVIEW_TOP_DISCARD} size="slot" asDiv />
+          </div>
+
+          {/* Left BOT */}
+          {renderOpponentCard(leftOpp, leftName, 'emre', leftChips, true)}
+
+          {/* Bottom-left slot: Yandan Al (Iskarta) */}
+          <button
+            type="button"
+            onClick={() => void handleDraw('discard')}
+            title="Yandan Al (Iskarta)"
+            aria-label="Yandan Al"
+            className="flex flex-col items-center gap-0.5 cursor-pointer group shrink-0"
+          >
+            <IvoryTile
+              tile={pickupDiscardTile}
+              size="slot"
+              asDiv
+              glow={isPlayerTurnToDraw ? 'green' : 'none'}
+            />
+            <span className="text-[8px] font-bold text-[#f5d08a]/90 tracking-wide leading-none">
+              {isPlayerTurnToDraw ? 'Yandan Al' : 'Iskarta'}
+            </span>
+          </button>
+        </div>
+
+        {/* CENTER WIDE BURGUNDY GRID OPENING MAT */}
+        <section
+          aria-label="101 Okey Açma ve İşleme Alanı"
+          className="relative flex-1 min-w-0 min-h-0 rounded-lg border border-[#e6d5b8]/45 overflow-hidden flex flex-col"
+          style={{
+            backgroundColor: 'rgba(30, 5, 13, 0.72)',
+            backgroundImage:
+              'linear-gradient(to right, rgba(245,197,66,0.11) 1px, transparent 1px), linear-gradient(to bottom, rgba(245,197,66,0.11) 1px, transparent 1px)',
+            backgroundSize: '26px 26px',
+          }}
+        >
+          {/* Vertical Grid Section Dividers (Subtle Royal Guide Lines) */}
+          <div className="pointer-events-none absolute inset-y-0 left-[44%] w-px bg-[#f5e7ce]/30" />
+          <div className="pointer-events-none absolute inset-y-0 left-[82%] w-px bg-[#f5e7ce]/25" />
+
+          {/* Status & Turn Timer Strip at top of grid */}
+          <div className="relative z-10 flex items-center justify-between gap-2 px-2 py-1 bg-gradient-to-b from-black/45 to-transparent shrink-0">
+            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-[#fef08a] min-w-0 truncate">
+              <Timer className="w-3.5 h-3.5 text-[#f5c542] shrink-0" />
+              <span className="truncate">{activeTurnSeatLabel}</span>
+            </div>
+
+            {botThinkBanner ? (
+              <button
+                type="button"
+                onClick={() => setBotThinkBanner(null)}
+                className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-300/60 text-[10px] font-bold text-emerald-100 cursor-pointer shrink-0"
+              >
+                Geç
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 text-[9px] sm:text-[10px] text-[#f5d08a]/90 shrink-0 tabular-nums">
+                <Crown className="w-3 h-3 text-[#f5c542]" />
+                <span>ROYALORA VİP</span>
+                <span className="hidden md:inline">· Açma: {minOpenPts}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Opened Melds Area (Seri & Çift) — clickable for Taş İşle */}
+          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-wrap content-start gap-2">
+            {allTableMelds.length > 0 ? (
+              allTableMelds.map((meld) => (
+                <button
+                  key={meld.id}
+                  type="button"
+                  onClick={() => {
+                    if (selectedId && round?.status === 'active') {
+                      void handleLayoff(meld.id);
+                    }
+                  }}
+                  title={
+                    selectedId
+                      ? 'Seçili taşı bu seriye işle'
+                      : `${meld.ownerName} (${meld.kind.toUpperCase()})`
+                  }
+                  className={`flex items-center gap-[2px] p-1 rounded-md border transition cursor-pointer ${
+                    selectedId
+                      ? 'bg-[#6b1a2f]/65 border-[#facc15]/80 hover:bg-[#8a233d]/80'
+                      : 'bg-black/35 border-[#d49a47]/40'
+                  }`}
+                >
+                  {meld.tiles.map((t) => (
+                    <IvoryTile key={t.id} tile={t} size="xs" asDiv />
+                  ))}
+                  <span className="ml-1 text-[8px] font-bold text-[#fde047] tabular-nums">
+                    {meld.points > 0 ? meld.points : 'ÇİFT'}
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center text-center px-3">
+                <div className="font-display text-lg sm:text-2xl lg:text-3xl font-bold tracking-[0.2em] text-[#f5e1c0]/18 pointer-events-none">
+                  101 OKEY
+                </div>
+                {round && round.status === 'active' && (
+                  <p className="text-[10px] sm:text-xs text-[#f3dce2]/75 mt-1">
+                    Açılan seriler ve çiftler burada sıralanır.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Toast / Error Inline Notice */}
+          {(error || toast) && (
+            <div className="relative z-20 mx-2 mb-1 px-2.5 py-1 rounded-md text-[10px] sm:text-xs font-bold text-center border bg-black/80 border-[#f5c542]/60 text-[#fef08a] truncate">
+              {error ? <span className="text-rose-300">{error}</span> : toast}
+            </div>
+          )}
+
+          {/* Compact Non-Blocking Pre-Round Setup Bar (when no round is active) */}
+          {(!round || round.status !== 'active') && (
+            <div className="relative z-20 m-1.5 sm:m-2 p-1.5 sm:p-2 rounded-lg bg-[#19040b]/92 border border-[#d49a47]/65 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 shadow-xl">
+              {/* Round finished payout message */}
+              {round && round.status !== 'active' && (
+                <div className="w-full text-center text-[11px] font-bold text-[#fde047] mb-0.5">
+                  {round.status === 'won'
+                    ? `Kazandın! +${(round.payout ?? 0).toLocaleString('tr-TR')} TL`
+                    : round.status === 'abandoned'
+                    ? `Masa terk edildi (${round.entryBet} TL ceza)`
+                    : 'El bitti! Yeni el başlatabilirsiniz.'}
+                </div>
+              )}
+
+              <div className="inline-flex rounded-md bg-black/45 p-0.5 border border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setMode('katlamasiz')}
+                  className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                    mode === 'katlamasiz'
+                      ? 'bg-[#7c1d34] text-[#fef08a]'
+                      : 'text-[#e3c7ce]'
+                  }`}
+                >
+                  Katlamasız
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('katlamali')}
+                  className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                    mode === 'katlamali'
+                      ? 'bg-[#7c1d34] text-[#fef08a]'
+                      : 'text-[#e3c7ce]'
+                  }`}
+                >
+                  Katlamalı
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {OKEY_ENTRY_BETS.map((bet) => (
+                  <button
+                    key={bet}
+                    type="button"
+                    onClick={() => setEntryBet(bet)}
+                    className={`px-1.5 sm:px-2 py-1 rounded text-[10px] font-mono-num font-bold border cursor-pointer tabular-nums ${
+                      entryBet === bet
+                        ? 'bg-[#f5c542] text-[#1c0c02] border-[#fef08a]'
+                        : 'bg-black/40 text-[#f5d08a] border-[#d49a47]/35 hover:border-[#f5c542]'
+                    }`}
+                  >
+                    {bet}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void startRound()}
+                className="px-3 sm:px-4 py-1 rounded-md bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-[11px] sm:text-xs shadow cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {user ? (busy ? 'Açılıyor...' : 'Oyna') : 'Giriş Yap & Oyna'}
+              </button>
+            </div>
+          )}
+
+          {/* Player Floating Speech Bubble */}
+          {playerBubble && (
+            <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-30 px-3 py-1 rounded-full bg-white text-[#1a0a10] text-xs font-bold shadow-lg">
+              {playerBubble}
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT COLUMN: Top-right discard + Right BOT + Bottom-right discard */}
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[114px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+          <div className="hidden [@media(min-height:481px)]:block opacity-90">
+            <IvoryTile tile={PREVIEW_RIGHT_DISCARD} size="slot" asDiv />
+          </div>
+
+          {renderOpponentCard(rightOpp, rightName, 'derya', rightChips, true)}
+
+          <button
+            type="button"
+            onClick={() => void handleDiscard()}
+            title="Seçili Taşı Yere At"
+            aria-label="Yere At"
+            className="flex flex-col items-center gap-0.5 cursor-pointer shrink-0"
+          >
+            <IvoryTile
+              tile={PREVIEW_PLAYER_DISCARD}
+              size="slot"
+              asDiv
+              glow={isPlayerTurnToDiscard ? 'gold' : 'none'}
+            />
+            <span className="text-[8px] font-bold text-[#f5d08a]/90 tracking-wide leading-none">
+              {isPlayerTurnToDiscard ? 'Yere At' : 'Atılan'}
+            </span>
+          </button>
+        </div>
+      </main>
+
+      {/* ==================== ACTION MEDALLION STRIP ABOVE WOODEN RACK ==================== */}
+      <div className="relative z-20 flex items-center justify-between gap-1 sm:gap-2 px-1.5 sm:px-3 pb-1 shrink-0 overflow-x-auto no-scrollbar">
+        {/* DİZ + AÇ Carved Wooden Medallions */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <span className="px-1.5 py-1 rounded-r-md bg-gradient-to-r from-[#2c0812] to-[#5e1529] border border-[#d49a47]/55 text-[9px] sm:text-[10px] font-black tracking-wider text-[#fef08a]">
+              DİZ
+            </span>
+            <WoodMedallion
+              kind="seri"
+              direction="down"
+              onClick={sortHandSeri}
+              title="Seri Diz"
+            />
+            <WoodMedallion
+              kind="cift"
+              direction="down"
+              onClick={sortHandPairs}
+              title="Çift Diz"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <span className="px-1.5 py-1 rounded-r-md bg-gradient-to-r from-[#2c0812] to-[#5e1529] border border-[#d49a47]/55 text-[9px] sm:text-[10px] font-black tracking-wider text-[#fef08a]">
+              AÇ
+            </span>
+            <WoodMedallion
+              kind="seri"
+              direction="up"
+              disabled={!round || round.status !== 'active' || busy}
+              onClick={() => void handleOpenMelds('seri')}
+              title="Seri Aç"
+            />
+            <WoodMedallion
+              kind="cift"
+              direction="up"
+              disabled={!round || round.status !== 'active' || busy}
+              onClick={() => void handleOpenMelds('cift')}
+              title="Çift Aç"
+            />
+          </div>
+        </div>
+
+        {/* Center Active Player Badge */}
+        <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded-lg bg-[#1d050c]/95 border-2 border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.45)] shrink-0">
+          <div className="w-8 h-8 lg:w-9 lg:h-9 rounded-[6px] bg-gradient-to-br from-[#fde047] to-[#b45309] flex items-center justify-center text-[#1c0c02] shrink-0">
+            <Crown className="w-5 h-5" />
+          </div>
+          <div className="leading-tight">
+            <div className="text-xs font-extrabold text-white max-w-[100px] truncate">
+              {user?.username ?? 'Sen'}
+            </div>
+            <div className="font-mono-num text-[10px] font-bold text-[#fde047] tabular-nums">
+              {user ? user.chips.toLocaleString('tr-TR') : '156.800'}
+            </div>
+          </div>
+        </div>
+
+        {/* İŞLE + Gösterge + Deste (Taş Çek) + Yere At */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1">
+            <span className="px-1.5 py-1 rounded-r-md bg-gradient-to-r from-[#2c0812] to-[#5e1529] border border-[#d49a47]/55 text-[9px] sm:text-[10px] font-black tracking-wider text-[#fef08a]">
+              İŞLE
+            </span>
+            <button
+              type="button"
+              disabled={!round || round.status !== 'active' || !selectedId || busy}
+              onClick={() => void handleLayoff()}
+              title="Taş İşle"
+              aria-label="Taş İşle"
+              className="w-[34px] h-[36px] sm:w-[40px] sm:h-[44px] rounded-[6px] bg-[#3b0c19]/85 border-2 border-[#d49a47]/65 hover:border-[#facc15] disabled:opacity-45 flex items-center justify-center text-[#fef08a] cursor-pointer shadow-inner"
+            >
+              <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+          </div>
+
+          {/* Gösterge */}
+          <div className="flex flex-col items-center" title={`Gösterge: ${colorNameTr(indicatorTile.color)} ${indicatorTile.value}`}>
+            <IvoryTile tile={indicatorTile} size="slot" asDiv />
+          </div>
+
+          {/* Taş Çek (Draw Deck Stack) */}
+          <button
+            type="button"
+            onClick={() => void handleDraw('deck')}
+            title="Desteden Taş Çek"
+            aria-label="Taş Çek"
+            className={`relative w-[34px] h-[42px] sm:w-[40px] sm:h-[48px] rounded-[6px] flex flex-col items-center justify-center font-black cursor-pointer transition hover:-translate-y-0.5 ${
+              isPlayerTurnToDraw
+                ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.75)]'
+                : 'shadow-[0_3px_0_#b69d78,0_5px_10px_rgba(0,0,0,0.45)]'
+            }`}
+            style={{
+              background: 'linear-gradient(180deg, #fffef9 0%, #f5ead4 75%, #e5d2b0 100%)',
+              border: '1px solid #cdb594',
+            }}
+          >
+            <span className="font-mono-num text-sm sm:text-base text-[#1c1917] tabular-nums leading-none">
+              {deckRemaining}
+            </span>
+            <span className="text-[7px] font-bold text-[#7c2d12] mt-0.5">ÇEK</span>
+          </button>
+
+          {/* Compact Yere At & Mobile Yandan Al buttons */}
+          <button
+            type="button"
+            onClick={() => void handleDraw('discard')}
+            className="sm:hidden h-[36px] px-2 rounded-md bg-emerald-700/80 border border-emerald-400/70 text-[9px] font-black text-white cursor-pointer"
+          >
+            Yandan Al
+          </button>
+          <button
+            type="button"
+            disabled={!round || round.status !== 'active' || busy}
+            onClick={() => void handleDiscard()}
+            title="Seçili Taşı Yere At"
+            className="h-[36px] sm:h-[42px] px-2 sm:px-2.5 rounded-md bg-[#4a0e1d]/95 border border-[#f5c542]/65 hover:bg-[#661428] disabled:opacity-45 text-[9px] sm:text-[10px] font-black text-[#fef08a] flex items-center gap-1 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Yere At</span>
+          </button>
+        </div>
+      </div>
+
+      {/* ==================== WIDE 2-ROW VARNISHED WALNUT WOODEN ISTAKA ==================== */}
+      <footer
+        aria-label="Oyuncu Istakası"
+        className="relative z-20 w-full shrink-0 border-t-[3px] border-[#d49a47]/80 shadow-[0_-8px_28px_rgba(0,0,0,0.65)]"
+        style={{
+          background:
+            'linear-gradient(180deg, #9d5b20 0%, #834715 18%, #6c380f 48%, #9b5a1e 51%, #773d11 82%, #4a2307 100%)',
+        }}
+      >
+        {/* Left & Right Riveted Dark Metal Brackets */}
+        <div className="pointer-events-none hidden sm:flex absolute inset-y-0 left-0 w-3.5 bg-gradient-to-r from-[#1a1310] via-[#2b2019] to-transparent flex-col justify-evenly items-center border-r border-black/40">
+          <span className="w-2 h-2 rounded-full bg-[#e5d2b0] shadow-inner" />
+          <span className="w-2 h-2 rounded-full bg-[#e5d2b0] shadow-inner" />
+        </div>
+        <div className="pointer-events-none hidden sm:flex absolute inset-y-0 right-0 w-3.5 bg-gradient-to-l from-[#1a1310] via-[#2b2019] to-transparent flex-col justify-evenly items-center border-l border-black/40">
+          <span className="w-2 h-2 rounded-full bg-[#e5d2b0] shadow-inner" />
+          <span className="w-2 h-2 rounded-full bg-[#e5d2b0] shadow-inner" />
+        </div>
+
+        {/* 2 Horizontal Tile Ledges */}
+        <div className="px-2 sm:px-6 py-1 [@media(min-height:481px)]:sm:py-2 flex flex-col gap-1 [@media(min-height:481px)]:sm:gap-2 overflow-x-auto no-scrollbar">
+          {/* Upper Row */}
+          <div className="flex items-end justify-center gap-[3px] sm:gap-[5px] min-h-[44px] [@media(max-height:480px)]:min-h-[44px] sm:min-h-[54px] md:min-h-[64px] lg:min-h-[76px] pb-1 border-b-[3px] border-[#3b1c06]/70 shadow-[0_2px_0_rgba(255,214,153,0.18)]">
+            {rowSplit.top.map((tile) => renderTileButton(tile))}
+          </div>
+
+          {/* Lower Row */}
+          <div className="flex items-end justify-center gap-[3px] sm:gap-[5px] min-h-[44px] [@media(max-height:480px)]:min-h-[44px] sm:min-h-[54px] md:min-h-[64px] lg:min-h-[76px] pb-0.5 [@media(min-height:481px)]:pb-1">
+            {rowSplit.bottom.map((tile) => renderTileButton(tile))}
+          </div>
+        </div>
+      </footer>
+
+      {/* ==================== MODALS (BURGUNDY & GOLD THEME) ==================== */}
+
+      {/* Turbo Yıldızlı Masalar (1★–6★) */}
       {turboOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-3" onClick={() => setTurboOpen(false)}>
-          <div className="w-full max-w-2xl rounded-2xl bg-[#140826] border-2 border-[#f5c542]/60 p-5 space-y-4 max-h-[88vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-3"
+          onClick={() => setTurboOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#260711] border border-[#d49a47]/65 p-4 sm:p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-xl font-black text-gold-gradient flex items-center gap-2">
+              <h3 className="font-display text-lg font-bold text-[#fef08a] flex items-center gap-2">
                 <Zap className="w-5 h-5 text-[#facc15]" /> Turbo Yıldızlı Masalar (1★–6★)
               </h3>
               <button type="button" onClick={() => setTurboOpen(false)} className="cursor-pointer">
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5 text-[#f5d08a]" />
               </button>
             </div>
-            <p className="text-xs text-purple-200">
-              Seçili giriş: <strong>{entryBet} TL (sanal oyun kredisi)</strong>. Yıldız arttıkça ödül havuzu büyür ve 2. oyuncuya da ödül dağıtılır.
+            <p className="text-xs text-[#efd5dc]">
+              Seçili giriş: <strong className="text-[#fef08a]">{entryBet} TL (sanal oyun kredisi)</strong>. Yıldız arttıkça ödül havuzu büyür ve 2. oyuncuya da ödül dağıtılır.
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {OKEY_TURBO_TABLES.map((t) => {
                 const pot = entryBet * t.potMultiplier;
-                const active = turboStars === t.stars;
+                const selected = turboStars === t.stars;
                 return (
                   <button
                     key={t.stars}
                     type="button"
-                    onClick={() => {
-                      setTurboStars(t.stars);
-                      setTurboOpen(false);
-                      notify(`${t.label} seçildi — Havuz: ${pot} TL`);
-                    }}
-                    className={`p-3 rounded-xl border text-left space-y-1.5 cursor-pointer transition ${
-                      active
-                        ? 'bg-[#3b1578] border-[#facc15] shadow-lg'
-                        : 'bg-white/5 border-white/15 hover:border-[#f5c542]/60'
+                    onClick={() => setTurboStars(t.stars)}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1 ${
+                      selected
+                        ? 'bg-[#68162b] border-[#fde047] shadow-[0_0_16px_rgba(250,204,21,0.3)]'
+                        : 'bg-[#17040a]/80 border-[#d49a47]/35 hover:border-[#f5c542]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="flex items-center gap-0.5">
                         {Array.from({ length: t.stars }).map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-[#facc15] text-[#facc15]" />
+                          <Star key={i} className="w-3 h-3 fill-[#facc15] text-[#facc15]" />
                         ))}
                       </span>
-                      <span className="text-[10px] font-bold text-purple-200 flex items-center gap-1">
+                      <span className="text-[10px] font-bold text-[#f5d08a] flex items-center gap-0.5">
                         <Users className="w-3 h-3" /> {t.players}/4
                       </span>
                     </div>
-                    <div className="font-bold text-sm text-white">{t.label}</div>
-                    <div className="font-mono-num text-base font-black text-[#fde047]">
+                    <div className="font-bold text-xs sm:text-sm text-white">{t.label}</div>
+                    <div className="font-mono-num text-sm font-black text-[#fde047] tabular-nums">
                       Havuz: {pot.toLocaleString('tr-TR')} TL
                     </div>
-                    <div className="text-[10px] text-purple-200/85">
+                    <div className="text-[10px] text-[#efd5dc]/85">
                       %{t.firstPlacePct} 1.lik {t.secondPlacePct > 0 ? `· %${t.secondPlacePct} 2.lik` : ''}
                     </div>
                   </button>
@@ -1425,7 +1567,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                   setTurboStars(null);
                   setTurboOpen(false);
                 }}
-                className="text-xs underline text-purple-200 cursor-pointer"
+                className="text-xs underline text-[#f5d08a] cursor-pointer"
               >
                 Normal Masa (4× Havuz)
               </button>
@@ -1436,7 +1578,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                   if (user) void startRound();
                   else onRequireAuth();
                 }}
-                className="px-4 py-2 rounded-xl bg-[#f5c542] text-[#171003] font-black text-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-xs cursor-pointer"
               >
                 Seçili Masaya Otur
               </button>
@@ -1447,19 +1589,19 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
       {/* Active Round Exit Warning Modal */}
       {exitConfirmOpen && round && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#140826] border-2 border-amber-400/70 p-5 space-y-4 text-center">
+        <div className="fixed inset-0 z-[75] bg-black/80 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#260711] border-2 border-amber-400/75 p-5 space-y-3 text-center">
             <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
             <h3 className="font-display text-xl font-bold text-white">Oyun Devam Ediyor!</h3>
-            <p className="text-xs text-purple-100 leading-relaxed">
-              Masadan şimdi tamamen ayrılırsanız giriş ücreti olan{' '}
-              <strong className="text-amber-300">{round.entryBet} TL</strong> (sanal oyun kredisi) erken ayrılma cezası olarak yanar. Kalan bakiyeniz kesinlikle silinmez.
+            <p className="text-xs text-[#efd5dc] leading-relaxed">
+              Masadan tamamen ayrılırsanız giriş ücreti olan{' '}
+              <strong className="text-amber-300">{round.entryBet} TL</strong> (sanal oyun kredisi) erken ayrılma cezası olarak yanar. Kalan bakiyeniz silinmez.
             </p>
             <div className="space-y-2">
               <button
                 type="button"
                 onClick={() => setExitConfirmOpen(false)}
-                className="w-full min-h-[42px] rounded-xl bg-[#f5c542] text-[#171003] font-black text-sm cursor-pointer"
+                className="w-full min-h-[40px] rounded-xl bg-[#f5c542] text-[#1c0c02] font-black text-sm cursor-pointer"
               >
                 Masada Kal
               </button>
@@ -1469,15 +1611,15 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                   setExitConfirmOpen(false);
                   onBack();
                 }}
-                className="w-full min-h-[40px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold text-purple-100 cursor-pointer"
+                className="w-full min-h-[38px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold text-[#fef08a] flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                Bağlantıyı Sakla &amp; Lobiye Dön (Geri Dönebilirsin)
+                <RotateCcw className="w-3.5 h-3.5" /> Bağlantıyı Sakla &amp; Lobiye Dön
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleAbandonRound()}
-                className="w-full min-h-[40px] rounded-xl bg-rose-600/25 hover:bg-rose-600/40 border border-rose-400/50 text-xs font-bold text-rose-200 cursor-pointer"
+                className="w-full min-h-[38px] rounded-xl bg-rose-700/35 hover:bg-rose-700/55 border border-rose-400/55 text-xs font-bold text-rose-200 cursor-pointer"
               >
                 Oyunu Terk Et ({round.entryBet} TL Ceza)
               </button>
@@ -1486,10 +1628,16 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         </div>
       )}
 
-      {/* Adil Oyun & Olasılıklar Modal */}
+      {/* Adil Oyun & Şeffaf RNG Modal */}
       {fairnessOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setFairnessOpen(false)}>
-          <div className="w-full max-w-lg rounded-2xl bg-[#140826] border border-emerald-400/55 p-5 space-y-3 text-xs max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[70] bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setFairnessOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-[#260711] border border-emerald-400/55 p-5 space-y-3 text-xs max-h-[85dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-emerald-300 flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5" /> Adil Oyun &amp; Şeffaf RNG
@@ -1498,23 +1646,26 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <p className="text-purple-100 leading-relaxed">
+            <p className="text-[#f1dde2] leading-relaxed">
               {fairnessData?.statement ??
-                'Tüm oyun sonuçları sunucu tarafında güvenli kriptografik CSPRNG ile üretilir. Admin dahil hiç kimse oyun sonuçlarını gizlice değiştiremez.'}
+                'Tüm oyun sonuçları sunucu tarafında güvenli kriptografik CSPRNG ile üretilir. Yönetici paneli dahil hiçbir hesap sonuçlara müdahale edemez.'}
             </p>
             {round && (
-              <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 font-mono-num text-[11px] text-emerald-200">
+              <div className="p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 font-mono-num text-[11px] text-emerald-200 break-all">
                 Bu el deste özeti (SHA-256 seedHash): <strong>{round.seedHash}</strong>
               </div>
             )}
             <div className="space-y-2">
               {fairnessData?.categories.map((cat) => (
-                <div key={cat.id} className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-1">
-                  <div className="flex items-center justify-between font-bold text-white">
+                <div
+                  key={cat.id}
+                  className="p-3 rounded-xl bg-black/35 border border-[#d49a47]/25 space-y-1"
+                >
+                  <div className="flex items-center justify-between font-bold text-white gap-2">
                     <span>{cat.title}</span>
-                    <span className="text-[#fde047]">{cat.rtpRange}</span>
+                    <span className="text-[#fde047] shrink-0">{cat.rtpRange}</span>
                   </div>
-                  <p className="text-purple-200/85">{cat.oddsSummary}</p>
+                  <p className="text-[#efd5dc]/85">{cat.oddsSummary}</p>
                 </div>
               ))}
             </div>
@@ -1522,67 +1673,168 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         </div>
       )}
 
-      {/* Bot / Opponent Profile Modal */}
+      {/* Bot Profile Modal */}
       {profileOpp && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setProfileOpp(null)}>
-          <div className="w-full max-w-xs rounded-2xl bg-[#140826] border border-[#f5c542]/50 p-5 text-center space-y-2.5" onClick={(e) => e.stopPropagation()}>
-            <img src={AVATAR_MAP[profileOpp.avatarKey]} alt={profileOpp.name} className="w-20 h-20 rounded-full object-cover border-2 border-[#facc15] mx-auto" />
+        <div
+          className="fixed inset-0 z-[70] bg-black/65 flex items-center justify-center p-4"
+          onClick={() => setProfileOpp(null)}
+        >
+          <div
+            className="w-full max-w-xs rounded-2xl bg-[#260711] border border-[#d49a47]/60 p-5 text-center space-y-2.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={AVATAR_MAP[profileOpp.avatarKey]}
+              alt={profileOpp.name}
+              referrerPolicy="no-referrer"
+              className="w-20 h-20 rounded-xl object-cover border-2 border-[#facc15] mx-auto"
+            />
             <div className="font-display text-lg font-bold text-white flex items-center justify-center gap-1.5">
               {profileOpp.name}
-              <span className="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/50 text-[10px] font-black text-cyan-200">
-                BOT
+              <span className="px-1.5 py-0.5 rounded bg-cyan-900/60 border border-cyan-400/60 text-[10px] font-black text-cyan-200 inline-flex items-center gap-0.5">
+                <Bot className="w-3 h-3" /> BOT
               </span>
             </div>
-            <div className="text-xs text-[#fde047] font-mono-num font-bold">
+            <div className="text-xs text-[#fde047] font-mono-num font-bold tabular-nums">
               Bakiye: {profileOpp.chips.toLocaleString('tr-TR')} TL
             </div>
-            <div className="text-xs text-purple-200">
-              Durum: {profileOpp.openedType === 'none' ? 'Henüz açmadı' : `${profileOpp.openedType.toUpperCase()} açtı (${profileOpp.openedPoints} puan)`}
+            <div className="text-xs text-[#efd5dc]">
+              Durum:{' '}
+              {profileOpp.openedType === 'none'
+                ? 'Henüz açmadı'
+                : `${profileOpp.openedType.toUpperCase()} açtı (${profileOpp.openedPoints} puan)`}
             </div>
             {profileOpp.lastAction && (
-              <div className="text-[11px] text-cyan-200 bg-cyan-500/10 border border-cyan-400/30 rounded-lg px-3 py-1.5">
+              <div className="text-[11px] text-cyan-200 bg-cyan-950/50 border border-cyan-400/35 rounded-lg px-3 py-1.5">
                 Son hamle: {profileOpp.lastAction}
               </div>
             )}
-            <p className="text-[10px] text-purple-300/75">
-              Bu oyuncu gerçek 101 Okey kurallarıyla çalışan şeffaf bir Bot’tur (15–20 sn düşünme süresi).
+            <p className="text-[10px] text-[#e5c7cf]/80">
+              Gerçek 101 Okey kurallarıyla çalışan şeffaf Bot (15–20 sn düşünme süresi).
             </p>
           </div>
         </div>
       )}
 
-      {/* Chat History Drawer */}
+      {/* DB Storage Status Info Modal (honest local-dev notice) */}
+      {dbInfoOpen && dbWarning && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/65 flex items-center justify-center p-4"
+          onClick={() => setDbInfoOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#260711] border border-amber-400/65 p-5 space-y-2 text-xs text-amber-100"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between font-bold text-amber-300">
+              <span className="flex items-center gap-1.5">
+                <Database className="w-4 h-4" /> Veritabanı Durumu
+              </span>
+              <button type="button" onClick={() => setDbInfoOpen(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p>{dbWarning}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Chat Drawer & Composer */}
       {chatOpen && (
-        <div className="fixed bottom-32 lg:bottom-16 left-3 z-40 w-[300px] max-w-[90vw] max-h-[260px] rounded-2xl bg-[#140826]/95 border border-purple-400/50 shadow-2xl flex flex-col overflow-hidden">
-          <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between text-xs font-bold text-[#fde047]">
+        <div className="fixed top-12 right-2 sm:right-4 z-[65] w-[290px] max-w-[92vw] max-h-[65dvh] rounded-2xl bg-[#240610]/96 border border-[#d49a47]/65 shadow-2xl flex flex-col overflow-hidden">
+          <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between text-xs font-bold text-[#fef08a]">
             <span>Masa Sohbeti</span>
             <button type="button" onClick={() => setChatOpen(false)} className="cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </div>
-          <div className="p-3 space-y-2 overflow-y-auto text-xs flex-1">
-            {(round?.chat ?? [
-              { id: 'c1', senderId: 'top', senderName: 'Gamze34', isBot: true, text: 'Hoş geldin! Güzel bir 101 eli olsun.', createdAt: '' },
-              { id: 'c2', senderId: 'left', senderName: 'Emre06', isBot: true, text: 'Herkese bol şans!', createdAt: '' },
-            ]).map((msg) => (
+          <div className="p-3 space-y-2 overflow-y-auto text-xs flex-1 min-h-[120px]">
+            {(
+              round?.chat ?? [
+                {
+                  id: 'c1',
+                  senderId: 'top',
+                  senderName: 'Gamze34',
+                  isBot: true,
+                  text: 'Hoş geldin! Bordo masada güzel bir 101 eli olsun.',
+                  createdAt: '',
+                },
+                {
+                  id: 'c2',
+                  senderId: 'left',
+                  senderName: 'Emre06',
+                  isBot: true,
+                  text: 'Herkese bol şans!',
+                  createdAt: '',
+                },
+              ]
+            ).map((msg) => (
               <div key={msg.id} className="leading-snug">
                 <span className="font-bold text-[#fde047]">
                   {msg.senderName}
                   {msg.isBot ? ' [BOT]' : ''}:{' '}
                 </span>
-                <span className="text-purple-100">{msg.text}</span>
+                <span className="text-[#f5e3e8]">{msg.text}</span>
               </div>
             ))}
+          </div>
+          {emojiOpen && (
+            <div className="px-2 py-1.5 bg-black/40 border-t border-white/10 flex items-center justify-between">
+              {QUICK_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => void handleSendChat(em)}
+                  className="text-lg hover:scale-125 transition cursor-pointer"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="p-2 border-t border-white/10 flex items-center gap-1.5 bg-black/30">
+            <button
+              type="button"
+              onClick={() => setEmojiOpen((v) => !v)}
+              title="Emoji"
+              className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-[#fde047] cursor-pointer shrink-0"
+            >
+              <Smile className="w-4 h-4" />
+            </button>
+            <input
+              type="text"
+              value={chatText}
+              onChange={(e) => setChatText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleSendChat();
+              }}
+              placeholder="Mesaj yaz..."
+              className="flex-1 min-w-0 h-8 px-2 rounded-lg bg-[#160309] border border-[#d49a47]/35 text-xs text-white focus:outline-none focus:border-[#fde047]"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSendChat()}
+              title="Gönder"
+              className="w-8 h-8 rounded-lg bg-[#f5c542] text-[#1c0c02] flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       )}
 
       {/* Scoreboard Popup */}
       {scoreOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setScoreOpen(false)}>
-          <div className="w-full max-w-sm rounded-2xl bg-[#140826] border border-[#f5c542]/50 p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[70] bg-black/65 flex items-center justify-center p-4"
+          onClick={() => setScoreOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#260711] border border-[#d49a47]/65 p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-lg font-bold text-gold-gradient flex items-center gap-2">
+              <h3 className="font-display text-lg font-bold text-[#fef08a] flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-[#facc15]" /> Masa Durumu
               </h3>
               <button type="button" onClick={() => setScoreOpen(false)} className="cursor-pointer">
@@ -1590,18 +1842,27 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
               </button>
             </div>
             <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/5">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-black/35 border border-emerald-400/40">
                 <span className="font-bold text-[#fde047]">{user?.username ?? 'Sen'}</span>
-                <span>{localHand.length} taş · {round?.playerOpenedPoints ?? 0} puan</span>
+                <span className="tabular-nums">
+                  {localHand.length} taş · {round?.playerOpenedPoints ?? 0} puan
+                </span>
               </div>
-              {([topOpp, leftOpp, rightOpp].filter(Boolean) as NonNullable<typeof topOpp>[]).map((opp) => (
-                <div key={opp.id} className="flex items-center justify-between p-2.5 rounded-xl bg-white/5">
-                  <span className="font-bold text-white flex items-center gap-1">
-                    {opp.name} <span className="text-[9px] text-cyan-300">[BOT]</span>
-                  </span>
-                  <span>{opp.tileCount} taş · {opp.openedPoints} puan</span>
-                </div>
-              ))}
+              {([topOpp, leftOpp, rightOpp].filter(Boolean) as NonNullable<typeof topOpp>[]).map(
+                (opp) => (
+                  <div
+                    key={opp.id}
+                    className="flex items-center justify-between p-2.5 rounded-xl bg-black/35"
+                  >
+                    <span className="font-bold text-white flex items-center gap-1">
+                      {opp.name} <span className="text-[9px] text-cyan-300">[BOT]</span>
+                    </span>
+                    <span className="tabular-nums">
+                      {opp.tileCount} taş · {opp.openedPoints} puan
+                    </span>
+                  </div>
+                )
+              )}
             </div>
           </div>
         </div>
