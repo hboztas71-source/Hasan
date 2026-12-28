@@ -268,6 +268,7 @@ export interface UserPublic {
   emailVerified?: boolean;
   phone?: string | null;
   phoneVerified?: boolean;
+  authProvider?: 'local' | 'google';
   avatarUrl: string;
   role: UserRole;
   status: AccountStatus;
@@ -683,6 +684,11 @@ export interface SmsStatus {
   configured: boolean;
   provider: string;
   missingMessage?: string;
+}
+
+export interface GoogleAuthStatus {
+  configured: boolean;
+  clientId: string | null;
 }
 
 export interface FishingShotResult {

@@ -35,19 +35,21 @@
       "signupIpHash": null,
       "welcomeBonusGranted": false,
       "welcomeBonusTxId": null,
-      "passwordResetAt": null,
+      "passwordResetAt": "2026-12-28T07:26:47.077Z",
       "referralCode": "RYLCD3319",
       "referredByUserId": null,
       "referralCount": 0,
       "referralEarnedChips": 0,
-      "tempPasswordHash": null,
-      "tempPasswordSalt": null,
-      "tempPasswordExpiresAt": null,
+      "tempPasswordHash": "b4007d826403fb4f3ecadd1988abb068f86dea7884f112cc3f9d18c1c97440dc6f7ca025a2d680b30b316e99100fb0c8f9c64831ef5bba2e6c24946f31b2aeef",
+      "tempPasswordSalt": "57c0d0331ec64839812ba2e5a8679b98",
+      "tempPasswordExpiresAt": "2026-12-29T07:26:47.077Z",
       "tempPasswordUsed": false,
-      "mustChangePassword": false,
+      "mustChangePassword": true,
       "failedLoginAttempts": 0,
       "lockedUntil": null,
-      "lastPasswordChangedAt": null
+      "lastPasswordChangedAt": null,
+      "googleId": null,
+      "authProvider": "local"
     },
     {
       "id": "adm_0dc97b5fbb674f7b",
@@ -61,14 +63,14 @@
       "avatarUrl": "preset:crown-gold",
       "role": "admin",
       "status": "active",
-      "chips": 9610,
+      "chips": 9549,
       "favorites": [],
       "createdAt": "2026-12-26T08:40:58.139Z",
-      "lastActiveAt": "2026-12-27T23:48:31.095Z",
-      "lastDailyBonusAt": "2026-12-26T08:41:38.739Z",
-      "totalSpins": 166,
-      "totalWon": 7650,
-      "totalWagered": 8290,
+      "lastActiveAt": "2026-12-28T10:13:35.421Z",
+      "lastDailyBonusAt": "2026-12-28T07:26:25.636Z",
+      "totalSpins": 158,
+      "totalWon": 7204,
+      "totalWagered": 8010,
       "biggestWin": 1229,
       "phone": null,
       "phoneE164": null,
@@ -97,7 +99,59 @@
       "failedLoginAttempts": 0,
       "lockedUntil": null,
       "lastPasswordChangedAt": null,
-      "freeSpinsByGame": {}
+      "googleId": null,
+      "authProvider": "local"
+    },
+    {
+      "id": "usr_21ca12cb0c109ce6",
+      "username": "DupTestA",
+      "usernameLower": "duptesta",
+      "email": "",
+      "emailLower": "905551112233@phone.royalora.local",
+      "emailVerified": false,
+      "phone": "+9055***2233",
+      "phoneE164": "+905551112233",
+      "phoneVerified": false,
+      "passwordHash": "bd14719b57fadaabb9d65844af92042eb9a5c46f5abc57b0d4b0941b7f03a8d17101ec98c380402a5492b3a872d2b223375051904c881bd3e9feac15fc01d98f",
+      "passwordSalt": "3247fb6f7b58507812abd0a029419742",
+      "tempPasswordHash": null,
+      "tempPasswordSalt": null,
+      "tempPasswordExpiresAt": null,
+      "tempPasswordUsed": false,
+      "mustChangePassword": false,
+      "failedLoginAttempts": 0,
+      "lockedUntil": null,
+      "lastPasswordChangedAt": "2026-12-27T23:13:19.168Z",
+      "avatarUrl": "preset:crown-gold",
+      "role": "user",
+      "status": "active",
+      "chips": 50,
+      "withdrawableBalance": 0,
+      "payoutProfile": null,
+      "referralCode": "RYLE08069",
+      "referredByUserId": null,
+      "referralCount": 0,
+      "referralEarnedChips": 0,
+      "favorites": [],
+      "createdAt": "2026-12-27T23:13:19.168Z",
+      "lastActiveAt": "2026-12-27T23:13:19.168Z",
+      "lastDailyBonusAt": null,
+      "totalSpins": 0,
+      "totalWon": 0,
+      "totalWagered": 0,
+      "biggestWin": 0,
+      "reviewStatus": "clear",
+      "riskScore": 0,
+      "riskLevel": "low",
+      "riskReasons": [],
+      "restrictionReason": null,
+      "deviceIdHash": null,
+      "signupIpHash": null,
+      "welcomeBonusGranted": false,
+      "welcomeBonusTxId": null,
+      "passwordResetAt": null,
+      "googleId": null,
+      "authProvider": "local"
     }
   ],
   "transactions": [
@@ -2149,164 +2203,62 @@
       "createdAt": "2026-12-27T23:07:07.023Z"
     },
     {
-      "id": "tx_b2e4b15ff10ec020",
+      "id": "tx_f51fb63ee7cbb2ed",
+      "userId": "usr_21ca12cb0c109ce6",
+      "type": "welcome",
+      "amount": 50,
+      "balanceAfter": 50,
+      "description": "Yeni üye hoş geldin bonusu (+50 TL)",
+      "createdAt": "2026-12-27T23:13:19.168Z"
+    },
+    {
+      "id": "tx_d9f34e1a4e668f57",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "type": "daily_bonus",
+      "amount": 5,
+      "balanceAfter": 9519,
+      "description": "Günlük ücretsiz bonus · Hem eğlen hem kazan",
+      "createdAt": "2026-12-28T07:26:25.636Z"
+    },
+    {
+      "id": "tx_31040ba594e31170",
       "userId": "adm_0dc97b5fbb674f7b",
       "type": "arcade_bet",
       "amount": -10,
-      "balanceAfter": 9504,
-      "description": "Kart Eşleştirme (high) (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-card-match",
-      "createdAt": "2026-12-27T23:44:53.532Z"
+      "balanceAfter": 9509,
+      "description": "Forest Arrow atışı",
+      "gameId": "forest-arrow",
+      "createdAt": "2026-12-28T07:32:30.121Z"
     },
     {
-      "id": "tx_ea1d2ff470925794",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_win",
-      "amount": 20,
-      "balanceAfter": 9524,
-      "description": "Kart Eşleştirme kazancı (1.99×)",
-      "gameId": "mini-card-match",
-      "createdAt": "2026-12-27T23:44:53.532Z"
-    },
-    {
-      "id": "tx_d7c8c4a691809c5c",
+      "id": "tx_642167312d4dff0e",
       "userId": "adm_0dc97b5fbb674f7b",
       "type": "arcade_bet",
       "amount": -10,
-      "balanceAfter": 9514,
-      "description": "Kart Eşleştirme (same) (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-card-match",
-      "createdAt": "2026-12-27T23:44:58.673Z"
+      "balanceAfter": 9499,
+      "description": "Forest Arrow atışı",
+      "gameId": "forest-arrow",
+      "createdAt": "2026-12-28T07:32:33.773Z"
     },
     {
-      "id": "tx_7b6446056a8c110b",
+      "id": "tx_e9398e181974bdb4",
       "userId": "adm_0dc97b5fbb674f7b",
       "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9504,
-      "description": "Hafıza Oyunu turu (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-memory",
-      "createdAt": "2026-12-27T23:45:14.083Z"
+      "amount": -50,
+      "balanceAfter": 9449,
+      "description": "101 Okey (Katlamasız)",
+      "gameId": "okey-101",
+      "createdAt": "2026-12-28T07:34:20.980Z"
     },
     {
-      "id": "tx_eb47ff402a30e8c7",
+      "id": "tx_592cb526bfac383a",
       "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_win",
-      "amount": 12,
-      "balanceAfter": 9516,
-      "description": "Hafıza Oyunu kazancı (13 hamle · 1.15×)",
-      "gameId": "mini-memory",
-      "createdAt": "2026-12-27T23:45:42.683Z"
-    },
-    {
-      "id": "tx_526cea076f49a93b",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -250,
-      "balanceAfter": 9266,
-      "description": "Hafıza Oyunu turu (Çekilebilir TL: 250 TL)",
-      "gameId": "mini-memory",
-      "createdAt": "2026-12-27T23:45:50.422Z"
-    },
-    {
-      "id": "tx_9f8cd8cc3fbdd29d",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_win",
-      "amount": 375,
-      "balanceAfter": 9641,
-      "description": "Hafıza Oyunu kazancı (11 hamle · 1.5×)",
-      "gameId": "mini-memory",
-      "createdAt": "2026-12-27T23:46:11.773Z"
-    },
-    {
-      "id": "tx_bd2463470fc333c2",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9631,
-      "description": "Kart Eşleştirme (high) (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-card-match",
-      "createdAt": "2026-12-27T23:47:06.511Z"
-    },
-    {
-      "id": "tx_b0ad9b3bfbf2ba8a",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9621,
-      "description": "Kart Eşleştirme (same) (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-card-match",
-      "createdAt": "2026-12-27T23:47:08.601Z"
-    },
-    {
-      "id": "tx_52b353c9aba553ab",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9611,
-      "description": "Şans Çarkı çevirme (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-lucky-wheel",
-      "createdAt": "2026-12-27T23:47:17.143Z"
-    },
-    {
-      "id": "tx_66ea73e50ab49636",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_win",
-      "amount": 10,
-      "balanceAfter": 9621,
-      "description": "Şans Çarkı kazancı (1x)",
-      "gameId": "mini-lucky-wheel",
-      "createdAt": "2026-12-27T23:47:17.143Z"
-    },
-    {
-      "id": "tx_c01169c70f299c99",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9611,
-      "description": "Meyve Patlatma turu (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-fruit-pop",
-      "createdAt": "2026-12-27T23:47:39.103Z"
-    },
-    {
-      "id": "tx_30ce22107994bc14",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9601,
-      "description": "Meyve Patlatma turu (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-fruit-pop",
-      "createdAt": "2026-12-27T23:47:49.544Z"
-    },
-    {
-      "id": "tx_ef29df2cc27fb03c",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_bet",
-      "amount": -10,
-      "balanceAfter": 9591,
-      "description": "Meyve Patlatma turu (Çekilebilir TL: 10 TL)",
-      "gameId": "mini-fruit-pop",
-      "createdAt": "2026-12-27T23:48:01.776Z"
-    },
-    {
-      "id": "tx_1f3e05ec8e6ec058",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "arcade_win",
-      "amount": 29,
-      "balanceAfter": 9620,
-      "description": "Meyve Patlatma kazancı (2.9×)",
-      "gameId": "mini-fruit-pop",
-      "createdAt": "2026-12-27T23:48:14.236Z"
-    },
-    {
-      "id": "tx_503add96d4aa52eb",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "type": "spin_bet",
-      "amount": -10,
-      "balanceAfter": 9610,
-      "description": "Gates of Olympus bahis",
-      "gameId": "gates-of-olympus",
-      "createdAt": "2026-12-27T23:48:31.095Z"
+      "type": "admin_grant",
+      "amount": 100,
+      "balanceAfter": 9549,
+      "description": "Yönetici TL eklemesi (Hboztas39)",
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "createdAt": "2026-12-28T10:13:35.422Z"
     }
   ],
   "sellerTransactions": [],
@@ -2332,40 +2284,6 @@
       "verifiedByUsername": "Hboztas39",
       "gatewayRef": "0RD-19c60D34",
       "paidAt": "2026-12-26T08:43:25.060Z"
-    },
-    {
-      "id": "ord_19d6dd60b233f67f",
-      "orderCode": "ORD-B3F50D08",
-      "idempotencyKey": "shop_94450805-b755-4fd1-bdd6-8920625843b2",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "username": "Hboztas39",
-      "amount": 100,
-      "currency": "TRY",
-      "note": "Mağaza Ekstra Fiş talebi: 100 + 5 bonus (Yönetici Onaylı)",
-      "status": "pending_payment",
-      "gatewayProvider": "Yönetici Onaylı Sanal Talep",
-      "checkoutUrl": null,
-      "credited": false,
-      "createdAt": "2026-12-27T23:46:30.024Z",
-      "updatedAt": "2026-12-27T23:46:30.024Z",
-      "expiresAt": "2026-12-28T00:16:30.024Z"
-    },
-    {
-      "id": "ord_403f888c54a3a2f0",
-      "orderCode": "ORD-189433DB",
-      "idempotencyKey": "shop_15c9cd46-8839-4137-9e8a-c7f674958da7",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "username": "Hboztas39",
-      "amount": 100,
-      "currency": "TRY",
-      "note": "Mağaza Normal Fiş talebi: 100 (Yönetici Onaylı)",
-      "status": "pending_payment",
-      "gatewayProvider": "Yönetici Onaylı Sanal Talep",
-      "checkoutUrl": null,
-      "credited": false,
-      "createdAt": "2026-12-27T23:46:36.063Z",
-      "updatedAt": "2026-12-27T23:46:36.063Z",
-      "expiresAt": "2026-12-28T00:16:36.063Z"
     }
   ],
   "depositChallenges": {},
@@ -2377,7 +2295,18 @@
   "chatMessages": [],
   "abuseReports": [],
   "riskSignals": [],
-  "adminAuditLogs": [],
+  "adminAuditLogs": [
+    {
+      "id": "aud_ae077fe528e07282",
+      "adminId": "adm_0dc97b5fbb674f7b",
+      "adminName": "Hboztas39",
+      "action": "admin_temp_password_issued",
+      "targetId": "usr_1588e7dfd973e120",
+      "targetName": "TestOyuncu1",
+      "note": "Tek kullanımlık geçici şifre oluşturuldu (Son geçerlilik: 2026-12-29T07:26:47.077Z).",
+      "createdAt": "2026-12-28T07:26:47.077Z"
+    }
+  ],
   "revokedSessions": {
     "37a076c83174fc397d81f06a": 1800784734604,
     "872f6cf5f87a0668eb369ce3": 1800866458252,
@@ -2530,124 +2459,8 @@
     }
   },
   "rocketRounds": {},
-  "fruitPopRounds": {
-    "frp_04fea742770812d0": {
-      "roundId": "frp_04fea742770812d0",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "bet": 10,
-      "board": [
-        "star",
-        "grape",
-        "lemon",
-        "lemon",
-        "bomb",
-        "cherry",
-        "star",
-        "bomb",
-        "cherry"
-      ],
-      "revealed": {
-        "2": "lemon",
-        "4": "bomb"
-      },
-      "safeHits": 1,
-      "status": "busted",
-      "payout": 0
-    },
-    "frp_f4675e72972f1cd9": {
-      "roundId": "frp_f4675e72972f1cd9",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "bet": 10,
-      "board": [
-        "bomb",
-        "star",
-        "cherry",
-        "star",
-        "lemon",
-        "star",
-        "bomb",
-        "star",
-        "grape"
-      ],
-      "revealed": {
-        "0": "bomb"
-      },
-      "safeHits": 0,
-      "status": "busted",
-      "payout": 0
-    },
-    "frp_4b82b258e5977886": {
-      "roundId": "frp_4b82b258e5977886",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "bet": 10,
-      "board": [
-        "lemon",
-        "lemon",
-        "lemon",
-        "cherry",
-        "cherry",
-        "cherry",
-        "lemon",
-        "bomb",
-        "bomb"
-      ],
-      "revealed": {
-        "1": "lemon",
-        "4": "cherry",
-        "5": "cherry",
-        "6": "lemon"
-      },
-      "safeHits": 4,
-      "status": "cashed_out",
-      "payout": 29
-    }
-  },
-  "memoryRounds": {
-    "mem_9d5fdf03ca3d14ce": {
-      "roundId": "mem_9d5fdf03ca3d14ce",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "bet": 10,
-      "board": [
-        "clover",
-        "cherry",
-        "bolt",
-        "crown",
-        "clover",
-        "star",
-        "gem",
-        "crown",
-        "star",
-        "cherry",
-        "gem",
-        "bolt"
-      ],
-      "maxMoves": 14,
-      "status": "completed",
-      "payout": 12
-    },
-    "mem_f1afdcd513c24c31": {
-      "roundId": "mem_f1afdcd513c24c31",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "bet": 250,
-      "board": [
-        "star",
-        "cherry",
-        "gem",
-        "gem",
-        "bolt",
-        "crown",
-        "star",
-        "clover",
-        "bolt",
-        "clover",
-        "crown",
-        "cherry"
-      ],
-      "maxMoves": 14,
-      "status": "completed",
-      "payout": 375
-    }
-  },
+  "fruitPopRounds": {},
+  "memoryRounds": {},
   "okeyRounds": {
     "okey_2f06edf7d0": {
       "roundId": "okey_2f06edf7d0",
@@ -4603,9 +4416,9 @@
           "isFakeJoker": false
         },
         {
-          "id": "blue-12-0-3cd6",
-          "color": "blue",
-          "value": 12,
+          "id": "black-8-0-8d52",
+          "color": "black",
+          "value": 8,
           "isJoker": false,
           "isFakeJoker": false
         },
@@ -4631,30 +4444,9 @@
           "isFakeJoker": false
         },
         {
-          "id": "blue-10-1-5bfb",
-          "color": "blue",
-          "value": 10,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "black-11-1-18cd",
+          "id": "black-7-0-2bed",
           "color": "black",
-          "value": 11,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "yellow-1-0-72b8",
-          "color": "yellow",
-          "value": 1,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "yellow-10-1-69df",
-          "color": "yellow",
-          "value": 10,
+          "value": 7,
           "isJoker": false,
           "isFakeJoker": false
         },
@@ -4666,6 +4458,27 @@
           "isFakeJoker": false
         },
         {
+          "id": "yellow-1-0-72b8",
+          "color": "yellow",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-12-0-3cd6",
+          "color": "blue",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-11-1-18cd",
+          "color": "black",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
           "id": "yellow-2-1-f238",
           "color": "yellow",
           "value": 2,
@@ -4673,9 +4486,9 @@
           "isFakeJoker": false
         },
         {
-          "id": "red-2-1-3ce8",
-          "color": "red",
-          "value": 2,
+          "id": "black-4-1-978e",
+          "color": "black",
+          "value": 4,
           "isJoker": false,
           "isFakeJoker": false
         },
@@ -4694,37 +4507,16 @@
           "isFakeJoker": false
         },
         {
-          "id": "black-4-1-978e",
-          "color": "black",
+          "id": "yellow-10-1-69df",
+          "color": "yellow",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-4-0-68ed",
+          "color": "red",
           "value": 4,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "black-2-1-1977",
-          "color": "black",
-          "value": 2,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "black-2-0-0689",
-          "color": "black",
-          "value": 2,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "blue-2-1-2922",
-          "color": "blue",
-          "value": 2,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
-          "id": "black-8-0-8d52",
-          "color": "black",
-          "value": 8,
           "isJoker": false,
           "isFakeJoker": false
         },
@@ -4736,9 +4528,30 @@
           "isFakeJoker": false
         },
         {
-          "id": "blue-11-0-07a6",
+          "id": "blue-2-0-6346",
           "color": "blue",
-          "value": 11,
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-10-1-5bfb",
+          "color": "blue",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-2-0-0689",
+          "color": "black",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-2-1-3ce8",
+          "color": "red",
+          "value": 2,
           "isJoker": false,
           "isFakeJoker": false
         }
@@ -4829,13 +4642,6 @@
           "isFakeJoker": false
         },
         {
-          "id": "yellow-7-0-abc0",
-          "color": "yellow",
-          "value": 7,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
           "id": "blue-5-1-3a7a",
           "color": "blue",
           "value": 5,
@@ -4857,13 +4663,6 @@
           "isFakeJoker": false
         },
         {
-          "id": "blue-2-0-6346",
-          "color": "blue",
-          "value": 2,
-          "isJoker": false,
-          "isFakeJoker": false
-        },
-        {
           "id": "blue-4-0-1bc6",
           "color": "blue",
           "value": 4,
@@ -4881,6 +4680,20 @@
           "id": "black-8-1-9912",
           "color": "black",
           "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-11-0-07a6",
+          "color": "blue",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-2-1-2922",
+          "color": "blue",
+          "value": 2,
           "isJoker": false,
           "isFakeJoker": false
         },
@@ -4907,7 +4720,7 @@
           "openedPoints": 76,
           "melds": [
             {
-              "id": "p_7bb5ce472d",
+              "id": "p_b7c6666e50",
               "ownerSeat": "top",
               "kind": "cift",
               "tiles": [
@@ -4929,7 +4742,7 @@
               "points": 22
             },
             {
-              "id": "p_d88304c2ec",
+              "id": "p_efea527b21",
               "ownerSeat": "top",
               "kind": "cift",
               "tiles": [
@@ -4951,7 +4764,7 @@
               "points": 12
             },
             {
-              "id": "p_4eec395aab",
+              "id": "p_e6a344b105",
               "ownerSeat": "top",
               "kind": "cift",
               "tiles": [
@@ -4973,7 +4786,7 @@
               "points": 20
             },
             {
-              "id": "p_1a76b5322a",
+              "id": "p_1d005e0592",
               "ownerSeat": "top",
               "kind": "cift",
               "tiles": [
@@ -4995,7 +4808,7 @@
               "points": 10
             },
             {
-              "id": "p_d14d5e096b",
+              "id": "p_c51b091f05",
               "ownerSeat": "top",
               "kind": "cift",
               "tiles": [
@@ -5036,13 +4849,6 @@
               "id": "yellow-7-1-ee83",
               "color": "yellow",
               "value": 7,
-              "isJoker": false,
-              "isFakeJoker": false
-            },
-            {
-              "id": "red-4-0-68ed",
-              "color": "red",
-              "value": 4,
               "isJoker": false,
               "isFakeJoker": false
             },
@@ -5089,6 +4895,13 @@
               "isFakeJoker": false
             },
             {
+              "id": "black-2-1-1977",
+              "color": "black",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
               "id": "yellow-8-1-1e29",
               "color": "yellow",
               "value": 8,
@@ -5097,7 +4910,7 @@
             }
           ],
           "lastMessage": "5 Çift Açtım!",
-          "thinkSeconds": 15,
+          "thinkSeconds": 12,
           "lastAction": "Desteden çekti · 5 Çift Açtı"
         },
         {
@@ -5111,7 +4924,7 @@
           "openedPoints": 84,
           "melds": [
             {
-              "id": "p_8fe6a14d53",
+              "id": "p_8c0ec715c7",
               "ownerSeat": "left",
               "kind": "cift",
               "tiles": [
@@ -5133,7 +4946,7 @@
               "points": 26
             },
             {
-              "id": "p_0bda24bb14",
+              "id": "p_56c7798198",
               "ownerSeat": "left",
               "kind": "cift",
               "tiles": [
@@ -5155,7 +4968,7 @@
               "points": 26
             },
             {
-              "id": "p_bcb03070dc",
+              "id": "p_26ed49616a",
               "ownerSeat": "left",
               "kind": "cift",
               "tiles": [
@@ -5177,7 +4990,7 @@
               "points": 6
             },
             {
-              "id": "p_e4c5267e94",
+              "id": "p_521b34de89",
               "ownerSeat": "left",
               "kind": "cift",
               "tiles": [
@@ -5199,7 +5012,7 @@
               "points": 18
             },
             {
-              "id": "p_c6592ad090",
+              "id": "p_8c39d57b4e",
               "ownerSeat": "left",
               "kind": "cift",
               "tiles": [
@@ -5279,7 +5092,7 @@
               "isFakeJoker": false
             }
           ],
-          "thinkSeconds": 11,
+          "thinkSeconds": 14,
           "lastAction": "Yandan taş aldı · 1 taş işledi",
           "lastMessage": "5 Çift Açtım!"
         },
@@ -5289,12 +5102,12 @@
           "avatarKey": "derya",
           "isBot": true,
           "chips": 168200,
-          "tileCount": 3,
+          "tileCount": 2,
           "openedType": "seri",
           "openedPoints": 159,
           "melds": [
             {
-              "id": "m_ad59ca653c",
+              "id": "m_baaae98b5e",
               "ownerSeat": "right",
               "kind": "seri",
               "tiles": [
@@ -5330,7 +5143,7 @@
               "points": 30
             },
             {
-              "id": "m_83e26e02a1",
+              "id": "m_7f959be9e0",
               "ownerSeat": "right",
               "kind": "seri",
               "tiles": [
@@ -5373,7 +5186,7 @@
               "points": 47
             },
             {
-              "id": "m_7677601e21",
+              "id": "m_ab838f63af",
               "ownerSeat": "right",
               "kind": "seri",
               "tiles": [
@@ -5411,12 +5224,19 @@
                   "value": 8,
                   "isJoker": false,
                   "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-7-0-abc0",
+                  "color": "yellow",
+                  "value": 7,
+                  "isJoker": false,
+                  "isFakeJoker": false
                 }
               ],
-              "points": 50
+              "points": 57
             },
             {
-              "id": "m_a4e7480fad",
+              "id": "m_cbcef7e52d",
               "ownerSeat": "right",
               "kind": "seri",
               "tiles": [
@@ -5445,7 +5265,7 @@
               "points": 36
             },
             {
-              "id": "m_40e8d6ee1e",
+              "id": "m_0a3f82091c",
               "ownerSeat": "right",
               "kind": "seri",
               "tiles": [
@@ -5490,13 +5310,6 @@
               "isFakeJoker": false
             },
             {
-              "id": "black-7-0-2bed",
-              "color": "black",
-              "value": 7,
-              "isJoker": false,
-              "isFakeJoker": false
-            },
-            {
               "id": "yellow-3-1-21df",
               "color": "yellow",
               "value": 3,
@@ -5504,9 +5317,9 @@
               "isFakeJoker": false
             }
           ],
-          "thinkSeconds": 15,
-          "lastMessage": "159 puan ile Seri Açtım!",
-          "lastAction": "Desteden çekti"
+          "thinkSeconds": 11,
+          "lastMessage": "Harika bir el geliyor.",
+          "lastAction": "Yandan taş aldı · 1 taş işledi"
         }
       ],
       "chat": [
@@ -5519,46 +5332,977 @@
           "createdAt": "2026-12-27T22:23:05.441Z"
         },
         {
-          "id": "msg_4e15d83703",
+          "id": "msg_428d5afac4",
           "senderId": "right",
           "senderName": "Derya34",
           "isBot": true,
           "text": "159 puan ile Seri Açtım!",
-          "createdAt": "2026-12-27T23:40:27.556Z"
+          "createdAt": "2026-12-28T07:27:57.550Z"
         },
         {
-          "id": "msg_1547b01cee",
+          "id": "msg_b8bc4490bb",
           "senderId": "left",
           "senderName": "Emre06",
           "isBot": true,
           "text": "5 Çift Açtım!",
-          "createdAt": "2026-12-27T23:40:59.154Z"
+          "createdAt": "2026-12-28T07:28:46.020Z"
         },
         {
-          "id": "msg_ee614473a8",
-          "senderId": "player",
-          "senderName": "Hboztas39",
-          "isBot": false,
-          "text": "Sjsk",
-          "createdAt": "2026-12-27T23:43:12.809Z"
+          "id": "msg_b52c8a9fbb",
+          "senderId": "right",
+          "senderName": "Derya34",
+          "isBot": true,
+          "text": "Harika bir el geliyor.",
+          "createdAt": "2026-12-28T07:29:11.064Z"
         },
         {
-          "id": "msg_538b23bf83",
+          "id": "msg_22d63039a5",
+          "senderId": "top",
+          "senderName": "Gamze34",
+          "isBot": true,
+          "text": "Bu taş işime yaradı, aldım.",
+          "createdAt": "2026-12-28T07:29:33.940Z"
+        },
+        {
+          "id": "msg_5ea768aaed",
           "senderId": "top",
           "senderName": "Gamze34",
           "isBot": true,
           "text": "5 Çift Açtım!",
-          "createdAt": "2026-12-27T23:43:45.420Z"
+          "createdAt": "2026-12-28T07:30:31.207Z"
         }
       ],
-      "lastBotTurns": [],
+      "lastBotTurns": [
+        {
+          "seatId": "right",
+          "name": "Derya34",
+          "isBot": true,
+          "thinkSeconds": 11,
+          "actionText": "Yandan taş aldı · 1 taş işledi",
+          "tookDiscard": true,
+          "laidOffCount": 1
+        }
+      ],
       "statusMessage": "Deste bitti. Masayı Derya34 kazandı.",
       "seedHash": "49649c591616d541",
       "startedAt": "2026-12-27T22:23:05.441Z",
-      "updatedAt": "2026-12-27T23:44:05.193Z",
+      "updatedAt": "2026-12-28T07:31:12.209Z",
       "usedFromWithdrawable": 0,
       "winnerSeat": "right",
       "payout": 0
+    },
+    "okey_c1a446bb15": {
+      "roundId": "okey_c1a446bb15",
+      "userId": "adm_0dc97b5fbb674f7b",
+      "idempotencyKey": "okey_1798443260035_w2xhb1bz",
+      "mode": "katlamasiz",
+      "turboStars": null,
+      "entryBet": 50,
+      "pot": 200,
+      "firstPlacePrize": 200,
+      "secondPlacePrize": 0,
+      "quitPenaltyAmount": 50,
+      "minOpenPoints": 101,
+      "highestSeriOpened": 111,
+      "minOpenPairs": 5,
+      "highestCiftOpened": 0,
+      "status": "active",
+      "phase": "draw",
+      "turnCount": 2,
+      "deck": [
+        {
+          "id": "black-7-1-a081",
+          "color": "black",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-5-1-4d8d",
+          "color": "red",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-9-1-5d3d",
+          "color": "black",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-1-0-2f21",
+          "color": "blue",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-6-1-5f5e",
+          "color": "yellow",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-2-1-39dd",
+          "color": "red",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-11-1-9b62",
+          "color": "black",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-11-0-2035",
+          "color": "black",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-13-1-acfa",
+          "color": "blue",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-4-0-6279",
+          "color": "blue",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-13-0-e5c1",
+          "color": "black",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-1-1-7df4",
+          "color": "black",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-6-0-43a6",
+          "color": "blue",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-6-1-147c",
+          "color": "red",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-9-1-fac3",
+          "color": "yellow",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-1-0-e9ac",
+          "color": "yellow",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-12-0-9aae",
+          "color": "yellow",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-11-1-962f",
+          "color": "yellow",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "gosterge": {
+        "id": "blue-10-0-3536",
+        "color": "blue",
+        "value": 10,
+        "isJoker": false,
+        "isFakeJoker": false
+      },
+      "okeyRef": {
+        "color": "blue",
+        "value": 11
+      },
+      "discardPile": [
+        {
+          "id": "red-1-1-5e7b",
+          "color": "red",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-11-0-1842",
+          "color": "yellow",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "fake-joker-0-e721",
+          "color": "joker",
+          "value": 0,
+          "isJoker": false,
+          "isFakeJoker": true
+        }
+      ],
+      "hand": [
+        {
+          "id": "black-9-0-e861",
+          "color": "black",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-5-1-fb19",
+          "color": "black",
+          "value": 5,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-7-0-753d",
+          "color": "yellow",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-7-1-ab41",
+          "color": "yellow",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-11-1-2f93",
+          "color": "red",
+          "value": 11,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-1-0-da5a",
+          "color": "black",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-9-0-4d88",
+          "color": "blue",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-9-1-d874",
+          "color": "red",
+          "value": 9,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-1-1-9fb3",
+          "color": "blue",
+          "value": 1,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "blue-12-1-d5c9",
+          "color": "blue",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-13-0-92d7",
+          "color": "yellow",
+          "value": 13,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-8-0-db79",
+          "color": "yellow",
+          "value": 8,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-12-0-2a6f",
+          "color": "red",
+          "value": 12,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-3-1-776b",
+          "color": "yellow",
+          "value": 3,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-7-0-4592",
+          "color": "black",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-6-1-6274",
+          "color": "black",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "red-7-1-7cec",
+          "color": "red",
+          "value": 7,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-4-0-5f00",
+          "color": "black",
+          "value": 4,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "black-6-0-732c",
+          "color": "black",
+          "value": 6,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-2-1-3ed8",
+          "color": "yellow",
+          "value": 2,
+          "isJoker": false,
+          "isFakeJoker": false
+        },
+        {
+          "id": "yellow-10-1-a86e",
+          "color": "yellow",
+          "value": 10,
+          "isJoker": false,
+          "isFakeJoker": false
+        }
+      ],
+      "playerOpenedType": "none",
+      "playerOpenedPoints": 0,
+      "playerMelds": [],
+      "opponents": [
+        {
+          "id": "top",
+          "name": "Zeynep",
+          "avatarKey": "gamze",
+          "isBot": true,
+          "playStyle": "pair_hunter",
+          "chips": 168000,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "yellow-13-1-f743",
+              "color": "yellow",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-1-6b74",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-4-1-6d50",
+              "color": "yellow",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-10-1-029c",
+              "color": "red",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-8-1-2a3b",
+              "color": "yellow",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-5-1-336b",
+              "color": "blue",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-7-0-e66f",
+              "color": "blue",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-1-1-d2f7",
+              "color": "yellow",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-10-1-e749",
+              "color": "blue",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-6-1-578b",
+              "color": "blue",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-3-0-0532",
+              "color": "yellow",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-13-1-55e8",
+              "color": "black",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-4-1-3103",
+              "color": "black",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-6-0-b2d3",
+              "color": "red",
+              "value": 6,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-2-0-2765",
+              "color": "yellow",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-2-0-2079",
+              "color": "blue",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-1-bd6b",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-5-0-88b5",
+              "color": "yellow",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "yellow-9-0-d1b9",
+              "color": "yellow",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-3-1-97ff",
+              "color": "black",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-11-0-148a",
+              "color": "red",
+              "value": 11,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "lastMessage": "Bol şans, keyifli oyun!",
+          "thinkSeconds": 13,
+          "lastAction": "Desteden çekti"
+        },
+        {
+          "id": "left",
+          "name": "Selin",
+          "avatarKey": "derya",
+          "isBot": true,
+          "playStyle": "seri_master",
+          "chips": 180000,
+          "tileCount": 9,
+          "openedType": "seri",
+          "openedPoints": 111,
+          "melds": [
+            {
+              "id": "m_677fdeec08",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "fake-joker-1-c406",
+                  "color": "joker",
+                  "value": 0,
+                  "isJoker": false,
+                  "isFakeJoker": true
+                },
+                {
+                  "id": "blue-12-0-ae25",
+                  "color": "blue",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-13-0-a3ee",
+                  "color": "blue",
+                  "value": 13,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 36
+            },
+            {
+              "id": "m_ebb76b1bf3",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "yellow-4-0-250b",
+                  "color": "yellow",
+                  "value": 4,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-5-1-f596",
+                  "color": "yellow",
+                  "value": 5,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-6-0-9d2c",
+                  "color": "yellow",
+                  "value": 6,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 15
+            },
+            {
+              "id": "m_d7f31b5ed6",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-8-1-ea07",
+                  "color": "black",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "red-8-0-d8ba",
+                  "color": "red",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-8-1-246e",
+                  "color": "blue",
+                  "value": 8,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 24
+            },
+            {
+              "id": "m_ee023dbded",
+              "ownerSeat": "left",
+              "kind": "seri",
+              "tiles": [
+                {
+                  "id": "black-12-0-3158",
+                  "color": "black",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "yellow-12-1-ba1f",
+                  "color": "yellow",
+                  "value": 12,
+                  "isJoker": false,
+                  "isFakeJoker": false
+                },
+                {
+                  "id": "blue-11-1-1ff6",
+                  "color": "blue",
+                  "value": 11,
+                  "isJoker": true,
+                  "isFakeJoker": false
+                }
+              ],
+              "points": 36
+            }
+          ],
+          "hand": [
+            {
+              "id": "yellow-10-0-a0ed",
+              "color": "yellow",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-9-1-97c6",
+              "color": "blue",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-2-1-c33b",
+              "color": "blue",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-5-0-0a9c",
+              "color": "black",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-1-0-b532",
+              "color": "red",
+              "value": 1,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-4-1-1a1d",
+              "color": "blue",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-13-1-00d5",
+              "color": "red",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-8-1-abff",
+              "color": "red",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-2-0-c791",
+              "color": "red",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "thinkSeconds": 10,
+          "lastMessage": "111 puan ile Seri Açtım!",
+          "lastAction": "Yandan taş aldı · 111 puan Seri Açtı"
+        },
+        {
+          "id": "right",
+          "name": "Elif",
+          "avatarKey": "gamze",
+          "isBot": true,
+          "playStyle": "tactical_defender",
+          "chips": 197000,
+          "tileCount": 21,
+          "openedType": "none",
+          "openedPoints": 0,
+          "melds": [],
+          "hand": [
+            {
+              "id": "black-2-1-6940",
+              "color": "black",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-4-1-46a7",
+              "color": "red",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-3-0-b833",
+              "color": "blue",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-2-0-28bc",
+              "color": "black",
+              "value": 2,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-8-0-e5f4",
+              "color": "black",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-10-1-c1d4",
+              "color": "black",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-8-0-2dd7",
+              "color": "blue",
+              "value": 8,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-7-1-6bbc",
+              "color": "blue",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-10-0-194d",
+              "color": "red",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-7-0-f5bf",
+              "color": "red",
+              "value": 7,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-10-0-1f3f",
+              "color": "black",
+              "value": 10,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-3-0-d800",
+              "color": "black",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "black-12-1-89a8",
+              "color": "black",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-5-0-67ee",
+              "color": "blue",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-12-1-1f7b",
+              "color": "red",
+              "value": 12,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-3-0-5a50",
+              "color": "red",
+              "value": 3,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-5-0-c20b",
+              "color": "red",
+              "value": 5,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "blue-11-0-74ee",
+              "color": "blue",
+              "value": 11,
+              "isJoker": true,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-9-0-201b",
+              "color": "red",
+              "value": 9,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-4-0-e194",
+              "color": "red",
+              "value": 4,
+              "isJoker": false,
+              "isFakeJoker": false
+            },
+            {
+              "id": "red-13-0-5602",
+              "color": "red",
+              "value": 13,
+              "isJoker": false,
+              "isFakeJoker": false
+            }
+          ],
+          "thinkSeconds": 15,
+          "lastAction": "Desteden çekti"
+        }
+      ],
+      "chat": [
+        {
+          "id": "msg_8a08d9e2aa",
+          "senderId": "top",
+          "senderName": "Zeynep",
+          "isBot": true,
+          "text": "Katlamasız 101 masasına hoş geldin! Bol şans.",
+          "createdAt": "2026-12-28T07:34:20.980Z"
+        },
+        {
+          "id": "msg_4fd22284d9",
+          "senderId": "left",
+          "senderName": "Selin",
+          "isBot": true,
+          "text": "111 puan ile Seri Açtım!",
+          "createdAt": "2026-12-28T07:34:51.290Z"
+        }
+      ],
+      "lastBotTurns": [
+        {
+          "seatId": "right",
+          "name": "Elif",
+          "isBot": true,
+          "thinkSeconds": 15,
+          "actionText": "Desteden çekti",
+          "tookDiscard": false,
+          "laidOffCount": 0
+        },
+        {
+          "seatId": "top",
+          "name": "Zeynep",
+          "isBot": true,
+          "thinkSeconds": 13,
+          "actionText": "Desteden çekti",
+          "tookDiscard": false,
+          "laidOffCount": 0
+        },
+        {
+          "seatId": "left",
+          "name": "Selin",
+          "isBot": true,
+          "thinkSeconds": 10,
+          "actionText": "Yandan taş aldı · 111 puan Seri Açtı",
+          "tookDiscard": true,
+          "openedKind": "seri",
+          "openedPoints": 111,
+          "laidOffCount": 0
+        }
+      ],
+      "statusMessage": "Sıra sende! Desteden taş çek veya Selin attığı taşı al.",
+      "seedHash": "729d90515479582b",
+      "startedAt": "2026-12-28T07:34:20.980Z",
+      "updatedAt": "2026-12-28T07:34:51.290Z",
+      "usedFromWithdrawable": 0
     }
   },
   "referralRewards": [],
@@ -5751,80 +6495,66 @@
         }
       },
       "createdAt": "2026-12-26T08:53:47.272Z"
+    },
+    "adm_aa52c87e-5581-4d9f-909a-a81c539f6b88": {
+      "actorId": "adm_0dc97b5fbb674f7b",
+      "action": "admin_user_chips:adm_0dc97b5fbb674f7b",
+      "response": {
+        "user": {
+          "id": "adm_0dc97b5fbb674f7b",
+          "username": "Hboztas39",
+          "email": "hboztas71@gmail.com",
+          "emailVerified": true,
+          "phone": null,
+          "phoneVerified": false,
+          "authProvider": "local",
+          "avatarUrl": "preset:crown-gold",
+          "role": "admin",
+          "status": "active",
+          "reviewStatus": "clear",
+          "riskScore": 0,
+          "riskLevel": "low",
+          "riskReasons": [],
+          "restrictionReason": null,
+          "welcomeBonusGranted": false,
+          "welcomeBonusTxId": null,
+          "chips": 9549,
+          "withdrawableBalance": 40,
+          "payoutProfile": null,
+          "favorites": [],
+          "freeSpinsByGame": {},
+          "createdAt": "2026-12-26T08:40:58.139Z",
+          "lastActiveAt": "2026-12-28T10:13:35.421Z",
+          "lastDailyBonusAt": "2026-12-28T07:26:25.636Z",
+          "totalSpins": 158,
+          "totalWon": 7204,
+          "totalWagered": 8010,
+          "biggestWin": 1229,
+          "referralCode": "RYLED45BC",
+          "referredByUserId": null,
+          "referralCount": 0,
+          "referralEarnedChips": 0,
+          "mustChangePassword": false,
+          "hasTempPasswordActive": false,
+          "tempPasswordExpiresAt": null,
+          "lastPasswordChangedAt": null,
+          "lockedUntil": null
+        },
+        "transaction": {
+          "id": "tx_592cb526bfac383a",
+          "userId": "adm_0dc97b5fbb674f7b",
+          "type": "admin_grant",
+          "amount": 100,
+          "balanceAfter": 9549,
+          "description": "Yönetici TL eklemesi (Hboztas39)",
+          "actorId": "adm_0dc97b5fbb674f7b",
+          "createdAt": "2026-12-28T10:13:35.422Z"
+        }
+      },
+      "createdAt": "2026-12-28T10:13:35.422Z"
     }
   },
-  "spins": [
-    {
-      "id": "sp_bcae3c6cbdef9622",
-      "userId": "adm_0dc97b5fbb674f7b",
-      "gameId": "gates-of-olympus",
-      "gameName": "Gates of Olympus",
-      "bet": 10,
-      "isFreeSpin": false,
-      "cols": 6,
-      "rows": 5,
-      "mechanic": "cluster-cascade",
-      "totalWin": 0,
-      "netDelta": -10,
-      "winTier": "loss",
-      "grid": [
-        [
-          "goo-emerald",
-          "goo-hourglass",
-          "goo-crown",
-          "goo-emerald",
-          "goo-gem"
-        ],
-        [
-          "goo-ring",
-          "goo-emerald",
-          "goo-gem",
-          "goo-gem",
-          "goo-chalice"
-        ],
-        [
-          "goo-ruby",
-          "goo-emerald",
-          "goo-emerald",
-          "goo-ring",
-          "goo-hourglass"
-        ],
-        [
-          "goo-crown",
-          "goo-ruby",
-          "goo-chalice",
-          "goo-hourglass",
-          "goo-crown"
-        ],
-        [
-          "goo-hourglass",
-          "goo-ruby",
-          "goo-ring",
-          "goo-ring",
-          "goo-zeus"
-        ],
-        [
-          "goo-zeus",
-          "goo-crown",
-          "goo-emerald",
-          "goo-emerald",
-          "goo-chalice"
-        ]
-      ],
-      "winningLines": [],
-      "scatterWin": null,
-      "cascadeSteps": [],
-      "expandedReels": [],
-      "wildOverlayPositions": [],
-      "multiplierApplied": 1,
-      "freeSpinsAwarded": 0,
-      "freeSpinsRemaining": 0,
-      "jackpotHit": null,
-      "bonusResult": null,
-      "withdrawableAdded": 0,
-      "createdAt": "2026-12-27T23:48:31.095Z"
-    }
-  ],
+  "spins": [],
   "gameStatuses": {
     "royal-777": {
       "id": "royal-777",
@@ -5929,7 +6659,7 @@
     "gates-of-olympus": {
       "id": "gates-of-olympus",
       "active": true,
-      "totalSpins": 1
+      "totalSpins": 0
     },
     "gates-of-olympus-super-scatter": {
       "id": "gates-of-olympus-super-scatter",
@@ -5939,7 +6669,7 @@
     "okey-101": {
       "id": "okey-101",
       "active": true,
-      "totalSpins": 3
+      "totalSpins": 4
     },
     "mini-horse-race": {
       "id": "mini-horse-race",
@@ -5949,7 +6679,7 @@
     "mini-card-match": {
       "id": "mini-card-match",
       "active": true,
-      "totalSpins": 4
+      "totalSpins": 0
     },
     "mini-rocket": {
       "id": "mini-rocket",
@@ -5959,17 +6689,17 @@
     "mini-fruit-pop": {
       "id": "mini-fruit-pop",
       "active": true,
-      "totalSpins": 3
+      "totalSpins": 0
     },
     "mini-memory": {
       "id": "mini-memory",
       "active": true,
-      "totalSpins": 2
+      "totalSpins": 0
     },
     "mini-lucky-wheel": {
       "id": "mini-lucky-wheel",
       "active": true,
-      "totalSpins": 1
+      "totalSpins": 0
     },
     "bombing-fishing": {
       "id": "bombing-fishing",
@@ -5994,7 +6724,7 @@
     "forest-arrow": {
       "id": "forest-arrow",
       "active": true,
-      "totalSpins": 1
+      "totalSpins": 3
     },
     "twist": {
       "id": "twist",

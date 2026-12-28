@@ -22,6 +22,7 @@ import type {
   EmailStatus,
   FishingShotResult,
   FruitPopRoundState,
+  GoogleAuthStatus,
   HorseRaceResult,
   LuckyWheelResult,
   MemoryRoundState,
@@ -179,6 +180,7 @@ export const api = {
       adminSetup: AdminSetupState;
       smsStatus?: SmsStatus;
       emailStatus?: EmailStatus;
+      googleAuth?: GoogleAuthStatus;
       dbStatus?: DatabaseStatus;
       sessionSecretPersistent?: boolean;
       token?: string | null;
@@ -321,6 +323,13 @@ export const api = {
 
   login(payload: { identifier: string; password: string }) {
     return request<{ token: string; user: UserPublic; mustChangePassword?: boolean }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  loginWithGoogle(payload: { credential: string; referralCode?: string }) {
+    return request<{ token: string; user: UserPublic; isNewUser?: boolean }>('/api/auth/google', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
@@ -584,6 +593,13 @@ export const api = {
     return request<{ user: UserPublic }>(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status, reason }),
+    });
+  },
+
+  setUserRole(userId: string, role: 'user' | 'seller') {
+    return request<{ user: UserPublic }>(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
     });
   },
 

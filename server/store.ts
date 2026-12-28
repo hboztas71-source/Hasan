@@ -91,6 +91,8 @@ export interface StoredUser {
   phone?: string | null;
   phoneE164?: string | null;
   phoneVerified?: boolean;
+  googleId?: string | null;
+  authProvider?: 'local' | 'google';
   passwordHash: string;
   passwordSalt: string;
   passwordResetAt?: string | null;
@@ -289,6 +291,8 @@ function parseDbJson(raw: string): DatabaseSchema {
           phone: typeof u.phone === 'string' ? u.phone : u.phone ?? null,
           phoneE164: typeof u.phoneE164 === 'string' ? u.phoneE164 : u.phoneE164 ?? null,
           phoneVerified: Boolean(u.phoneVerified),
+          googleId: typeof u.googleId === 'string' ? u.googleId : null,
+          authProvider: u.authProvider === 'google' ? ('google' as const) : ('local' as const),
           reviewStatus: u.reviewStatus ?? 'clear',
           riskScore: typeof u.riskScore === 'number' ? u.riskScore : 0,
           riskLevel: u.riskLevel ?? 'low',
@@ -637,6 +641,7 @@ export function toPublicUser(user: StoredUser): UserPublic {
     emailVerified: Boolean(user.emailVerified),
     phone: user.phone ?? null,
     phoneVerified: Boolean(user.phoneVerified),
+    authProvider: user.authProvider === 'google' ? 'google' : 'local',
     avatarUrl: user.avatarUrl,
     role: user.role,
     status: user.status,

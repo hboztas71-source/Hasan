@@ -42,6 +42,7 @@ import type {
   SlotCategory,
   SlotGameConfig,
   SmsStatus,
+  GoogleAuthStatus,
   SpecialGameDef,
   SystemSettings,
   UserPublic,
@@ -162,6 +163,7 @@ export default function App() {
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [gameStatuses, setGameStatuses] = useState<Record<string, PublicGameStatus>>({});
   const [smsStatus, setSmsStatus] = useState<SmsStatus>({ configured: false, provider: 'Yapılandırılmadı' });
+  const [googleAuth, setGoogleAuth] = useState<GoogleAuthStatus>({ configured: false, clientId: null });
   const [adminSetup, setAdminSetup] = useState<AdminSetupState>({
     envPasscodeConfigured: false,
     adminClaimed: false,
@@ -169,7 +171,8 @@ export default function App() {
   });
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('register');
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authBootstrapped, setAuthBootstrapped] = useState(false);
   const [urlRefCode, setUrlRefCode] = useState('');
   const [shopOpen, setShopOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
@@ -206,54 +209,68 @@ export default function App() {
     }, 3200);
   }, []);
 
-  // Load initial public settings, game active states, and admin setup status
+  // Load initial public settings, game active states (when authenticated), and admin setup status
+  const hydrateBootstrap = useCallback(async (isCancelled: () => boolean = () => false) => {
+    try {
+      const res = await api.bootstrap();
+      if (isCancelled() || !res || typeof res !== 'object') return;
+      if (res.settings && typeof res.settings === 'object') {
+        setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
+      }
+      if (res.gameStatuses && typeof res.gameStatuses === 'object') {
+        setGameStatuses(res.gameStatuses);
+      }
+      if (res.adminSetup && typeof res.adminSetup === 'object') {
+        setAdminSetup({
+          envPasscodeConfigured: Boolean(res.adminSetup.envPasscodeConfigured),
+          adminClaimed: Boolean(res.adminSetup.adminClaimed),
+          requiresBootstrap: Boolean(res.adminSetup.requiresBootstrap),
+        });
+      }
+      if (res.smsStatus && typeof res.smsStatus === 'object') {
+        setSmsStatus(res.smsStatus);
+      }
+      if (res.googleAuth && typeof res.googleAuth === 'object') {
+        setGoogleAuth({
+          configured: Boolean(res.googleAuth.configured),
+          clientId: typeof res.googleAuth.clientId === 'string' ? res.googleAuth.clientId : null,
+        });
+      }
+      if (res.dbStatus && typeof res.dbStatus === 'object') {
+        setDbStatus(res.dbStatus);
+      }
+      if (typeof res.sessionSecretPersistent === 'boolean') {
+        setSessionSecretPersistent(res.sessionSecretPersistent);
+      }
+      if (typeof res.token === 'string' && res.token) {
+        setAuthToken(res.token);
+      }
+      if (res.user) {
+        setUser(res.user);
+      }
+      setBackendUnavailable(false);
+    } catch (err: unknown) {
+      if (isCancelled()) return;
+      if (
+        (err instanceof ApiError && err.code === 'BACKEND_UNAVAILABLE') ||
+        err instanceof TypeError
+      ) {
+        setBackendUnavailable(true);
+      }
+    } finally {
+      if (!isCancelled()) {
+        setAuthBootstrapped(true);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    api
-      .bootstrap()
-      .then((res) => {
-        if (cancelled || !res || typeof res !== 'object') return;
-        if (res.settings && typeof res.settings === 'object') {
-          setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
-        }
-        if (res.gameStatuses && typeof res.gameStatuses === 'object') {
-          setGameStatuses(res.gameStatuses);
-        }
-        if (res.adminSetup && typeof res.adminSetup === 'object') {
-          setAdminSetup({
-            envPasscodeConfigured: Boolean(res.adminSetup.envPasscodeConfigured),
-            adminClaimed: Boolean(res.adminSetup.adminClaimed),
-            requiresBootstrap: Boolean(res.adminSetup.requiresBootstrap),
-          });
-        }
-        if (res.smsStatus && typeof res.smsStatus === 'object') {
-          setSmsStatus(res.smsStatus);
-        }
-        if (res.dbStatus && typeof res.dbStatus === 'object') {
-          setDbStatus(res.dbStatus);
-        }
-        if (typeof res.sessionSecretPersistent === 'boolean') {
-          setSessionSecretPersistent(res.sessionSecretPersistent);
-        }
-        if (typeof res.token === 'string' && res.token) {
-          setAuthToken(res.token);
-        }
-        if (res.user) setUser(res.user);
-        setBackendUnavailable(false);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        if (
-          (err instanceof ApiError && err.code === 'BACKEND_UNAVAILABLE') ||
-          err instanceof TypeError
-        ) {
-          setBackendUnavailable(true);
-        }
-      });
+    void hydrateBootstrap(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hydrateBootstrap]);
 
   // Periodic silent session refresh while user is signed in so active sessions never unexpectedly expire
   useEffect(() => {
@@ -393,7 +410,9 @@ export default function App() {
     }
     setAuthToken(null);
     setUser(null);
+    setGameStatuses({});
     setView('home');
+    setAuthModalOpen(false);
     showToast('Oturumun güvenli şekilde kapatıldı.');
   };
 
@@ -480,7 +499,7 @@ export default function App() {
         </span>
       )}
       <div className="absolute bottom-0 inset-x-0 p-2.5 sm:p-3.5 z-10">
-        <h3 lang="en" className="font-display text-xs sm:text-base font-extrabold text-white leading-tight uppercase">
+        <h3 lang="en" className="font-display text-[11px] sm:text-base font-extrabold text-white leading-tight uppercase line-clamp-2">
           {sp.shortTitle}
         </h3>
         <div className="mt-1 flex items-center gap-1 text-[11px] font-mono-num text-[#fde68a]">
@@ -564,6 +583,67 @@ export default function App() {
       </div>
     );
   };
+
+  // Wait for initial session check before rendering either the home shell or the mandatory login gate
+  if (!authBootstrapped) {
+    return (
+      <div
+        data-testid="auth-loading"
+        className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 25%, rgba(245,197,66,0.12) 0%, rgba(10,20,48,0.96) 45%, #02040a 100%)',
+        }}
+      >
+        <BaronCrownLogo className="w-12 h-12" />
+        <div className="font-display text-2xl font-extrabold tracking-widest text-gold-gradient">
+          ChipArena
+        </div>
+        <div className="w-7 h-7 rounded-full border-2 border-[#f5c542] border-t-transparent animate-spin" />
+        <p className="text-xs text-[#cbd5e1]">Oturum kontrol ediliyor...</p>
+      </div>
+    );
+  }
+
+  // Mandatory login/register screen: no access to home or games before authenticating
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#02040a] text-[#f5f3ef]">
+        {backendUnavailable && (
+          <div
+            role="status"
+            className="fixed top-0 inset-x-0 z-[60] bg-[#1b1407]/95 border-b border-[#f5c542]/35 px-4 py-2 text-center text-xs text-[#fde68a]"
+          >
+            <span className="inline-flex items-center gap-2 justify-center flex-wrap">
+              <AlertCircle className="w-4 h-4 text-[#f5c542] shrink-0" />
+              <span>Sunucu bağlantısı kurulamadı. Lütfen biraz sonra tekrar deneyin.</span>
+            </span>
+          </div>
+        )}
+        <AuthModal
+          required
+          initialMode={urlRefCode ? 'register' : 'login'}
+          welcomeChips={settings.welcomeChips}
+          smsStatus={smsStatus}
+          googleAuth={googleAuth}
+          initialReferralCode={urlRefCode}
+          onClose={() => undefined}
+          onSuccess={(u) => {
+            setUser(u);
+            setView('home');
+            setAuthModalOpen(false);
+            showToast(`Hoş geldin, ${u.username}!`);
+            void hydrateBootstrap();
+          }}
+        />
+        {toast && (
+          <div className="fixed bottom-6 right-4 left-4 sm:left-auto sm:w-auto z-[70] px-4 py-3 rounded-xl bg-[#13182f] border border-[#f5c542]/45 text-sm text-[#fff3c4] shadow-2xl">
+            {toast}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col text-[#f5f3ef]">
@@ -1189,7 +1269,7 @@ export default function App() {
                               }}
                             />
                             <div className="absolute bottom-0 inset-x-0 p-2.5 sm:p-3.5 z-10">
-                              <h3 lang="en" className="font-display text-xs sm:text-base font-extrabold text-white leading-tight uppercase">
+                              <h3 lang="en" className="font-display text-[11px] sm:text-base font-extrabold text-white leading-tight uppercase line-clamp-2">
                                 {g.name}
                               </h3>
                               <div className="mt-1 flex items-center gap-1 text-[11px] font-mono-num text-[#fde68a]">
@@ -1574,6 +1654,7 @@ export default function App() {
           initialMode={authMode}
           welcomeChips={settings.welcomeChips}
           smsStatus={smsStatus}
+          googleAuth={googleAuth}
           initialReferralCode={urlRefCode}
           onClose={() => setAuthModalOpen(false)}
           onSuccess={(u) => {

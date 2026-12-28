@@ -407,6 +407,24 @@ export function AdminPanel({
     }
   };
 
+  const handleToggleSellerRole = async (target: UserPublic) => {
+    if (target.role === 'admin') return;
+    const nextRole: 'user' | 'seller' = target.role === 'seller' ? 'user' : 'seller';
+    setError(null);
+    setNotice(null);
+    try {
+      await api.setUserRole(target.id, nextRole);
+      setNotice(
+        nextRole === 'seller'
+          ? `${target.username} kullanıcısına çip satıcısı yetkisi verildi.`
+          : `${target.username} kullanıcısının çip satıcısı yetkisi kaldırıldı.`
+      );
+      await loadOverview();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Yetki güncellenemedi.');
+    }
+  };
+
   const handleIssueTempPassword = async (target: UserPublic) => {
     if (target.role === 'admin') {
       setError('Yönetici hesabı için geçici şifre oluşturulamaz.');
@@ -1017,6 +1035,18 @@ export function AdminPanel({
                   </button>
                   {u.id !== user.id && u.role !== 'admin' && (
                     <>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleSellerRole(u)}
+                        className={`min-h-[38px] px-3 rounded-lg border text-xs font-semibold flex items-center gap-1 cursor-pointer ${
+                          u.role === 'seller'
+                            ? 'bg-[#f5c542]/15 border-[#f5c542]/50 text-[#fef08a] hover:bg-[#f5c542]/25'
+                            : 'bg-[#7c3aed]/20 border-[#a855f7]/45 text-[#e9d5ff] hover:bg-[#7c3aed]/30'
+                        }`}
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        {u.role === 'seller' ? 'Satıcılığı Kaldır' : 'Satıcı Yap'}
+                      </button>
                       <button
                         type="button"
                         disabled={resetPwBusyId === u.id}

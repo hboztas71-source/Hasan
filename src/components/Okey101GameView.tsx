@@ -209,8 +209,8 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
       : size === 'sm'
       ? 'w-[28px] h-[38px] sm:w-[34px] sm:h-[46px] text-[16px] sm:text-[21px] rounded-[5px]'
       : size === 'slot'
-      ? 'w-[29px] h-[38px] sm:w-[34px] sm:h-[44px] [@media(max-height:480px)]:w-[28px] [@media(max-height:480px)]:h-[36px] lg:w-[40px] lg:h-[48px] text-[15px] sm:text-[19px] [@media(max-height:480px)]:text-[14px] lg:text-[22px] rounded-[6px]'
-      : 'w-[29px] min-[390px]:w-[32px] min-[430px]:w-[35px] h-[42px] min-[390px]:h-[46px] min-[430px]:h-[50px] sm:w-[40px] sm:h-[52px] [@media(max-height:480px)]:w-[40px] [@media(max-height:480px)]:h-[46px] md:w-[48px] md:h-[64px] lg:w-[54px] lg:h-[74px] text-[16px] min-[390px]:text-[18px] min-[430px]:text-[20px] sm:text-[22px] [@media(max-height:480px)]:text-[21px] md:text-[28px] lg:text-[34px] rounded-[5px] sm:rounded-[7px]';
+      ? 'w-[29px] h-[38px] sm:w-[32px] sm:h-[42px] [@media(max-height:480px)]:w-[28px] [@media(max-height:480px)]:h-[36px] lg:w-[40px] lg:h-[48px] text-[15px] sm:text-[18px] [@media(max-height:480px)]:text-[14px] lg:text-[22px] rounded-[6px]'
+      : 'w-[30px] min-[390px]:w-[32px] min-[430px]:w-[35px] h-[44px] min-[390px]:h-[48px] min-[430px]:h-[52px] sm:w-[40px] sm:h-[52px] [@media(max-height:480px)]:w-[44px] [@media(max-height:480px)]:h-[48px] md:w-[48px] md:h-[64px] lg:w-[54px] lg:h-[74px] text-[17px] min-[390px]:text-[19px] min-[430px]:text-[21px] sm:text-[22px] [@media(max-height:480px)]:text-[23px] md:text-[28px] lg:text-[34px] rounded-[5px] sm:rounded-[7px]';
 
   const ringClass =
     selected || multiSelected
@@ -330,7 +330,7 @@ const WoodMedallion: React.FC<WoodMedallionProps> = ({
     onClick={onClick}
     title={title}
     aria-label={title}
-    className={`relative w-[36px] h-[36px] sm:w-[44px] sm:h-[44px] lg:w-[50px] lg:h-[50px] rounded-full flex flex-col items-center justify-center transition-transform duration-150 shrink-0 cursor-pointer border-2 border-[#d49a47] shadow-[0_3px_0_#381a06,0_5px_12px_rgba(0,0,0,0.55),inset_0_2px_2px_rgba(255,222,162,0.45)] ${
+    className={`relative w-[36px] h-[36px] sm:w-[40px] sm:h-[40px] [@media(max-height:480px)]:w-[38px] [@media(max-height:480px)]:h-[38px] lg:w-[50px] lg:h-[50px] rounded-full flex flex-col items-center justify-center transition-transform duration-150 shrink-0 cursor-pointer border-2 border-[#d49a47] shadow-[0_3px_0_#381a06,0_5px_12px_rgba(0,0,0,0.55),inset_0_2px_2px_rgba(255,222,162,0.45)] ${
       disabled
         ? 'opacity-50 cursor-not-allowed'
         : 'hover:scale-105 active:scale-95 active:translate-y-0.5'
@@ -963,17 +963,17 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             src={avatar}
             alt={name}
             referrerPolicy="no-referrer"
-            className="w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 rounded-[6px] object-cover border border-[#f5c542]/70"
+            className="w-8 h-8 sm:w-9 sm:h-9 [@media(max-height:480px)]:w-8 [@media(max-height:480px)]:h-8 lg:w-11 lg:h-11 rounded-[6px] object-cover border border-[#f5c542]/75"
           />
         </div>
         <div className="min-w-0 leading-tight">
-          <div className="text-[10px] sm:text-xs font-bold text-white whitespace-nowrap max-w-[78px] sm:max-w-[96px] truncate">
+          <div className="text-[10px] sm:text-[11px] font-bold text-white whitespace-nowrap max-w-[74px] sm:max-w-[84px] lg:max-w-[96px] truncate">
             {name}
           </div>
           <div className="font-mono-num text-[9px] sm:text-[10px] font-bold text-[#fde047] tabular-nums">
             {formatShortChips(chips)}
           </div>
-          <div className="text-[8px] sm:text-[9px] text-[#e5c7cf] tabular-nums">
+          <div className="text-[8px] sm:text-[9px] text-[#e5c7cf] tabular-nums whitespace-nowrap">
             {count} taş{opp && opp.openedPoints > 0 ? ` · ${opp.openedPoints}` : ''}
           </div>
         </div>
@@ -1003,7 +1003,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       />
 
       {/* ==================== TOP EDGE HUD BAR ==================== */}
-      <header className="relative z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 lg:px-3 pt-1 sm:pt-1.5 shrink-0">
+      <header className="relative z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 lg:px-3 pt-1 [@media(max-height:480px)]:pt-0.5 sm:pt-1.5 shrink-0">
         {/* Top Row (Mobile Portrait) / Left Group (Landscape & Desktop) */}
         <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 min-w-0">
           <div className="flex items-center gap-1 min-w-0">
@@ -1275,15 +1275,15 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       )}
 
       {/* ==================== MIDDLE PLAY ARENA (SIDE BOTS + GRID MAT) ==================== */}
-      <main className="relative z-10 flex-1 min-h-0 flex items-stretch justify-between gap-1.5 sm:gap-2.5 px-1.5 sm:px-3 py-1 sm:py-1.5">
+      <main className="relative z-10 flex-1 min-h-0 flex items-stretch justify-between gap-1 sm:gap-2 [@media(max-height:480px)]:gap-1 px-1 sm:px-2.5 lg:px-3 py-0.5 sm:py-1 [@media(max-height:480px)]:py-0.5">
         {/* LEFT COLUMN: Top discard + Left BOT + Pickup discard (Yandan Al) */}
-        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[108px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 [@media(min-height:520px)]:justify-between w-[108px] md:w-[120px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
           {/* Top-left slot (real Top BOT discard) */}
           <div className="hidden [@media(min-height:481px)]:flex flex-col items-center opacity-90">
             {topCornerDiscard ? (
               <IvoryTile tile={topCornerDiscard} size="slot" asDiv />
             ) : (
-              <div className="w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
+              <div className="w-[28px] h-[36px] lg:w-[40px] lg:h-[48px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
             )}
           </div>
 
@@ -1466,12 +1466,12 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
           {/* Compact Pre-Round Setup Bar (ONLY before first game is started!) */}
           {!round && (
-            <div className="relative z-20 m-1 sm:m-2 [@media(max-height:480px)]:m-1 p-1.5 [@media(max-height:480px)]:p-1 sm:p-2 rounded-lg bg-[#19040b]/94 border border-[#d49a47]/65 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 shadow-xl shrink-0">
-              <div className="inline-flex rounded-md bg-black/45 p-0.5 border border-white/10 shrink-0">
+            <div className="relative z-20 m-1 sm:m-2 [@media(max-height:480px)]:m-1 p-1.5 [@media(max-height:480px)]:p-1.5 sm:p-2 rounded-xl bg-[#19040b]/95 border border-[#d49a47]/65 flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-1.5 shadow-xl shrink-0">
+              <div className="inline-flex rounded-lg bg-black/50 p-0.5 border border-white/10 shrink-0">
                 <button
                   type="button"
                   onClick={() => setMode('katlamasiz')}
-                  className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] font-bold cursor-pointer ${
+                  className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
                     mode === 'katlamasiz'
                       ? 'bg-[#7c1d34] text-[#fef08a]'
                       : 'text-[#e3c7ce]'
@@ -1482,7 +1482,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setMode('katlamali')}
-                  className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] font-bold cursor-pointer ${
+                  className={`min-h-[30px] px-2.5 py-0.5 rounded-md text-[10px] font-bold cursor-pointer ${
                     mode === 'katlamali'
                       ? 'bg-[#7c1d34] text-[#fef08a]'
                       : 'text-[#e3c7ce]'
@@ -1492,16 +1492,16 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+              <div className="grid grid-cols-6 sm:flex items-center gap-1.5 sm:gap-1 w-full sm:w-auto max-w-[320px] sm:max-w-none shrink-0">
                 {OKEY_ENTRY_BETS.map((bet) => (
                   <button
                     key={bet}
                     type="button"
                     onClick={() => setEntryBet(bet)}
-                    className={`px-1 sm:px-2 py-0.5 sm:py-1 rounded text-[9px] sm:text-[10px] font-mono-num font-bold border cursor-pointer tabular-nums ${
+                    className={`min-h-[34px] sm:min-h-[30px] min-w-[36px] px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[10px] font-mono-num font-bold border cursor-pointer tabular-nums ${
                       entryBet === bet
                         ? 'bg-[#f5c542] text-[#1c0c02] border-[#fef08a]'
-                        : 'bg-black/40 text-[#f5d08a] border-[#d49a47]/35 hover:border-[#f5c542]'
+                        : 'bg-black/45 text-[#f5d08a] border-[#d49a47]/40 hover:border-[#f5c542]'
                     }`}
                   >
                     {bet}
@@ -1513,7 +1513,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void startRound()}
-                className="px-2.5 sm:px-4 py-0.5 sm:py-1 rounded-md bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-[10px] sm:text-xs shadow cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                className="w-full sm:w-auto min-h-[38px] sm:min-h-[32px] px-4 py-1.5 sm:py-1 rounded-lg bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-xs shadow cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {user ? (busy ? 'Açılıyor...' : 'Oyna') : 'Giriş Yap & Oyna'}
               </button>
@@ -1529,12 +1529,12 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         </section>
 
         {/* RIGHT COLUMN: Real Top-right discard + Right BOT + Bottom-right player discard */}
-        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[108px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 [@media(min-height:520px)]:justify-between w-[108px] md:w-[120px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
           <div className="hidden [@media(min-height:481px)]:flex flex-col items-center opacity-90">
             {rightCornerDiscard ? (
               <IvoryTile tile={rightCornerDiscard} size="slot" asDiv />
             ) : (
-              <div className="w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
+              <div className="w-[28px] h-[36px] lg:w-[40px] lg:h-[48px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
             )}
           </div>
 
@@ -1680,11 +1680,11 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
           {/* Gösterge + Clear Okey Badge */}
           <div
-            className="relative flex flex-col items-center shrink-0 pb-1.5"
+            className="flex flex-col items-center gap-[2px] shrink-0"
             title={`Gösterge: ${colorNameTr(indicatorTile.color)} ${indicatorTile.value} · Okey: ${colorNameTr(activeOkeyRef.color)} ${activeOkeyRef.value}`}
           >
             <IvoryTile tile={indicatorTile} size="slot" asDiv />
-            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 px-1 py-[1px] rounded bg-[#1b050b]/95 border border-[#d49a47]/65 text-[7px] font-black text-[#fde047] leading-none tabular-nums whitespace-nowrap shadow">
+            <span className="px-1 py-[1px] rounded bg-[#1b050b]/95 border border-[#d49a47]/65 text-[7px] font-black text-[#fde047] leading-none tabular-nums whitespace-nowrap shadow">
               Okey:{activeOkeyRef.value}
             </span>
           </div>
@@ -1726,9 +1726,10 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             disabled={!round || round.status !== 'active' || busy || round.phase !== 'discard'}
             onClick={() => void handleDiscard()}
             title="Seçili Taşı Yere At"
-            className="h-[36px] sm:h-[42px] px-2 sm:px-2.5 rounded-md bg-[#4a0e1d]/95 border border-[#f5c542]/65 hover:bg-[#661428] disabled:opacity-45 text-[9px] sm:text-[10px] font-black text-[#fef08a] flex items-center gap-1 cursor-pointer"
+            className="h-[36px] sm:h-[40px] px-2 sm:px-2.5 rounded-md bg-[#4a0e1d]/95 border border-[#f5c542]/65 hover:bg-[#661428] disabled:opacity-45 text-[9px] sm:text-[10px] font-black text-[#fef08a] flex items-center gap-1 cursor-pointer whitespace-nowrap"
           >
             <Trash2 className="w-3.5 h-3.5" />
+            <span className="sm:hidden">At</span>
             <span className="hidden sm:inline">Yere At</span>
           </button>
         </div>
@@ -1755,14 +1756,14 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         </div>
 
         {/* 2 Horizontal Tile Ledges */}
-        <div className="px-1.5 min-[390px]:px-2 sm:px-6 py-1 [@media(min-height:481px)]:sm:py-2 flex flex-col gap-1 [@media(min-height:481px)]:sm:gap-2 overflow-x-auto no-scrollbar">
+        <div className="px-1 min-[390px]:px-1.5 sm:px-6 py-1 [@media(max-height:480px)]:py-0.5 [@media(min-height:481px)]:sm:py-2 flex flex-col gap-1 [@media(max-height:480px)]:gap-0.5 [@media(min-height:481px)]:sm:gap-2 overflow-x-auto no-scrollbar">
           {/* Upper Row */}
-          <div className="flex items-end justify-center gap-[2px] min-[430px]:gap-[3px] sm:gap-[5px] min-h-[44px] min-[390px]:min-h-[48px] [@media(max-height:480px)]:min-h-[48px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-1 border-b-[3px] border-[#3b1c06]/70 shadow-[0_2px_0_rgba(255,214,153,0.18)]">
+          <div className="flex items-end justify-center gap-[1.5px] min-[390px]:gap-[2px] min-[430px]:gap-[3px] [@media(max-height:480px)]:gap-[4px] sm:gap-[5px] min-h-[46px] min-[390px]:min-h-[50px] [@media(max-height:480px)]:min-h-[50px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-0.5 border-b-[3px] border-[#3b1c06]/70 shadow-[0_2px_0_rgba(255,214,153,0.18)]">
             {rowSplit.top.map((tile) => renderTileButton(tile))}
           </div>
 
           {/* Lower Row */}
-          <div className="flex items-end justify-center gap-[2px] min-[430px]:gap-[3px] sm:gap-[5px] min-h-[44px] min-[390px]:min-h-[48px] [@media(max-height:480px)]:min-h-[48px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-0.5 [@media(min-height:481px)]:pb-1">
+          <div className="flex items-end justify-center gap-[1.5px] min-[390px]:gap-[2px] min-[430px]:gap-[3px] [@media(max-height:480px)]:gap-[4px] sm:gap-[5px] min-h-[46px] min-[390px]:min-h-[50px] [@media(max-height:480px)]:min-h-[50px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-0.5 [@media(min-height:481px)]:pb-1">
             {rowSplit.bottom.map((tile) => renderTileButton(tile))}
           </div>
         </div>

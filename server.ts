@@ -8,6 +8,14 @@ import { GAME_MAP, SLOT_GAMES } from './src/shared/gamesCatalog.ts';
 import { SPECIAL_GAME_MAP } from './src/shared/arcadeCatalog.ts';
 import crypto from 'node:crypto';
 import {
+  ONE_TIME_WELCOME_CHIPS,
+  deriveSafeUsername,
+  getGoogleAuthStatus,
+  isSafeSellerRoleToggle,
+  shouldGrantOneTimeWelcomeBonus,
+  verifyGoogleIdToken,
+} from './server/googleAuth.ts';
+import {
   MIN_MEMBER_CHIP_SELL,
   WITHDRAWAL_LIMITS,
   WITHDRAWABLE_WIN_RATE,
@@ -613,10 +621,11 @@ app.get('/api/bootstrap', async (req, res) => {
   }
   res.json({
     settings: resolvePublicSettings(db.settings),
-    gameStatuses: db.gameStatuses,
+    gameStatuses: user ? db.gameStatuses : {},
     adminSetup: getAdminSetupState(),
     smsStatus: getSmsStatus(),
     emailStatus: getEmailStatus(),
+    googleAuth: getGoogleAuthStatus(),
     dbStatus: getDatabaseStatus(),
     sessionSecretPersistent: isSessionSecretPersistent(),
     token: refreshedToken,
@@ -624,7 +633,7 @@ app.get('/api/bootstrap', async (req, res) => {
   });
 });
 
-app.get('/api/games/statuses', (_req, res) => {
+app.get('/api/games/statuses', requireAuth, (_req, res) => {
   const db = loadDb();
   res.json({ gameStatuses: db.gameStatuses, settings: resolvePublicSettings(db.settings) });
 });
@@ -668,6 +677,10 @@ app.get('/api/auth/sms-status', (_req, res) => {
 
 app.get('/api/auth/email-status', (_req, res) => {
   res.json(getEmailStatus());
+});
+
+app.get('/api/auth/google-status', (_req, res) => {
+  res.json(getGoogleAuthStatus());
 });
 
 // Legacy direct register endpoint enforces email verification policy honestly
@@ -1499,6 +1512,8 @@ app.post('/api/auth/register-phone', rateLimit('register-phone', 20, 15 * 60 * 1
         phone: maskPhoneE164(phoneE164),
         phoneE164,
         phoneVerified: false, // SMS verification is disabled; NEVER mark phone ownership verified!
+        googleId: null,
+        authProvider: 'local',
         passwordHash: hash,
         passwordSalt: salt,
         tempPasswordHash: null,
@@ -1514,6 +1529,8 @@ app.post('/api/auth/register-phone', rateLimit('register-phone', 20, 15 * 60 * 1
         status: 'active',
         chips: welcomeAmount,
         withdrawableBalance: 0,
+        welcomeBonusGranted: false,
+        welcomeBonusTxId: null,
         payoutProfile: null,
         referralCode: generateReferralCode(newUserId),
         referredByUserId: null,
@@ -1530,20 +1547,25 @@ app.post('/api/auth/register-phone', rateLimit('register-phone', 20, 15 * 60 * 1
       };
       db.users.push(user);
 
-      const welcomeTx: ChipTransaction | null =
-        welcomeAmount > 0
-          ? {
-              id: newId('tx'),
-              userId: user.id,
-              type: 'welcome',
-              amount: welcomeAmount,
-              balanceAfter: user.chips,
-              description: `Yeni üye hoş geldin bonusu (+${welcomeAmount.toLocaleString('tr-TR')} TL)`,
-              createdAt: now,
-            }
-          : null;
+      const grantWelcome =
+        welcomeAmount > 0 && shouldGrantOneTimeWelcomeBonus(user, db.transactions);
+      const welcomeTx: ChipTransaction | null = grantWelcome
+        ? {
+            id: newId('tx'),
+            userId: user.id,
+            type: 'welcome',
+            amount: welcomeAmount,
+            balanceAfter: user.chips,
+            description: `Yeni üye hoş geldin bonusu (+${welcomeAmount.toLocaleString('tr-TR')} çip)`,
+            createdAt: now,
+          }
+        : null;
       if (welcomeTx) {
+        user.welcomeBonusGranted = true;
+        user.welcomeBonusTxId = welcomeTx.id;
         db.transactions.push(welcomeTx);
+      } else {
+        user.chips = 0;
       }
 
       let referrerUser: StoredUser | null = null;
@@ -1774,6 +1796,231 @@ app.post('/api/auth/login', rateLimit('login', 30, 15 * 60 * 1000), async (req, 
     user: toPublicUser(activeUser),
     mustChangePassword: Boolean(activeUser.mustChangePassword),
   });
+});
+
+// Real Google Sign-In via Google ID token verification (never fakes auth when unconfigured)
+app.post('/api/auth/google', rateLimit('google-auth', 25, 15 * 60 * 1000), async (req, res) => {
+  const googleStatus = getGoogleAuthStatus();
+  if (!googleStatus.configured || !googleStatus.clientId) {
+    res.status(503).json({
+      error:
+        'Google ile giriş bu ortamda henüz yapılandırılmamış. Sunucuda GOOGLE_CLIENT_ID tanımlanmalıdır.',
+      code: 'GOOGLE_AUTH_UNCONFIGURED',
+    });
+    return;
+  }
+  if (!checkPersistentWriteAllowed(res)) return;
+
+  const credential = typeof req.body?.credential === 'string' ? req.body.credential.trim() : '';
+  const rawReferralCode = normalizeReferralCode(req.body?.referralCode);
+  if (!credential) {
+    res.status(400).json({ error: 'Google kimlik doğrulama bilgisi eksik.' });
+    return;
+  }
+
+  const verified = await verifyGoogleIdToken(credential, googleStatus.clientId);
+  if (!verified.ok) {
+    res.status(401).json({ error: verified.error });
+    return;
+  }
+
+  const { sub, email, emailLower, name, picture } = verified.identity;
+
+  try {
+    const result = await withDbWrite((db) => {
+      const now = new Date().toISOString();
+      let existing =
+        db.users.find((u) => u.googleId && u.googleId === sub) ??
+        db.users.find((u) => u.emailLower === emailLower);
+
+      if (existing) {
+        if (existing.role === 'admin' && existing.googleId !== sub) {
+          return {
+            error:
+              'Yönetici hesabına güvenliğiniz için kullanıcı adı ve şifre ile giriş yapın.' as const,
+            status: 403,
+          };
+        }
+        if (
+          existing.status === 'suspended' ||
+          existing.status === 'banned' ||
+          existing.status === 'under_review'
+        ) {
+          return {
+            error:
+              existing.restrictionReason ||
+              'Hesabınız kısıtlanmış durumda. Lütfen yönetici ile iletişime geçin.' as const,
+            status: 403,
+          };
+        }
+        existing.googleId = sub;
+        existing.emailVerified = true;
+        if (!existing.email) existing.email = email;
+        existing.lastActiveAt = now;
+        existing.failedLoginAttempts = 0;
+        existing.lockedUntil = null;
+        return {
+          user: existing,
+          token: signSessionToken(existing),
+          isNewUser: false,
+          welcomeTx: null as ChipTransaction | null,
+          referrerUser: null as StoredUser | null,
+          referralTx: null as ChipTransaction | null,
+        };
+      }
+
+      const existingUsernamesLower = new Set(db.users.map((u) => u.usernameLower));
+      const username = deriveSafeUsername(name, email, existingUsernamesLower);
+      const usernameLower = username.toLowerCase();
+      // Unreachable random password hash so Google-only accounts cannot be logged into via empty/guessed password
+      const { hash, salt } = hashPassword(crypto.randomBytes(32).toString('base64url'));
+      const newUserId = newId('usr');
+      const welcomeAmount = ONE_TIME_WELCOME_CHIPS;
+      const newUser: StoredUser = {
+        id: newUserId,
+        username,
+        usernameLower,
+        email,
+        emailLower,
+        emailVerified: true,
+        phone: null,
+        phoneE164: null,
+        phoneVerified: false,
+        googleId: sub,
+        authProvider: 'google',
+        passwordHash: hash,
+        passwordSalt: salt,
+        tempPasswordHash: null,
+        tempPasswordSalt: null,
+        tempPasswordExpiresAt: null,
+        tempPasswordUsed: false,
+        mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastPasswordChangedAt: null,
+        avatarUrl: picture || 'preset:crown-gold',
+        role: 'user',
+        status: 'active',
+        chips: 0,
+        withdrawableBalance: 0,
+        welcomeBonusGranted: false,
+        welcomeBonusTxId: null,
+        payoutProfile: null,
+        referralCode: generateReferralCode(newUserId),
+        referredByUserId: null,
+        referralCount: 0,
+        referralEarnedChips: 0,
+        favorites: [],
+        createdAt: now,
+        lastActiveAt: now,
+        lastDailyBonusAt: null,
+        totalSpins: 0,
+        totalWon: 0,
+        totalWagered: 0,
+        biggestWin: 0,
+      };
+      db.users.push(newUser);
+
+      let welcomeTx: ChipTransaction | null = null;
+      if (shouldGrantOneTimeWelcomeBonus(newUser, db.transactions)) {
+        newUser.chips = welcomeAmount;
+        welcomeTx = {
+          id: newId('tx'),
+          userId: newUser.id,
+          type: 'welcome',
+          amount: welcomeAmount,
+          balanceAfter: newUser.chips,
+          description: `Yeni üye hoş geldin bonusu (+${welcomeAmount} çip · Google)`,
+          createdAt: now,
+        };
+        newUser.welcomeBonusGranted = true;
+        newUser.welcomeBonusTxId = welcomeTx.id;
+        db.transactions.push(welcomeTx);
+      }
+
+      let referrerUser: StoredUser | null = null;
+      let referralTx: ChipTransaction | null = null;
+      if (rawReferralCode) {
+        const candidateReferrer =
+          db.users.find(
+            (u) => u.referralCode && u.referralCode.toUpperCase() === rawReferralCode
+          ) ?? null;
+        const refCheck = checkReferralEligibility({
+          newUserId: newUser.id,
+          newUserStatus: newUser.status,
+          referrer: candidateReferrer,
+          existingRewards: db.referralRewards,
+          rewardAmount: DEFAULT_REFERRAL_REWARD_CHIPS,
+        });
+        if (candidateReferrer && refCheck.eligible && refCheck.amount > 0) {
+          newUser.referredByUserId = candidateReferrer.id;
+          candidateReferrer.chips += refCheck.amount;
+          candidateReferrer.referralCount = (candidateReferrer.referralCount ?? 0) + 1;
+          candidateReferrer.referralEarnedChips =
+            (candidateReferrer.referralEarnedChips ?? 0) + refCheck.amount;
+          const refTxId = newId('tx');
+          db.referralRewards.push({
+            id: newId('ref'),
+            referrerUserId: candidateReferrer.id,
+            referrerUsername: candidateReferrer.username,
+            inviteeUserId: newUser.id,
+            inviteeUsername: newUser.username,
+            referralCode: candidateReferrer.referralCode ?? rawReferralCode,
+            amount: refCheck.amount,
+            txId: refTxId,
+            createdAt: now,
+          });
+          referralTx = {
+            id: refTxId,
+            userId: candidateReferrer.id,
+            type: 'referral_bonus',
+            amount: refCheck.amount,
+            balanceAfter: candidateReferrer.chips,
+            description: `Davet ödülü: ${newUser.username} katıldı (+${refCheck.amount} TL)`,
+            createdAt: now,
+          };
+          db.transactions.push(referralTx);
+          referrerUser = candidateReferrer;
+        }
+      }
+
+      return {
+        user: newUser,
+        token: signSessionToken(newUser),
+        isNewUser: true,
+        welcomeTx,
+        referrerUser,
+        referralTx,
+      };
+    });
+
+    if ('error' in result) {
+      res.status(result.status ?? 400).json({ error: result.error });
+      return;
+    }
+
+    if (isPostgresConnected()) {
+      const saved = await syncUserToPostgres(result.user);
+      if (!saved) {
+        res.status(500).json({ error: 'Google hesabı veritabanına kaydedilemedi.' });
+        return;
+      }
+      if (result.welcomeTx) await syncTransactionToPostgres(result.welcomeTx);
+      if (result.referrerUser) await syncUserToPostgres(result.referrerUser);
+      if (result.referralTx) await syncTransactionToPostgres(result.referralTx);
+      const parsed = verifySessionToken(result.token);
+      if (parsed?.jti) await syncSessionToPostgres(parsed.jti, result.user.id, parsed.exp);
+    }
+
+    setSessionCookie(res, result.token, req);
+    res.status(result.isNewUser ? 201 : 200).json({
+      token: result.token,
+      user: toPublicUser(result.user),
+      isNewUser: result.isNewUser,
+    });
+  } catch {
+    res.status(500).json({ error: 'Google ile giriş sırasında sunucu hatası oluştu.' });
+  }
 });
 
 app.post('/api/auth/refresh', requireAuth, async (req: AuthedRequest, res) => {
@@ -4250,7 +4497,7 @@ function settleOkeyWinIfNeeded(
   return winTx;
 }
 
-app.get('/api/games/fairness', (_req, res) => {
+app.get('/api/games/fairness', requireAuth, (_req, res) => {
   res.json({
     rngAlgorithm: 'Node.js crypto.randomInt (CSPRNG — Kriptografik Güvenli Rastgele Sayı Üreteci)',
     serverAuthoritative: true,
@@ -5861,6 +6108,70 @@ app.patch('/api/admin/users/:userId/status', requireAdmin, async (req: AuthedReq
     const userSaved = await syncUserToPostgres(result.target);
     if (!userSaved) {
       res.status(500).json({ error: 'Kullanıcı durumu veritabanına kaydedilemedi.' });
+      return;
+    }
+    await syncAuditLogToPostgres(result.log);
+  }
+  res.json({ user: toPublicUser(result.target) });
+});
+
+app.patch('/api/admin/users/:userId/role', requireAdmin, async (req: AuthedRequest, res) => {
+  if (!checkPersistentWriteAllowed(res)) return;
+  const targetId = req.params.userId;
+  const requestedRole = typeof req.body?.role === 'string' ? req.body.role : '';
+  const nowIso = new Date().toISOString();
+
+  const result = await withDbWrite((db) => {
+    const target = db.users.find((u) => u.id === targetId);
+    if (!target) return { error: 'Kullanıcı bulunamadı.' as const, status: 404 };
+
+    const check = isSafeSellerRoleToggle(req.user!.id, target.id, target.role, requestedRole);
+    if (!check.ok) {
+      return { error: check.error, status: check.status };
+    }
+
+    if (check.role === 'seller' && target.role !== 'seller') {
+      const sellerCount = db.users.filter((u) => u.role === 'seller').length;
+      if (sellerCount >= MAX_SELLERS) {
+        return {
+          error: `Sistemde en fazla ${MAX_SELLERS} satıcı hesabı bulunabilir.` as const,
+          status: 400,
+        };
+      }
+      target.role = 'seller';
+      target.chipStock = Math.max(0, Math.round(target.chips ?? 0));
+      target.sellerLabel = target.sellerLabel || `Satıcı #${sellerCount + 1}`;
+    } else if (check.role === 'user' && target.role === 'seller') {
+      target.role = 'user';
+      target.chips = Math.max(0, Math.round(target.chipStock ?? target.chips ?? 0));
+      target.chipStock = undefined;
+    }
+
+    const log: AdminAuditLog = {
+      id: newId('aud'),
+      adminId: req.user!.id,
+      adminName: req.user!.username,
+      action: `user_role_${check.role}`,
+      targetId: target.id,
+      targetName: target.username,
+      note:
+        check.role === 'seller'
+          ? 'Çip satıcısı yetkisi verildi.'
+          : 'Çip satıcısı yetkisi kaldırıldı.',
+      createdAt: nowIso,
+    };
+    db.adminAuditLogs.push(log);
+    return { target, log };
+  });
+
+  if ('error' in result) {
+    res.status(result.status ?? 400).json({ error: result.error });
+    return;
+  }
+  if (isPostgresConnected()) {
+    const saved = await syncUserToPostgres(result.target);
+    if (!saved) {
+      res.status(500).json({ error: 'Yetki değişikliği veritabanına kaydedilemedi.' });
       return;
     }
     await syncAuditLogToPostgres(result.log);
