@@ -185,6 +185,17 @@ export function ProfileView({
               </span>
             </div>
             {user.email ? <p className="text-sm text-[#94a3b8] truncate">{user.email}</p> : null}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-[11px] text-[#94a3b8]">
+              <span className="font-mono-num">
+                Üye ID: <strong className="text-[#e2e8f0] select-all">{user.id}</strong>
+              </span>
+              <span>
+                Üyelik:{' '}
+                <strong className="text-[#e2e8f0]">
+                  {user.createdAt ? new Date(user.createdAt).toLocaleDateString('tr-TR') : '-'}
+                </strong>
+              </span>
+            </div>
             <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
               <span className="text-[#cbd5e1] flex items-center gap-1">
                 <Smartphone className="w-3.5 h-3.5 text-[#f5c542]" />
@@ -229,13 +240,15 @@ export function ProfileView({
               Satıcı Paneli
             </button>
           )}
-          <button
-            onClick={onOpenAdmin}
-            className="min-h-[44px] px-4 rounded-xl bg-[#7c3aed]/25 border border-[#a855f7]/50 text-[#e9d5ff] hover:bg-[#7c3aed]/35 text-sm font-medium flex items-center gap-2 transition cursor-pointer"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            Yönetici
-          </button>
+          {user.role === 'admin' && (
+            <button
+              onClick={onOpenAdmin}
+              className="min-h-[44px] px-4 rounded-xl bg-[#7c3aed]/25 border border-[#a855f7]/50 text-[#e9d5ff] hover:bg-[#7c3aed]/35 text-sm font-medium flex items-center gap-2 transition cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Yönetici
+            </button>
+          )}
           <button
             onClick={onLogout}
             className="min-h-[44px] px-4 rounded-xl bg-white/5 border border-white/15 text-[#fecaca] hover:bg-[#ef4444]/15 text-sm font-medium flex items-center gap-2 transition cursor-pointer"
@@ -274,6 +287,18 @@ export function ProfileView({
           <p className="font-mono-num text-xl sm:text-2xl font-bold text-[#c084fc] mt-1">
             {user.totalWon.toLocaleString('tr-TR')}
           </p>
+          {spins.length > 0 && (
+            <p className="text-[10px] text-[#94a3b8] mt-1 font-mono-num">
+              Son {spins.length} tur:{' '}
+              <span className="text-[#4ade80] font-semibold">
+                {spins.filter((s) => s.netDelta > 0).length} K
+              </span>
+              {' · '}
+              <span className="text-[#fb7185] font-semibold">
+                {spins.filter((s) => s.netDelta < 0).length} Y
+              </span>
+            </p>
+          )}
         </div>
       </div>
 

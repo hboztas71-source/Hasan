@@ -1101,7 +1101,9 @@ export function SlotMachineView({
                                 />
                                 {cols < 7 && (
                                   <span
-                                    className={`text-[9px] sm:text-[10px] font-semibold mt-0.5 truncate max-w-full px-0.5 ${labelColor}`}
+                                    className={`${
+                                      cols >= 6 ? 'hidden sm:block' : 'block'
+                                    } text-[9px] sm:text-[10px] font-semibold mt-0.5 truncate max-w-full px-0.5 ${labelColor}`}
                                   >
                                     {sym.role === 'wild'
                                       ? 'WILD'

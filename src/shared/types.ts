@@ -1008,6 +1008,23 @@ export interface OkeyBotTurnSummary {
   laidOffCount?: number;
 }
 
+export type OkeyFinishReason = 'normal' | 'okey_finish' | 'deck_empty' | 'abandoned';
+
+export interface OkeyStandingEntry {
+  seatId: OkeySeatId;
+  name: string;
+  isBot: boolean;
+  isWinner: boolean;
+  rank: number;
+  openedType: 'none' | 'seri' | 'cift';
+  openedPoints: number;
+  remainingTiles: number;
+  handPenalty: number;
+  totalPenalty: number;
+  prize: number;
+  note?: string;
+}
+
 export interface OkeyRoundPublicState {
   roundId: string;
   mode: OkeyMode;
@@ -1028,8 +1045,10 @@ export interface OkeyRoundPublicState {
   gosterge: OkeyTile;
   okeyRef: { color: Exclude<OkeyColor, 'joker'>; value: number };
   topDiscard: OkeyTile | null;
+  lastDiscards?: Partial<Record<OkeySeatId, OkeyTile | null>>;
   discardHistoryCount: number;
   hand: OkeyTile[];
+  playerName?: string;
   playerOpenedType: 'none' | 'seri' | 'cift';
   playerOpenedPoints: number;
   playerMelds: OkeyMeld[];
@@ -1038,6 +1057,9 @@ export interface OkeyRoundPublicState {
   lastBotTurns?: OkeyBotTurnSummary[];
   statusMessage: string;
   winnerSeat?: OkeySeatId;
+  winnerName?: string;
+  finishReason?: OkeyFinishReason;
+  finalStandings?: OkeyStandingEntry[];
   payout?: number;
   withdrawableAdded?: number;
   usedFromWithdrawable?: number;

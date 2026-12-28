@@ -4,8 +4,10 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  CheckSquare,
   Crown,
   Database,
+  Eye,
   Maximize2,
   MessageCircle,
   Minimize2,
@@ -31,6 +33,12 @@ import avatarEmre from '../assets/images/okey_avatar_emre_1798406642151.jpg';
 import avatarDerya from '../assets/images/okey_avatar_derya_1798406640781.jpg';
 import { api } from '../lib/api';
 import { audioEngine } from '../lib/audioEngine';
+import {
+  computeReadyOpenSummary,
+  sortRackByPairs,
+  sortRackBySeri,
+} from '../lib/okeyClientHelpers';
+import { OkeyResultModal } from './OkeyResultModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { UserAvatar } from './SlotGlyphs';
 import {
@@ -201,8 +209,8 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
       : size === 'sm'
       ? 'w-[28px] h-[38px] sm:w-[34px] sm:h-[46px] text-[16px] sm:text-[21px] rounded-[5px]'
       : size === 'slot'
-      ? 'w-[30px] h-[40px] sm:w-[34px] sm:h-[44px] [@media(max-height:480px)]:w-[26px] [@media(max-height:480px)]:h-[34px] lg:w-[44px] lg:h-[60px] text-[16px] sm:text-[20px] [@media(max-height:480px)]:text-[14px] lg:text-[28px] rounded-[6px]'
-      : 'w-[30px] h-[44px] sm:w-[38px] sm:h-[50px] [@media(max-height:480px)]:w-[38px] [@media(max-height:480px)]:h-[44px] md:w-[46px] md:h-[62px] lg:w-[54px] lg:h-[74px] text-[17px] sm:text-[21px] [@media(max-height:480px)]:text-[20px] md:text-[28px] lg:text-[34px] rounded-[6px] sm:rounded-[7px]';
+      ? 'w-[29px] h-[38px] sm:w-[34px] sm:h-[44px] [@media(max-height:480px)]:w-[28px] [@media(max-height:480px)]:h-[36px] lg:w-[40px] lg:h-[48px] text-[15px] sm:text-[19px] [@media(max-height:480px)]:text-[14px] lg:text-[22px] rounded-[6px]'
+      : 'w-[29px] min-[390px]:w-[32px] min-[430px]:w-[35px] h-[42px] min-[390px]:h-[46px] min-[430px]:h-[50px] sm:w-[40px] sm:h-[52px] [@media(max-height:480px)]:w-[40px] [@media(max-height:480px)]:h-[46px] md:w-[48px] md:h-[64px] lg:w-[54px] lg:h-[74px] text-[16px] min-[390px]:text-[18px] min-[430px]:text-[20px] sm:text-[22px] [@media(max-height:480px)]:text-[21px] md:text-[28px] lg:text-[34px] rounded-[5px] sm:rounded-[7px]';
 
   const ringClass =
     selected || multiSelected
@@ -225,7 +233,7 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
   const inner = (
     <>
       {isJoker && !isFake && (
-        <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] text-[#1c0c02] flex items-center justify-center text-[8px] font-black shadow">
+        <span className="absolute top-0 right-0 sm:-top-1 sm:-right-1 w-3 h-3 sm:w-3.5 sm:h-3.5 rounded-full bg-gradient-to-br from-[#fde047] to-[#d97706] text-[#1c0c02] flex items-center justify-center text-[7px] sm:text-[8px] font-black shadow">
           ★
         </span>
       )}
@@ -242,8 +250,8 @@ const IvoryTile: React.FC<IvoryTileProps> = ({
           />
           <span
             className={`${
-              size === 'xs' ? 'text-[5px]' : 'text-[6px] sm:text-[8px]'
-            } font-black tracking-wider text-[#7c2d12] mt-0.5`}
+              size === 'xs' ? 'text-[5px]' : 'text-[6px] min-[390px]:text-[7px] sm:text-[8px]'
+            } font-black tracking-tight whitespace-nowrap text-[#7c2d12] mt-0.5 leading-none`}
           >
             OKEY
           </span>
@@ -373,6 +381,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const [localHand, setLocalHand] = useState<OkeyTile[]>(PREVIEW_HAND);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [multiSelectIds, setMultiSelectIds] = useState<string[]>([]);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [entryBet, setEntryBet] = useState<number>(50);
   const [mode, setMode] = useState<OkeyMode>('katlamasiz');
   const [turboStars, setTurboStars] = useState<OkeyTurboStar | null>(null);
@@ -389,19 +398,19 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const [fairnessData, setFairnessData] = useState<GameFairnessInfo | null>(null);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [dbInfoOpen, setDbInfoOpen] = useState(false);
+  const [resultMinimized, setResultMinimized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
-  const [botThinkBanner, setBotThinkBanner] = useState<OkeyBotTurnSummary | null>(null);
-  const [botThinkRemaining, setBotThinkRemaining] = useState(0);
+  const [botSummaryBanner, setBotSummaryBanner] = useState<OkeyBotTurnSummary | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [pointerDragFrom, setPointerDragFrom] = useState<string | null>(null);
+  const pointerDragRef = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const [playerBubble, setPlayerBubble] = useState<string | null>(null);
   const [profileOpp, setProfileOpp] = useState<
     OkeyRoundPublicState['opponents'][number] | null
   >(null);
 
   const bubbleTimerRef = useRef<number | null>(null);
-  const botQueueRef = useRef<number | null>(null);
+  const botBannerTimerRef = useRef<number | null>(null);
 
   // Track viewport orientation & fullscreen status
   useEffect(() => {
@@ -504,38 +513,39 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     });
   }, [round?.roundId, round?.hand]);
 
-  // Player turn timer
+  // Automatically open Result Modal whenever a round transitions to a finished state
   useEffect(() => {
-    if (!round || round.status !== 'active' || botThinkBanner) return;
+    if (round && round.status !== 'active') {
+      setResultMinimized(false);
+    }
+  }, [round?.roundId, round?.status]);
+
+  // Player max thinking countdown (informational only — NEVER blocks actions!)
+  useEffect(() => {
+    if (!round || round.status !== 'active') return;
     setTimer(45);
     const interval = window.setInterval(() => {
       setTimer((t) => (t > 0 ? t - 1 : 0));
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [round?.turnCount, round?.phase, round?.status, round?.roundId, botThinkBanner]);
+  }, [round?.turnCount, round?.phase, round?.status, round?.roundId]);
 
-  // Bot thinking live countdown (honors 10-15s automated opponent think time with skip button)
+  // Brief non-blocking summary of what bots just played (auto-hides in 3.2s; player can act immediately!)
   useEffect(() => {
-    if (!botThinkBanner) return;
-    setBotThinkRemaining(botThinkBanner.thinkSeconds);
-    botQueueRef.current = window.setInterval(() => {
-      setBotThinkRemaining((sec) => {
-        if (sec <= 1) {
-          setBotThinkBanner(null);
-          return 0;
-        }
-        return sec - 1;
-      });
-    }, 1000);
+    if (!botSummaryBanner) return;
+    if (botBannerTimerRef.current) window.clearTimeout(botBannerTimerRef.current);
+    botBannerTimerRef.current = window.setTimeout(() => {
+      setBotSummaryBanner(null);
+    }, 3200);
     return () => {
-      if (botQueueRef.current) window.clearInterval(botQueueRef.current);
+      if (botBannerTimerRef.current) window.clearTimeout(botBannerTimerRef.current);
     };
-  }, [botThinkBanner]);
+  }, [botSummaryBanner]);
 
   useEffect(() => {
     return () => {
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current);
-      if (botQueueRef.current) window.clearInterval(botQueueRef.current);
+      if (botBannerTimerRef.current) window.clearTimeout(botBannerTimerRef.current);
     };
   }, []);
 
@@ -573,6 +583,9 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       setLocalHand(res.round.hand);
       setSelectedId(res.round.hand[res.round.hand.length - 1]?.id ?? null);
       setMultiSelectIds([]);
+      setMultiSelectMode(false);
+      setResultMinimized(false);
+      setBotSummaryBanner(null);
       setTurboOpen(false);
       onUserUpdated(res.user);
       playClick();
@@ -596,7 +609,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     }
     setBusy(true);
     setError(null);
-    setBotThinkBanner(null);
+    setBotSummaryBanner(null);
     try {
       const res = await api.okeyDraw(round.roundId, source);
       setRound(res.round);
@@ -613,6 +626,10 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
   const handleOpenMelds = async (kind: 'seri' | 'cift') => {
     if (!round || round.status !== 'active' || busy) return;
+    if (round.phase !== 'discard') {
+      notify('El açmadan önce desteden veya yandan taş çekmelisin.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -620,10 +637,17 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       const res = await api.okeyOpen(round.roundId, kind, tileIds);
       setRound(res.round);
       setMultiSelectIds([]);
+      setMultiSelectMode(false);
       setSelectedId(null);
       onUserUpdated(res.user);
       playWin();
-      notify(kind === 'seri' ? 'Seri açıldı!' : 'Çift açıldı!');
+      notify(
+        res.round.status === 'won'
+          ? 'Tebrikler! Elini bitirdiniz!'
+          : kind === 'seri'
+          ? 'Seri açıldı!'
+          : 'Çift açıldı!'
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Açılış başarısız.');
     } finally {
@@ -676,11 +700,13 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         res.round.status === 'active'
       ) {
         const last = res.round.lastBotTurns[res.round.lastBotTurns.length - 1];
-        setBotThinkBanner(last);
+        setBotSummaryBanner(last);
       }
       if (res.round.status === 'won') {
         playWin();
-        notify(`Tebrikler! ${res.round.payout?.toLocaleString('tr-TR') ?? ''} TL kazandın!`);
+        notify(`KAZANDINIZ! +${res.round.payout?.toLocaleString('tr-TR') ?? ''} TL`);
+      } else if (res.round.status === 'lost') {
+        notify(`${res.round.winnerName ?? 'Rakip'} elini bitirdi.`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Taş atılamadı.');
@@ -765,7 +791,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
   const handleTileClick = (tile: OkeyTile, e?: React.MouseEvent) => {
     playClick();
-    if (e?.shiftKey) {
+    if (e?.shiftKey || multiSelectMode) {
       setMultiSelectIds((prev) =>
         prev.includes(tile.id) ? prev.filter((id) => id !== tile.id) : [...prev, tile.id]
       );
@@ -775,28 +801,18 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     setSelectedId((cur) => (cur === tile.id ? null : tile.id));
   };
 
+  const activeOkeyRef = round?.okeyRef ?? { color: 'black' as const, value: 5 };
+
   const sortHandSeri = () => {
-    const order: Record<OkeyColor, number> = { red: 0, blue: 1, black: 2, yellow: 3, joker: 4 };
-    setLocalHand((prev) =>
-      [...prev].sort((a, b) => {
-        if (order[a.color] !== order[b.color]) return order[a.color] - order[b.color];
-        return a.value - b.value;
-      })
-    );
+    setLocalHand((prev) => sortRackBySeri(prev, activeOkeyRef));
     playClick();
-    notify('Taşlar seri sırasına dizildi.');
+    notify('Taşlar seri ve set sırasına dizildi.');
   };
 
   const sortHandPairs = () => {
-    const order: Record<OkeyColor, number> = { red: 0, blue: 1, black: 2, yellow: 3, joker: 4 };
-    setLocalHand((prev) =>
-      [...prev].sort((a, b) => {
-        if (a.value !== b.value) return a.value - b.value;
-        return order[a.color] - order[b.color];
-      })
-    );
+    setLocalHand((prev) => sortRackByPairs(prev, activeOkeyRef));
     playClick();
-    notify('Taşlar çift sırasına dizildi.');
+    notify('Taşlar çiftler yan yana gelecek şekilde dizildi.');
   };
 
   const topOpp = round?.opponents.find((o) => o.id === 'top');
@@ -811,14 +827,24 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   const leftChips = leftOpp?.chips ?? 5500;
   const rightChips = rightOpp?.chips ?? 5600;
 
-  const isPlayerTurnToDraw = Boolean(round && round.status === 'active' && round.phase === 'draw' && !botThinkBanner);
-  const isPlayerTurnToDiscard = Boolean(round && round.status === 'active' && round.phase === 'discard' && !botThinkBanner);
+  // Player actions are NEVER locked by bot summary banner or expired countdown!
+  const isPlayerTurnToDraw = Boolean(round && round.status === 'active' && round.phase === 'draw');
+  const isPlayerTurnToDiscard = Boolean(round && round.status === 'active' && round.phase === 'discard');
 
   const indicatorTile = round?.gosterge ?? PREVIEW_INDICATOR;
-  const pickupDiscardTile = round?.topDiscard ?? PREVIEW_DISCARD;
+  const pickupDiscardTile = round ? round.topDiscard : PREVIEW_DISCARD;
+  const topCornerDiscard = round ? round.lastDiscards?.top ?? null : PREVIEW_TOP_DISCARD;
+  const rightCornerDiscard = round ? round.lastDiscards?.right ?? null : PREVIEW_RIGHT_DISCARD;
+  const playerCornerDiscard = round ? round.lastDiscards?.player ?? null : PREVIEW_PLAYER_DISCARD;
   const deckRemaining = round?.deckCount ?? 17;
   const minOpenPts = round?.minOpenPoints ?? 101;
+  const minOpenPairs = round?.minOpenPairs ?? 5;
   const potDisplay = round?.pot ?? currentPrizePreview.pot;
+
+  const readyOpen = useMemo(
+    () => computeReadyOpenSummary(localHand, activeOkeyRef, minOpenPts, minOpenPairs),
+    [localHand, activeOkeyRef.color, activeOkeyRef.value, minOpenPts, minOpenPairs]
+  );
 
   const allTableMelds = useMemo(() => {
     if (!round) return [];
@@ -852,13 +878,22 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     return list;
   }, [round, user?.username]);
 
-  const activeTurnSeatLabel = botThinkBanner
-    ? `${botThinkBanner.name} düşünüyor · ${botThinkRemaining} sn`
-    : round?.status === 'active'
-    ? round.phase === 'draw'
-      ? `Sıra Sende: Taş Çek · ${formatTimer(timer)}`
-      : `Sıra Sende: Aç / İşle / Yere At · ${formatTimer(timer)}`
-    : `${mode === 'katlamali' ? 'Katlamalı' : 'Katlamasız'} · 101 Okey · ${formatTimer(timer)}`;
+  const activeTurnSeatLabel =
+    round?.status === 'won'
+      ? `KAZANDINIZ · +${(round.payout ?? 0).toLocaleString('tr-TR')} TL`
+      : round?.status === 'lost'
+      ? `KAYBETTİNİZ · Kazanan: ${round.winnerName ?? 'Rakip'}`
+      : round?.status === 'abandoned'
+      ? `Masa terk edildi (${round.entryBet} TL ceza)`
+      : round?.status === 'active'
+      ? timer === 0
+        ? round.phase === 'draw'
+          ? 'Süre doldu · Taş çekebilirsiniz'
+          : 'Süre doldu · Hamlenizi yapabilirsiniz'
+        : round.phase === 'draw'
+        ? `Sıra Sende: Taş Çek · ${formatTimer(timer)}`
+        : `Sıra Sende: Aç / İşle / Yere At · ${formatTimer(timer)}`
+      : `${mode === 'katlamali' ? 'Katlamalı' : 'Katlamasız'} · 101 Okey`;
 
   const renderTileButton = (tile: OkeyTile) => (
     <IvoryTile
@@ -868,7 +903,13 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       draggable
       selected={selectedId === tile.id}
       multiSelected={multiSelectIds.includes(tile.id)}
-      onClick={(e) => handleTileClick(tile, e)}
+      onClick={(e) => {
+        if (pointerDragRef.current?.moved) {
+          pointerDragRef.current = null;
+          return;
+        }
+        handleTileClick(tile, e);
+      }}
       onDragStart={() => setDraggingId(tile.id)}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -876,12 +917,18 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         if (draggingId) swapTilesById(draggingId, tile.id);
         setDraggingId(null);
       }}
-      onPointerDown={() => setPointerDragFrom(tile.id)}
-      onPointerUp={() => {
-        if (pointerDragFrom && pointerDragFrom !== tile.id) {
-          swapTilesById(pointerDragFrom, tile.id);
+      onPointerDown={(e) => {
+        pointerDragRef.current = { id: tile.id, x: e.clientX, y: e.clientY, moved: false };
+      }}
+      onPointerUp={(e) => {
+        const start = pointerDragRef.current;
+        if (!start) return;
+        const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+        if (start.id !== tile.id && dist > 10) {
+          start.moved = true;
+          swapTilesById(start.id, tile.id);
         }
-        setPointerDragFrom(null);
+        pointerDragRef.current = null;
       }}
     />
   );
@@ -897,7 +944,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
     const chips = opp?.chips ?? fallbackChips;
     const count = opp?.tileCount ?? 21;
     const avatar = getOpponentAvatar(opp?.avatarKey ?? fallbackKey);
-    const isThinking = Boolean(botThinkBanner && opp && botThinkBanner.seatId === opp.id);
+    const isHighlighted = Boolean(botSummaryBanner && opp && botSummaryBanner.seatId === opp.id);
 
     return (
       <button
@@ -906,7 +953,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           if (opp) setProfileOpp(opp);
         }}
         className={`group flex items-center gap-1.5 sm:gap-2 rounded-lg bg-[#1d050c]/92 border transition text-left shrink-0 cursor-pointer ${
-          isThinking
+          isHighlighted
             ? 'border-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.6)]'
             : 'border-[#d49a47]/55 hover:border-[#fde047]'
         } ${compactHorizontal ? 'px-1.5 py-1' : 'p-1 sm:p-1.5'}`}
@@ -920,7 +967,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           />
         </div>
         <div className="min-w-0 leading-tight">
-          <div className="text-[10px] sm:text-xs font-bold text-white whitespace-nowrap max-w-[84px] sm:max-w-[98px] truncate">
+          <div className="text-[10px] sm:text-xs font-bold text-white whitespace-nowrap max-w-[78px] sm:max-w-[96px] truncate">
             {name}
           </div>
           <div className="font-mono-num text-[9px] sm:text-[10px] font-bold text-[#fde047] tabular-nums">
@@ -937,7 +984,8 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
   return (
     <div
       ref={containerRef}
-      className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden flex flex-col justify-between text-white select-none bg-[#1c040b]"
+      data-testid="okey-root"
+      className="fixed inset-0 z-50 h-dvh w-full max-w-full overflow-hidden flex flex-col justify-between text-white select-none bg-[#1c040b]"
     >
       {/* Rich Burgundy / Dark Crimson Velvet Felt Backdrop */}
       <img
@@ -955,98 +1003,192 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       />
 
       {/* ==================== TOP EDGE HUD BAR ==================== */}
-      <header className="relative z-20 flex items-center justify-between gap-1.5 sm:gap-2 px-1.5 sm:px-3 pt-1 sm:pt-1.5 shrink-0">
-        {/* Left: Balance Pill + Back + Sound + Fullscreen + PWA */}
-        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
-          <button
-            type="button"
-            onClick={openFairnessModal}
-            title="Oyuncu Bilgisi, Bakiye & Adil Oyun"
-            className="h-7 sm:h-8 lg:h-9 pl-1 pr-2 sm:pr-2.5 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1.5 shadow cursor-pointer shrink-0 max-w-[165px]"
-          >
-            {user ? (
-              <div className="shrink-0 scale-75 origin-center -mx-1">
-                <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
-              </div>
-            ) : (
-              <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#b45309] text-[#1c0c02] font-black text-[9px] flex items-center justify-center shrink-0">
-                ₺
-              </span>
-            )}
-            <div className="flex items-center gap-1 min-w-0">
-              {user && (
-                <span className="md:hidden text-[10px] font-bold text-white truncate max-w-[60px]">
-                  {user.username}
+      <header className="relative z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 lg:px-3 pt-1 sm:pt-1.5 shrink-0">
+        {/* Top Row (Mobile Portrait) / Left Group (Landscape & Desktop) */}
+        <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-1.5 min-w-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={openFairnessModal}
+              title="Oyuncu Bilgisi, Bakiye & Adil Oyun"
+              className="h-7 sm:h-8 lg:h-9 pl-1 pr-1.5 sm:pr-2 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 shadow cursor-pointer shrink-0 max-w-[175px] sm:max-w-[116px] lg:max-w-[180px]"
+            >
+              {user ? (
+                <div className="shrink-0 scale-75 origin-center -mx-1">
+                  <UserAvatar avatarUrl={user.avatarUrl} username={user.username} size="sm" />
+                </div>
+              ) : (
+                <span className="w-4 h-4 rounded-full bg-gradient-to-br from-[#fde047] to-[#b45309] text-[#1c0c02] font-black text-[9px] flex items-center justify-center shrink-0">
+                  ₺
                 </span>
               )}
-              <span className="font-mono-num text-[11px] sm:text-xs font-extrabold text-[#fef08a] tabular-nums shrink-0">
-                {user ? `${formatShortChips(user.chips)} TL` : '156.8K'}
-              </span>
-            </div>
-          </button>
+              <div className="flex items-center gap-1 min-w-0">
+                {user && (
+                  <span className="sm:hidden lg:inline text-[10px] font-bold text-white truncate max-w-[74px] lg:max-w-[82px]">
+                    {user.username}
+                  </span>
+                )}
+                <span className="font-mono-num text-[10px] sm:text-[11px] font-extrabold text-[#fef08a] tabular-nums shrink-0">
+                  {user ? `${formatShortChips(user.chips)} TL` : '156.8K'}
+                </span>
+              </div>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleBackClick}
-            title="Lobiye Dön"
-            aria-label="Lobiye Dön"
-            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#fef08a] cursor-pointer shrink-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-          </button>
-
-          {onToggleSfx && (
             <button
               type="button"
-              onClick={onToggleSfx}
-              title={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-              aria-label={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+              onClick={handleBackClick}
+              title="Lobiye Dön"
+              aria-label="Lobiye Dön"
+              className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#fef08a] cursor-pointer shrink-0"
             >
-              {sfxMuted ? (
-                <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            </button>
+
+            {/* Desktop/Landscape utility icons inline */}
+            <div className="hidden sm:flex items-center gap-1 shrink-0">
+              {onToggleSfx && (
+                <button
+                  type="button"
+                  onClick={onToggleSfx}
+                  title={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                  aria-label={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                  className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+                >
+                  {sfxMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-300" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  )}
+                </button>
               )}
-            </button>
-          )}
 
+              <button
+                type="button"
+                onClick={() => void toggleFullscreen(true)}
+                title={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+                aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+                className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              <PWAInstallButton
+                compact
+                className="hidden lg:inline-flex items-center gap-1 h-8 px-2 rounded-full bg-[#3d0c1a]/90 border border-[#d49a47]/55 hover:border-[#fde047] text-[10px] font-bold text-[#fef08a] cursor-pointer shrink-0"
+              />
+
+              {dbWarning && (
+                <button
+                  type="button"
+                  onClick={() => setDbInfoOpen(true)}
+                  title="Veritabanı Bilgisi"
+                  aria-label="Veritabanı Bilgisi"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-amber-900/75 border border-amber-400/60 flex items-center justify-center text-amber-300 cursor-pointer shrink-0"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Mobile Portrait Right Pot Pill (keeps Row 1 spacious & balanced) */}
           <button
             type="button"
-            onClick={() => void toggleFullscreen(true)}
-            title={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
-            aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
-            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+            onClick={() => setScoreOpen((v) => !v)}
+            title="Ödül Havuzu & Skor"
+            className="sm:hidden h-7 px-2 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 shadow cursor-pointer shrink-0"
           >
-            {isFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5" />
-            )}
+            <span className="font-mono-num text-[11px] font-black text-[#fef08a] tabular-nums">
+              {potDisplay.toLocaleString('tr-TR')}
+            </span>
+            <Trophy className="w-3.5 h-3.5 text-[#f5c542]" />
           </button>
-
-          <PWAInstallButton
-            compact
-            className="hidden sm:inline-flex items-center gap-1 h-8 px-2 rounded-full bg-[#3d0c1a]/90 border border-[#d49a47]/55 hover:border-[#fde047] text-[10px] font-bold text-[#fef08a] cursor-pointer shrink-0"
-          />
-
-          {dbWarning && (
-            <button
-              type="button"
-              onClick={() => setDbInfoOpen(true)}
-              title="Veritabanı Bilgisi"
-              aria-label="Veritabanı Bilgisi"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-amber-900/75 border border-amber-400/60 flex items-center justify-center text-amber-300 cursor-pointer shrink-0"
-            >
-              <Database className="w-3.5 h-3.5" />
-            </button>
-          )}
         </div>
 
-        {/* Center: Top Opponent Card (Desktop & Landscape) */}
-        <div className="hidden sm:flex items-center gap-2 lg:gap-3">
-          <div className="px-2 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow">
-            <div className="font-mono-num text-xs lg:text-sm font-black text-white leading-tight tabular-nums">
+        {/* Mobile Portrait Utility Icon Row (Zero collision at 360px!) */}
+        <div className="flex sm:hidden items-center justify-between gap-1 px-0.5">
+          <div className="flex items-center gap-1.5">
+            {onToggleSfx && (
+              <button
+                type="button"
+                onClick={onToggleSfx}
+                title={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                aria-label={sfxMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+                className="w-7 h-7 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+              >
+                {sfxMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-300" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen(true)}
+              title={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+              aria-label={isFullscreen ? 'Tam Ekrandan Çık' : 'Yatay Tam Ekran'}
+              className="w-7 h-7 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+            {dbWarning && (
+              <button
+                type="button"
+                onClick={() => setDbInfoOpen(true)}
+                title="Veritabanı Bilgisi"
+                aria-label="Veritabanı Bilgisi"
+                className="w-7 h-7 rounded-full bg-amber-900/75 border border-amber-400/60 flex items-center justify-center text-amber-300 cursor-pointer shrink-0"
+              >
+                <Database className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTurboOpen(true)}
+              title="Turbo Yıldızlı Masalar"
+              aria-label="Turbo Masalar"
+              className="h-7 px-2 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/55 flex items-center gap-1 text-[#fde047] text-[10px] font-bold cursor-pointer shrink-0"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>{turboStars ? `${turboStars}★` : 'Turbo'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatOpen((v) => !v)}
+              title="Masa Sohbeti"
+              aria-label="Masa Sohbeti"
+              className="w-7 h-7 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void openFairnessModal()}
+              title="Adil Oyun & Şeffaf RNG"
+              aria-label="Adil Oyun & Olasılıklar"
+              className="w-7 h-7 rounded-full bg-[#1d050c]/90 border border-emerald-400/55 flex items-center justify-center text-emerald-300 cursor-pointer shrink-0"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Center: Top Opponent Card (Desktop & Landscape — compact to never collide!) */}
+        <div className="hidden sm:flex items-center gap-1 md:gap-1.5 lg:gap-3 min-w-0 shrink">
+          <div className="px-1.5 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow shrink-0">
+            <div className="font-mono-num text-[11px] lg:text-sm font-black text-white leading-tight tabular-nums">
               {minOpenPts}
             </div>
             <div className="text-[7px] uppercase tracking-wider text-[#f5d08a] leading-none">
@@ -1056,8 +1198,8 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
 
           {renderOpponentCard(topOpp, topName, 'gamze', topChips, true)}
 
-          <div className="px-2 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow">
-            <div className="font-mono-num text-xs lg:text-sm font-black text-[#fde047] leading-tight tabular-nums">
+          <div className="px-1.5 py-0.5 rounded bg-[#18040a]/90 border border-[#d49a47]/65 text-center shadow shrink-0">
+            <div className="font-mono-num text-[11px] lg:text-sm font-black text-[#fde047] leading-tight tabular-nums">
               {round?.playerOpenedPoints ?? 0}
             </div>
             <div className="text-[7px] uppercase tracking-wider text-[#f5d08a] leading-none">
@@ -1066,17 +1208,17 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Turbo + Chat + Fairness + Pot */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Right (Landscape & Desktop): Turbo + Chat + Fairness + Pot */}
+        <div className="hidden sm:flex items-center gap-1 lg:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setTurboOpen(true)}
             title="Turbo Yıldızlı Masalar"
             aria-label="Turbo Masalar"
-            className="h-7 sm:h-8 lg:h-9 px-1.5 sm:px-2.5 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/55 hover:border-[#fde047] flex items-center gap-1 text-[#fde047] text-[10px] sm:text-[11px] font-bold cursor-pointer"
+            className="h-8 lg:h-9 w-8 lg:w-auto lg:px-2.5 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/55 hover:border-[#fde047] flex items-center justify-center gap-1 text-[#fde047] text-[11px] font-bold cursor-pointer shrink-0"
           >
             <Zap className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">{turboStars ? `${turboStars}★` : 'Turbo'}</span>
+            <span className="hidden lg:inline">{turboStars ? `${turboStars}★` : 'Turbo'}</span>
           </button>
 
           <button
@@ -1084,7 +1226,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             onClick={() => setChatOpen((v) => !v)}
             title="Masa Sohbeti"
             aria-label="Masa Sohbeti"
-            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer"
+            className="w-8 h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-[#d49a47]/50 hover:border-[#fde047] flex items-center justify-center text-[#f5d08a] cursor-pointer shrink-0"
           >
             <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
@@ -1094,7 +1236,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             onClick={() => void openFairnessModal()}
             title="Adil Oyun & Şeffaf RNG"
             aria-label="Adil Oyun & Olasılıklar"
-            className="w-7 h-7 sm:w-8 sm:h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-emerald-400/55 hover:border-emerald-300 flex items-center justify-center text-emerald-300 cursor-pointer"
+            className="w-8 h-8 lg:w-9 lg:h-9 rounded-full bg-[#1d050c]/90 border border-emerald-400/55 hover:border-emerald-300 flex items-center justify-center text-emerald-300 cursor-pointer shrink-0"
           >
             <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
@@ -1103,7 +1245,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             type="button"
             onClick={() => setScoreOpen((v) => !v)}
             title="Ödül Havuzu & Skor"
-            className="h-7 sm:h-8 lg:h-9 px-2 sm:px-3 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 shadow cursor-pointer"
+            className="h-8 lg:h-9 px-2 lg:px-3 rounded-lg bg-[#1d050c]/90 border border-[#d49a47]/65 flex items-center gap-1 shadow cursor-pointer shrink-0"
           >
             <span className="font-mono-num text-[11px] sm:text-xs font-black text-[#fef08a] tabular-nums">
               {potDisplay.toLocaleString('tr-TR')}
@@ -1135,10 +1277,14 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       {/* ==================== MIDDLE PLAY ARENA (SIDE BOTS + GRID MAT) ==================== */}
       <main className="relative z-10 flex-1 min-h-0 flex items-stretch justify-between gap-1.5 sm:gap-2.5 px-1.5 sm:px-3 py-1 sm:py-1.5">
         {/* LEFT COLUMN: Top discard + Left BOT + Pickup discard (Yandan Al) */}
-        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[114px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
-          {/* Top-left slot (Top BOT discard preview — hidden on ultra-short landscape heights) */}
-          <div className="hidden [@media(min-height:481px)]:block opacity-90">
-            <IvoryTile tile={PREVIEW_TOP_DISCARD} size="slot" asDiv />
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[108px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+          {/* Top-left slot (real Top BOT discard) */}
+          <div className="hidden [@media(min-height:481px)]:flex flex-col items-center opacity-90">
+            {topCornerDiscard ? (
+              <IvoryTile tile={topCornerDiscard} size="slot" asDiv />
+            ) : (
+              <div className="w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
+            )}
           </div>
 
           {/* Left BOT */}
@@ -1147,19 +1293,26 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           {/* Bottom-left slot: Yandan Al (Iskarta) */}
           <button
             type="button"
+            disabled={!pickupDiscardTile && Boolean(round)}
             onClick={() => void handleDraw('discard')}
             title="Yandan Al (Iskarta)"
             aria-label="Yandan Al"
-            className="flex flex-col items-center gap-1 cursor-pointer group shrink-0"
+            className="flex flex-col items-center gap-1 cursor-pointer group shrink-0 disabled:opacity-50"
           >
-            <IvoryTile
-              tile={pickupDiscardTile}
-              size="slot"
-              asDiv
-              glow={isPlayerTurnToDraw ? 'green' : 'none'}
-            />
+            {pickupDiscardTile ? (
+              <IvoryTile
+                tile={pickupDiscardTile}
+                size="slot"
+                asDiv
+                glow={isPlayerTurnToDraw ? 'green' : 'none'}
+              />
+            ) : (
+              <div className="w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/25 flex items-center justify-center text-[8px] text-[#f5d08a]/60">
+                Boş
+              </div>
+            )}
             <span className="text-[8px] font-bold text-[#f5d08a]/90 tracking-wide leading-none">
-              {isPlayerTurnToDraw ? 'Yandan Al' : 'Iskarta'}
+              {isPlayerTurnToDraw && pickupDiscardTile ? 'Yandan Al' : 'Iskarta'}
             </span>
           </button>
         </div>
@@ -1180,31 +1333,51 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           <div className="pointer-events-none absolute inset-y-0 left-[82%] w-px bg-[#f5e7ce]/25" />
 
           {/* Status & Turn Timer Strip at top of grid */}
-          <div className="relative z-10 flex items-center justify-between gap-2 px-2 py-1 bg-gradient-to-b from-black/45 to-transparent shrink-0">
+          <div className="relative z-10 flex items-center justify-between gap-2 px-2 py-1 bg-gradient-to-b from-black/50 to-transparent shrink-0">
             <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-bold text-[#fef08a] min-w-0 truncate">
               <Timer className="w-3.5 h-3.5 text-[#f5c542] shrink-0" />
               <span className="truncate">{activeTurnSeatLabel}</span>
             </div>
 
-            {botThinkBanner ? (
-              <button
-                type="button"
-                onClick={() => setBotThinkBanner(null)}
-                className="px-2 py-0.5 rounded bg-emerald-500/25 border border-emerald-300/60 text-[10px] font-bold text-emerald-100 cursor-pointer shrink-0"
-              >
-                Geç
-              </button>
-            ) : (
-              <div className="flex items-center gap-1.5 text-[9px] sm:text-[10px] text-[#f5d08a]/90 shrink-0 tabular-nums">
-                <Crown className="w-3 h-3 text-[#f5c542]" />
-                <span>ROYALORA VİP</span>
-                <span className="hidden md:inline">· Açma: {minOpenPts}</span>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5 text-[9px] sm:text-[10px] text-[#f5d08a]/90 shrink-0 tabular-nums">
+              {round && round.status === 'active' && round.playerOpenedType === 'none' && (
+                <span
+                  className={`px-1.5 py-0.5 rounded font-bold border ${
+                    readyOpen.canOpenSeri || readyOpen.canOpenCift
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                      : 'bg-black/40 border-[#d49a47]/35 text-[#f5d08a]'
+                  }`}
+                >
+                  {readyOpen.seriPoints}/{minOpenPts} · {readyOpen.pairCount}/{minOpenPairs}Ç
+                </span>
+              )}
+              <Crown className="w-3 h-3 text-[#f5c542] hidden sm:inline" />
+              <span className="hidden md:inline">ROYALORA VİP · Açma: {minOpenPts}</span>
+            </div>
           </div>
 
+          {/* Non-blocking compact bot turn summary pill */}
+          {botSummaryBanner && round?.status === 'active' && (
+            <div className="relative z-10 mx-2 mb-0.5 px-2.5 py-0.5 rounded bg-emerald-950/75 border border-emerald-400/45 flex items-center justify-between gap-2 text-[10px] text-emerald-100 shrink-0">
+              <span className="truncate">
+                <strong>{botSummaryBanner.name}:</strong> {botSummaryBanner.actionText}
+              </span>
+              <button
+                type="button"
+                onClick={() => setBotSummaryBanner(null)}
+                aria-label="Kapat"
+                className="text-emerald-200 hover:text-white cursor-pointer shrink-0"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           {/* Opened Melds Area (Seri & Çift) — clickable for Taş İşle */}
-          <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-wrap content-start gap-2">
+          <div
+            data-testid="okey-mat-melds"
+            className="relative z-10 flex-1 min-h-0 overflow-y-auto px-2 py-1 flex flex-wrap content-start gap-1.5 sm:gap-2"
+          >
             {allTableMelds.length > 0 ? (
               allTableMelds.map((meld) => (
                 <button
@@ -1255,25 +1428,50 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             </div>
           )}
 
-          {/* Compact Non-Blocking Pre-Round Setup Bar (when no round is active) */}
-          {(!round || round.status !== 'active') && (
-            <div className="relative z-20 m-1.5 sm:m-2 p-1.5 sm:p-2 rounded-lg bg-[#19040b]/92 border border-[#d49a47]/65 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 shadow-xl">
-              {/* Round finished payout message */}
-              {round && round.status !== 'active' && (
-                <div className="w-full text-center text-[11px] font-bold text-[#fde047] mb-0.5">
-                  {round.status === 'won'
-                    ? `Kazandın! +${(round.payout ?? 0).toLocaleString('tr-TR')} TL`
-                    : round.status === 'abandoned'
-                    ? `Masa terk edildi (${round.entryBet} TL ceza)`
-                    : 'El bitti! Yeni el başlatabilirsiniz.'}
-                </div>
-              )}
+          {/* Slim non-overlapping bar when a finished round's Result Modal is minimized */}
+          {round && round.status !== 'active' && resultMinimized && (
+            <div
+              data-testid="okey-minimized-bar"
+              className="relative z-20 px-2 py-1 bg-[#18030a]/95 border-t border-[#d49a47]/65 flex items-center justify-between gap-2 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setResultMinimized(false)}
+                className="flex items-center gap-1 text-[10px] sm:text-xs font-black text-[#fde047] cursor-pointer truncate"
+              >
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {round.status === 'won' ? 'KAZANDINIZ' : 'KAYBETTİNİZ'} · Sonucu Göster
+                </span>
+              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void startRound()}
+                  className="px-2.5 py-1 rounded-md bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-[10px] sm:text-xs cursor-pointer"
+                >
+                  Yeni El Başlat
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="px-2 py-1 rounded-md bg-white/10 border border-white/20 text-white font-bold text-[10px] sm:text-xs cursor-pointer"
+                >
+                  Çık
+                </button>
+              </div>
+            </div>
+          )}
 
-              <div className="inline-flex rounded-md bg-black/45 p-0.5 border border-white/10">
+          {/* Compact Pre-Round Setup Bar (ONLY before first game is started!) */}
+          {!round && (
+            <div className="relative z-20 m-1 sm:m-2 [@media(max-height:480px)]:m-1 p-1.5 [@media(max-height:480px)]:p-1 sm:p-2 rounded-lg bg-[#19040b]/94 border border-[#d49a47]/65 flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 shadow-xl shrink-0">
+              <div className="inline-flex rounded-md bg-black/45 p-0.5 border border-white/10 shrink-0">
                 <button
                   type="button"
                   onClick={() => setMode('katlamasiz')}
-                  className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] font-bold cursor-pointer ${
                     mode === 'katlamasiz'
                       ? 'bg-[#7c1d34] text-[#fef08a]'
                       : 'text-[#e3c7ce]'
@@ -1284,7 +1482,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setMode('katlamali')}
-                  className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                  className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] font-bold cursor-pointer ${
                     mode === 'katlamali'
                       ? 'bg-[#7c1d34] text-[#fef08a]'
                       : 'text-[#e3c7ce]'
@@ -1294,13 +1492,13 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 </button>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                 {OKEY_ENTRY_BETS.map((bet) => (
                   <button
                     key={bet}
                     type="button"
                     onClick={() => setEntryBet(bet)}
-                    className={`px-1.5 sm:px-2 py-1 rounded text-[10px] font-mono-num font-bold border cursor-pointer tabular-nums ${
+                    className={`px-1 sm:px-2 py-0.5 sm:py-1 rounded text-[9px] sm:text-[10px] font-mono-num font-bold border cursor-pointer tabular-nums ${
                       entryBet === bet
                         ? 'bg-[#f5c542] text-[#1c0c02] border-[#fef08a]'
                         : 'bg-black/40 text-[#f5d08a] border-[#d49a47]/35 hover:border-[#f5c542]'
@@ -1315,7 +1513,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => void startRound()}
-                className="px-3 sm:px-4 py-1 rounded-md bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-[11px] sm:text-xs shadow cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                className="px-2.5 sm:px-4 py-0.5 sm:py-1 rounded-md bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#1c0c02] font-black text-[10px] sm:text-xs shadow cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
               >
                 {user ? (busy ? 'Açılıyor...' : 'Oyna') : 'Giriş Yap & Oyna'}
               </button>
@@ -1330,27 +1528,44 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           )}
         </section>
 
-        {/* RIGHT COLUMN: Top-right discard + Right BOT + Bottom-right discard */}
-        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[114px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
-          <div className="hidden [@media(min-height:481px)]:block opacity-90">
-            <IvoryTile tile={PREVIEW_RIGHT_DISCARD} size="slot" asDiv />
+        {/* RIGHT COLUMN: Real Top-right discard + Right BOT + Bottom-right player discard */}
+        <div className="hidden sm:flex flex-col items-center justify-center gap-1 sm:gap-1.5 [@media(min-height:520px)]:justify-between w-[108px] lg:w-[144px] shrink-0 py-0.5 overflow-hidden">
+          <div className="hidden [@media(min-height:481px)]:flex flex-col items-center opacity-90">
+            {rightCornerDiscard ? (
+              <IvoryTile tile={rightCornerDiscard} size="slot" asDiv />
+            ) : (
+              <div className="w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed border-[#d49a47]/35 bg-black/20" />
+            )}
           </div>
 
           {renderOpponentCard(rightOpp, rightName, 'derya', rightChips, true)}
 
           <button
             type="button"
+            disabled={!isPlayerTurnToDiscard || busy}
             onClick={() => void handleDiscard()}
             title="Seçili Taşı Yere At"
             aria-label="Yere At"
-            className="flex flex-col items-center gap-1 cursor-pointer shrink-0"
+            className="flex flex-col items-center gap-1 cursor-pointer shrink-0 disabled:opacity-60"
           >
-            <IvoryTile
-              tile={PREVIEW_PLAYER_DISCARD}
-              size="slot"
-              asDiv
-              glow={isPlayerTurnToDiscard ? 'gold' : 'none'}
-            />
+            {playerCornerDiscard ? (
+              <IvoryTile
+                tile={playerCornerDiscard}
+                size="slot"
+                asDiv
+                glow={isPlayerTurnToDiscard ? 'gold' : 'none'}
+              />
+            ) : (
+              <div
+                className={`w-[28px] h-[36px] lg:w-[44px] lg:h-[60px] rounded-[6px] border border-dashed flex items-center justify-center text-[8px] font-bold ${
+                  isPlayerTurnToDiscard
+                    ? 'border-[#facc15] bg-[#facc15]/10 text-[#fef08a]'
+                    : 'border-[#d49a47]/35 bg-black/25 text-[#f5d08a]/60'
+                }`}
+              >
+                At
+              </div>
+            )}
             <span className="text-[8px] font-bold text-[#f5d08a]/90 tracking-wide leading-none">
               {isPlayerTurnToDiscard ? 'Yere At' : 'Atılan'}
             </span>
@@ -1394,10 +1609,33 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             <WoodMedallion
               kind="cift"
               direction="up"
-              disabled={!round || round.status !== 'active' || busy}
+              disabled={!round || round.status !== 'active' || busy || round.phase !== 'discard'}
               onClick={() => void handleOpenMelds('cift')}
               title="Çift Aç"
             />
+            <button
+              type="button"
+              disabled={!round || round.status !== 'active'}
+              onClick={() => {
+                setMultiSelectMode((v) => {
+                  const next = !v;
+                  if (!next) setMultiSelectIds([]);
+                  return next;
+                });
+              }}
+              title="Çoklu Taş Seç (Seri veya Çift açmak için birden fazla taş seç)"
+              aria-label="Çoklu Taş Seç"
+              className={`h-[32px] sm:h-[38px] px-1.5 rounded-md border flex items-center gap-1 text-[9px] font-bold cursor-pointer disabled:opacity-45 shrink-0 ${
+                multiSelectMode
+                  ? 'bg-[#facc15] text-[#1c0c02] border-[#fef08a]'
+                  : 'bg-[#2c0812]/90 text-[#f5d08a] border-[#d49a47]/45 hover:border-[#facc15]'
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">
+                {multiSelectIds.length > 0 ? `${multiSelectIds.length}` : 'Seç'}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -1422,7 +1660,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           </div>
         </div>
 
-        {/* İŞLE + Gösterge + Deste (Taş Çek) + Yere At */}
+        {/* İŞLE + Gösterge + Okey Bilgisi + Deste (Taş Çek) + Yere At */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <div className="flex items-center gap-1">
             <span className="px-1.5 py-1 rounded-r-md bg-gradient-to-r from-[#2c0812] to-[#5e1529] border border-[#d49a47]/55 text-[9px] sm:text-[10px] font-black tracking-wider text-[#fef08a]">
@@ -1430,7 +1668,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             </span>
             <button
               type="button"
-              disabled={!round || round.status !== 'active' || !selectedId || busy}
+              disabled={!round || round.status !== 'active' || !selectedId || busy || round.phase !== 'discard'}
               onClick={() => void handleLayoff()}
               title="Taş İşle"
               aria-label="Taş İşle"
@@ -1440,18 +1678,25 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             </button>
           </div>
 
-          {/* Gösterge */}
-          <div className="flex flex-col items-center" title={`Gösterge: ${colorNameTr(indicatorTile.color)} ${indicatorTile.value}`}>
+          {/* Gösterge + Clear Okey Badge */}
+          <div
+            className="relative flex flex-col items-center shrink-0 pb-1.5"
+            title={`Gösterge: ${colorNameTr(indicatorTile.color)} ${indicatorTile.value} · Okey: ${colorNameTr(activeOkeyRef.color)} ${activeOkeyRef.value}`}
+          >
             <IvoryTile tile={indicatorTile} size="slot" asDiv />
+            <span className="absolute bottom-0 left-1/2 -translate-x-1/2 px-1 py-[1px] rounded bg-[#1b050b]/95 border border-[#d49a47]/65 text-[7px] font-black text-[#fde047] leading-none tabular-nums whitespace-nowrap shadow">
+              Okey:{activeOkeyRef.value}
+            </span>
           </div>
 
           {/* Taş Çek (Draw Deck Stack) */}
           <button
             type="button"
+            disabled={!round || round.status !== 'active' || busy}
             onClick={() => void handleDraw('deck')}
             title="Desteden Taş Çek"
             aria-label="Taş Çek"
-            className={`relative w-[34px] h-[42px] sm:w-[40px] sm:h-[48px] rounded-[6px] flex flex-col items-center justify-center font-black cursor-pointer transition hover:-translate-y-0.5 ${
+            className={`relative w-[34px] h-[42px] sm:w-[40px] sm:h-[48px] rounded-[6px] flex flex-col items-center justify-center font-black cursor-pointer transition hover:-translate-y-0.5 disabled:opacity-55 ${
               isPlayerTurnToDraw
                 ? 'ring-2 ring-emerald-400 shadow-[0_0_16px_rgba(52,211,153,0.75)]'
                 : 'shadow-[0_3px_0_#b69d78,0_5px_10px_rgba(0,0,0,0.45)]'
@@ -1470,14 +1715,15 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
           {/* Compact Yere At & Mobile Yandan Al buttons */}
           <button
             type="button"
+            disabled={!round || round.status !== 'active' || busy || !pickupDiscardTile || round.phase !== 'draw'}
             onClick={() => void handleDraw('discard')}
-            className="sm:hidden h-[36px] px-2 rounded-md bg-emerald-700/80 border border-emerald-400/70 text-[9px] font-black text-white cursor-pointer"
+            className="sm:hidden h-[36px] px-2 rounded-md bg-emerald-700/85 border border-emerald-400/70 disabled:opacity-45 text-[9px] font-black text-white cursor-pointer"
           >
             Yandan Al
           </button>
           <button
             type="button"
-            disabled={!round || round.status !== 'active' || busy}
+            disabled={!round || round.status !== 'active' || busy || round.phase !== 'discard'}
             onClick={() => void handleDiscard()}
             title="Seçili Taşı Yere At"
             className="h-[36px] sm:h-[42px] px-2 sm:px-2.5 rounded-md bg-[#4a0e1d]/95 border border-[#f5c542]/65 hover:bg-[#661428] disabled:opacity-45 text-[9px] sm:text-[10px] font-black text-[#fef08a] flex items-center gap-1 cursor-pointer"
@@ -1491,6 +1737,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
       {/* ==================== WIDE 2-ROW VARNISHED WALNUT WOODEN ISTAKA ==================== */}
       <footer
         aria-label="Oyuncu Istakası"
+        data-testid="okey-rack"
         className="relative z-20 w-full shrink-0 border-t-[3px] border-[#d49a47]/80 shadow-[0_-8px_28px_rgba(0,0,0,0.65)]"
         style={{
           background:
@@ -1508,18 +1755,34 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
         </div>
 
         {/* 2 Horizontal Tile Ledges */}
-        <div className="px-2 sm:px-6 py-1 [@media(min-height:481px)]:sm:py-2 flex flex-col gap-1 [@media(min-height:481px)]:sm:gap-2 overflow-x-auto no-scrollbar">
+        <div className="px-1.5 min-[390px]:px-2 sm:px-6 py-1 [@media(min-height:481px)]:sm:py-2 flex flex-col gap-1 [@media(min-height:481px)]:sm:gap-2 overflow-x-auto no-scrollbar">
           {/* Upper Row */}
-          <div className="flex items-end justify-center gap-[3px] sm:gap-[5px] min-h-[44px] [@media(max-height:480px)]:min-h-[44px] sm:min-h-[54px] md:min-h-[64px] lg:min-h-[76px] pb-1 border-b-[3px] border-[#3b1c06]/70 shadow-[0_2px_0_rgba(255,214,153,0.18)]">
+          <div className="flex items-end justify-center gap-[2px] min-[430px]:gap-[3px] sm:gap-[5px] min-h-[44px] min-[390px]:min-h-[48px] [@media(max-height:480px)]:min-h-[48px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-1 border-b-[3px] border-[#3b1c06]/70 shadow-[0_2px_0_rgba(255,214,153,0.18)]">
             {rowSplit.top.map((tile) => renderTileButton(tile))}
           </div>
 
           {/* Lower Row */}
-          <div className="flex items-end justify-center gap-[3px] sm:gap-[5px] min-h-[44px] [@media(max-height:480px)]:min-h-[44px] sm:min-h-[54px] md:min-h-[64px] lg:min-h-[76px] pb-0.5 [@media(min-height:481px)]:pb-1">
+          <div className="flex items-end justify-center gap-[2px] min-[430px]:gap-[3px] sm:gap-[5px] min-h-[44px] min-[390px]:min-h-[48px] [@media(max-height:480px)]:min-h-[48px] sm:min-h-[54px] md:min-h-[66px] lg:min-h-[76px] pb-0.5 [@media(min-height:481px)]:pb-1">
             {rowSplit.bottom.map((tile) => renderTileButton(tile))}
           </div>
         </div>
       </footer>
+
+      {/* ==================== RESULT SUMMARY MODAL (SEPARATE, SCROLLABLE, MINIMIZABLE) ==================== */}
+      {round && round.status !== 'active' && !resultMinimized && (
+        <OkeyResultModal
+          round={round}
+          playerName={user?.username ?? 'Sen'}
+          mode={mode}
+          entryBet={entryBet}
+          busy={busy}
+          onModeChange={setMode}
+          onBetChange={setEntryBet}
+          onNewRound={() => void startRound()}
+          onLeaveTable={onBack}
+          onMinimize={() => setResultMinimized(true)}
+        />
+      )}
 
       {/* ==================== MODALS (BURGUNDY & GOLD THEME) ==================== */}
 
@@ -1673,7 +1936,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
             <div className="p-3 rounded-xl bg-amber-500/12 border border-amber-400/40 text-[#fef3c7] space-y-1">
               <div className="font-bold text-[#fde047]">101 Okey Otomatik Rakipler Hakkında Şeffaf Bilgilendirme</div>
               <p className="text-[#f5e7c1] leading-relaxed">
-                Bu masadaki diğer 3 koltuk, gerçek 101 Okey kurallarıyla çalışan otomatik (yapay zekâ / bot) rakiplerdir. Her oyunda gerçek üye hesaplarıyla çakışmayan doğal Türkçe isimler atanır; farklı oyun tarzlarıyla (seri odaklı, çift odaklı, savunma odaklı) 10–15 saniye aralığında düşünerek oynarlar. Tüm hamleler ve taş dağıtımı sunucu tarafında doğrulanır.
+                Bu masadaki diğer 3 koltuk, gerçek 101 Okey kurallarıyla çalışan otomatik (yapay zekâ / bot) rakiplerdir. Her oyunda gerçek üye hesaplarıyla çakışmayan doğal Türkçe isimler atanır; farklı oyun tarzlarıyla (seri odaklı, çift odaklı, savunma odaklı) sizi bekletmeden hızlı (1–4 sn) düşünerek oynarlar. Tüm hamleler ve taş dağıtımı sunucu tarafında doğrulanır.
               </p>
             </div>
             {round && (
@@ -1743,7 +2006,7 @@ export const Okey101GameView: React.FC<Okey101GameViewProps> = ({
               </div>
             )}
             <p className="text-[10px] text-[#e5c7cf]/80">
-              Otomatik masa rakibi · 10–15 sn düşünme süresiyle gerçek 101 Okey kurallarına göre oynar. Ayrıntılar Adil Oyun bilgisindedir.
+              Otomatik masa rakibi · Hızlı (1–4 sn) düşünme ve bekleme yapmadan gerçek 101 Okey kurallarına göre oynar. Ayrıntılar Adil Oyun bilgisindedir.
             </p>
           </div>
         </div>

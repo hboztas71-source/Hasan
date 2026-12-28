@@ -6,11 +6,13 @@ import {
   type OkeyBotTurnSummary,
   type OkeyChatEntry,
   type OkeyColor,
+  type OkeyFinishReason,
   type OkeyMeld,
   type OkeyMode,
   type OkeyOpponentPublic,
   type OkeyRoundPublicState,
   type OkeySeatId,
+  type OkeyStandingEntry,
   type OkeyTile,
   type OkeyTurboStar,
 } from '../src/shared/types.ts';
@@ -19,8 +21,8 @@ export type OkeyRealColor = Exclude<OkeyColor, 'joker'>;
 
 export const OKEY_COLORS: readonly OkeyRealColor[] = ['red', 'blue', 'black', 'yellow'];
 export { OKEY_ENTRY_BETS, OKEY_TURBO_TABLES };
-export const BOT_THINK_MIN_SEC = 10;
-export const BOT_THINK_MAX_SEC = 15;
+export const BOT_THINK_MIN_SEC = 1;
+export const BOT_THINK_MAX_SEC = 4;
 
 export interface BotProfileCandidate {
   name: string;
@@ -43,6 +45,11 @@ export const TURKISH_BOT_NAME_POOL: readonly BotProfileCandidate[] = [
   { name: 'Deniz', avatarKey: 'derya' },
   { name: 'Kaan', avatarKey: 'emre' },
   { name: 'Ece', avatarKey: 'gamze' },
+  { name: 'Kerem', avatarKey: 'emre' },
+  { name: 'Aslı', avatarKey: 'gamze' },
+  { name: 'Oğuz', avatarKey: 'emre' },
+  { name: 'İrem', avatarKey: 'derya' },
+  { name: 'Hakan', avatarKey: 'emre' },
 ];
 
 const BOT_STYLES: readonly OkeyBotPlayStyle[] = ['seri_master', 'pair_hunter', 'tactical_defender'];
@@ -74,7 +81,9 @@ export interface OkeyRoundInternal {
   gosterge: OkeyTile;
   okeyRef: { color: OkeyRealColor; value: number };
   discardPile: OkeyTile[];
+  lastDiscards?: Partial<Record<OkeySeatId, OkeyTile | null>>;
   hand: OkeyTile[];
+  playerName?: string;
   playerOpenedType: 'none' | 'seri' | 'cift';
   playerOpenedPoints: number;
   playerMelds: OkeyMeld[];
@@ -83,6 +92,9 @@ export interface OkeyRoundInternal {
   lastBotTurns: OkeyBotTurnSummary[];
   statusMessage: string;
   winnerSeat?: OkeySeatId;
+  winnerName?: string;
+  finishReason?: OkeyFinishReason;
+  finalStandings?: OkeyStandingEntry[];
   payout?: number;
   withdrawableAdded?: number;
   usedFromWithdrawable?: number;
@@ -346,7 +358,83 @@ export function detectBestMelds(
     }
   }
 
+  // Wraparound 12-13-1 runs (same color)
+  for (const color of OKEY_COLORS) {
+    const twelve = hand.find((t) => {
+      if (used.has(t.id)) return false;
+      const r = resolveOkeyTile(t, okeyRef);
+      return !r.isWild && r.color === color && r.value === 12;
+    });
+    const thirteen = hand.find((t) => {
+      if (used.has(t.id)) return false;
+      const r = resolveOkeyTile(t, okeyRef);
+      return !r.isWild && r.color === color && r.value === 13;
+    });
+    const one = hand.find((t) => {
+      if (used.has(t.id)) return false;
+      const r = resolveOkeyTile(t, okeyRef);
+      return !r.isWild && r.color === color && r.value === 1;
+    });
+    if (twelve && thirteen && one) {
+      const picked = [twelve, thirteen, one];
+      const check = validateSeriMeld(picked, okeyRef);
+      if (check.valid) {
+        picked.forEach((t) => used.add(t.id));
+        melds.push({ id: makeId('m'), ownerSeat, kind: 'seri', tiles: picked, points: check.points });
+      }
+    }
+  }
+
   const jokers = hand.filter((t) => !used.has(t.id) && resolveOkeyTile(t, okeyRef).isWild);
+
+  // Use wild jokers to complete 1-gap or adjacent 2-tile runs of same color (high value first)
+  if (jokers.length > 0) {
+    for (const color of OKEY_COLORS) {
+      if (jokers.length === 0) break;
+      const avail = hand
+        .filter((t) => {
+          if (used.has(t.id)) return false;
+          const r = resolveOkeyTile(t, okeyRef);
+          return !r.isWild && r.color === color;
+        })
+        .sort((a, b) => resolveOkeyTile(b, okeyRef).value - resolveOkeyTile(a, okeyRef).value);
+
+      const seenVals = new Map<number, OkeyTile>();
+      for (const t of avail) {
+        const v = resolveOkeyTile(t, okeyRef).value;
+        if (!seenVals.has(v)) seenVals.set(v, t);
+      }
+
+      const sortedVals = [...seenVals.keys()].sort((a, b) => b - a);
+      for (const v of sortedVals) {
+        if (jokers.length === 0) break;
+        const a = seenVals.get(v);
+        if (!a || used.has(a.id)) continue;
+        // Prefer 1-gap (v, v-2) then consecutive (v, v-1)
+        const bGap = seenVals.get(v - 2);
+        const bAdj = seenVals.get(v - 1);
+        const partner =
+          bGap && !used.has(bGap.id)
+            ? bGap
+            : bAdj && !used.has(bAdj.id)
+            ? bAdj
+            : undefined;
+        if (partner) {
+          const j = jokers.shift()!;
+          const picked = bGap && partner === bGap ? [partner, j, a] : [partner, a, j];
+          const check = validateSeriMeld(picked, okeyRef);
+          if (check.valid) {
+            picked.forEach((t) => used.add(t.id));
+            melds.push({ id: makeId('m'), ownerSeat, kind: 'seri', tiles: picked, points: check.points });
+          } else {
+            jokers.unshift(j);
+          }
+        }
+      }
+    }
+  }
+
+  // Remaining wild jokers can complete 2-tile same-value sets
   if (jokers.length > 0) {
     for (let v = 13; v >= 1 && jokers.length > 0; v -= 1) {
       const byColor = new Map<OkeyRealColor, OkeyTile>();
@@ -364,6 +452,8 @@ export function detectBestMelds(
         if (check.valid) {
           picked.forEach((t) => used.add(t.id));
           melds.push({ id: makeId('m'), ownerSeat, kind: 'seri', tiles: picked, points: check.points });
+        } else {
+          jokers.unshift(j);
         }
       }
     }
@@ -464,6 +554,7 @@ export interface CreateOkeyOptions {
   turboStars?: OkeyTurboStar | null;
   idempotencyKey?: string;
   excludeNames?: string[];
+  playerName?: string;
 }
 
 export function createOkeyRound(
@@ -602,7 +693,9 @@ export function createOkeyRound(
     gosterge,
     okeyRef,
     discardPile: [],
+    lastDiscards: { player: null, right: null, top: null, left: null },
     hand: playerHand,
+    playerName: options.playerName,
     playerOpenedType: 'none',
     playerOpenedPoints: 0,
     playerMelds: [],
@@ -638,6 +731,10 @@ export function drawOkeyTile(
       return { ok: false, error: 'Yandan alınacak taş yok.' };
     }
     tile = round.discardPile.pop();
+    if (round.lastDiscards) {
+      const topAfter = round.discardPile[round.discardPile.length - 1] ?? null;
+      round.lastDiscards.left = topAfter;
+    }
     round.statusMessage = 'Yandan atılan taşı aldın! Seri/Çift aç, taş işle veya bir taş at.';
   } else {
     if (round.deck.length === 0) {
@@ -661,6 +758,9 @@ export function openOkeyMelds(
   selectedTileIds?: string[]
 ): { ok: true; addedMelds: OkeyMeld[]; totalPoints: number } | { ok: false; error: string } {
   if (round.status !== 'active') return { ok: false, error: 'Bu el tamamlandı.' };
+  if (round.phase !== 'discard') {
+    return { ok: false, error: 'El açmadan önce desteden veya yandan taş çekmelisin.' };
+  }
 
   if (round.playerOpenedType !== 'none' && round.playerOpenedType !== kind) {
     return {
@@ -746,10 +846,7 @@ export function openOkeyMelds(
   round.updatedAt = new Date().toISOString();
 
   if (round.hand.length === 0) {
-    round.status = 'won';
-    round.winnerSeat = 'player';
-    round.payout = round.firstPlacePrize;
-    round.statusMessage = `Tebrikler! Elindeki tüm taşları bitirdin ve ${round.firstPlacePrize.toLocaleString('tr-TR')} TL kazandın!`;
+    finalizeRoundFinish(round, 'player', 'normal');
   }
 
   return { ok: true, addedMelds: candidateMelds, totalPoints: combinedPoints };
@@ -764,6 +861,9 @@ export function layOffOkeyTile(
   targetMeldId?: string
 ): { ok: true; meld: OkeyMeld; tile: OkeyTile } | { ok: false; error: string } {
   if (round.status !== 'active') return { ok: false, error: 'Bu el tamamlandı.' };
+  if (round.phase !== 'discard') {
+    return { ok: false, error: 'Taş işlemeden önce desteden veya yandan taş çekmelisin.' };
+  }
   if (round.playerOpenedType === 'none') {
     return { ok: false, error: 'Taş işlemek için önce kendi elini (Seri veya Çift) açmalısın.' };
   }
@@ -786,10 +886,7 @@ export function layOffOkeyTile(
       round.updatedAt = new Date().toISOString();
 
       if (round.hand.length === 0) {
-        round.status = 'won';
-        round.winnerSeat = 'player';
-        round.payout = round.firstPlacePrize;
-        round.statusMessage = `Tebrikler! Taş işleyip bitirdin ve ${round.firstPlacePrize.toLocaleString('tr-TR')} TL kazandın!`;
+        finalizeRoundFinish(round, 'player', 'normal');
       }
       return { ok: true, meld, tile };
     }
@@ -954,37 +1051,129 @@ function pickSmartBotDiscardIndex(
   return candidates[0].idx;
 }
 
-function settleDeckEmpty(round: OkeyRoundInternal): void {
-  const ranked: Array<{ seat: OkeySeatId; penalty: number }> = [
+export function computeStandingsForRound(
+  round: OkeyRoundInternal,
+  winnerSeat: OkeySeatId,
+  finishReason: OkeyFinishReason
+): OkeyStandingEntry[] {
+  const playerName = round.playerName || 'Sen';
+  const mult = finishReason === 'okey_finish' ? 2 : 1;
+
+  const rawRows: Array<Omit<OkeyStandingEntry, 'rank' | 'prize'>> = [
     {
-      seat: 'player' as OkeySeatId,
-      penalty: calculateHandPenalty(round.hand, round.okeyRef) - round.playerOpenedPoints * 0.4,
+      seatId: 'player',
+      name: playerName,
+      isBot: false,
+      isWinner: winnerSeat === 'player',
+      openedType: round.playerOpenedType,
+      openedPoints: round.playerOpenedPoints,
+      remainingTiles: round.hand.length,
+      handPenalty: calculateHandPenalty(round.hand, round.okeyRef),
+      totalPenalty: 0,
     },
     ...round.opponents.map((opp) => ({
-      seat: opp.id as OkeySeatId,
-      penalty: calculateHandPenalty(opp.hand, round.okeyRef) - opp.openedPoints * 0.4,
+      seatId: opp.id as OkeySeatId,
+      name: opp.name,
+      isBot: true,
+      isWinner: winnerSeat === opp.id,
+      openedType: opp.openedType,
+      openedPoints: opp.openedPoints,
+      remainingTiles: opp.hand.length,
+      handPenalty: calculateHandPenalty(opp.hand, round.okeyRef),
+      totalPenalty: 0,
     })),
-  ].sort((a, b) => a.penalty - b.penalty);
+  ];
 
-  const first = ranked[0];
-  const second = ranked[1];
-  round.winnerSeat = first.seat;
+  for (const row of rawRows) {
+    if (finishReason === 'deck_empty') {
+      row.totalPenalty = row.handPenalty;
+      row.note =
+        row.openedType === 'none'
+          ? 'Açmadı (kalan taş toplamı)'
+          : row.openedType === 'cift'
+          ? 'Çift açtı (kalan taş)'
+          : 'Seri açtı (kalan taş)';
+    } else if (finishReason === 'abandoned') {
+      row.totalPenalty = row.seatId === 'player' ? 202 : 0;
+      row.note = row.seatId === 'player' ? 'Erken ayrılma cezası' : undefined;
+    } else if (row.isWinner) {
+      row.totalPenalty = 0;
+      row.note = finishReason === 'okey_finish' ? 'Okey atarak bitirdi!' : 'Elini bitirdi!';
+    } else if (row.openedType === 'none') {
+      row.totalPenalty = 202 * mult;
+      row.note = mult === 2 ? 'Açmadı · Okey cezası ×2' : 'El açmadı (202)';
+    } else if (row.openedType === 'cift') {
+      row.totalPenalty = row.handPenalty * 2 * mult;
+      row.note = mult === 2 ? 'Çift ×2 · Okey ×2' : 'Çift açtı (kalan ×2)';
+    } else {
+      row.totalPenalty = row.handPenalty * mult;
+      row.note = mult === 2 ? 'Seri · Okey ×2' : 'Seri açtı (kalan taş)';
+    }
+  }
 
-  if (first.seat === 'player') {
+  rawRows.sort((a, b) => {
+    if (finishReason === 'deck_empty') {
+      if (a.totalPenalty !== b.totalPenalty) return a.totalPenalty - b.totalPenalty;
+      return b.openedPoints - a.openedPoints;
+    }
+    if (a.isWinner !== b.isWinner) return a.isWinner ? -1 : 1;
+    return a.totalPenalty - b.totalPenalty;
+  });
+
+  return rawRows.map((row, index) => {
+    const rank = index + 1;
+    const prize =
+      rank === 1
+        ? round.firstPlacePrize
+        : rank === 2 && round.secondPlacePrize > 0
+        ? round.secondPlacePrize
+        : 0;
+    return { ...row, rank, isWinner: rank === 1, prize };
+  });
+}
+
+function finalizeRoundFinish(
+  round: OkeyRoundInternal,
+  winnerSeat: OkeySeatId,
+  finishReason: OkeyFinishReason
+): void {
+  const standings = computeStandingsForRound(round, winnerSeat, finishReason);
+  const actualWinner = standings[0];
+  const second = standings[1];
+  const playerRow = standings.find((s) => s.seatId === 'player');
+
+  round.winnerSeat = actualWinner.seatId;
+  round.winnerName = actualWinner.name;
+  round.finishReason = finishReason;
+  round.finalStandings = standings;
+
+  if (actualWinner.seatId === 'player') {
     round.status = 'won';
     round.payout = round.firstPlacePrize;
-    round.statusMessage = `Deste bitti! 1. oldun ve ${round.firstPlacePrize.toLocaleString('tr-TR')} TL kazandın!`;
-  } else if (second?.seat === 'player' && round.secondPlacePrize > 0) {
+    round.statusMessage =
+      finishReason === 'okey_finish'
+        ? `Okey atarak kazandınız! +${round.firstPlacePrize.toLocaleString('tr-TR')} TL`
+        : finishReason === 'deck_empty'
+        ? `Deste bitti! En az ceza puanıyla (${playerRow?.totalPenalty ?? 0}) 1. oldunuz (+${round.firstPlacePrize.toLocaleString('tr-TR')} TL).`
+        : `Tebrikler! Elini bitirdiniz ve +${round.firstPlacePrize.toLocaleString('tr-TR')} TL kazandınız!`;
+  } else if (second?.seatId === 'player' && round.secondPlacePrize > 0) {
     round.status = 'won';
     round.payout = round.secondPlacePrize;
-    round.statusMessage = `Deste bitti! 2. oldun ve ${round.secondPlacePrize.toLocaleString('tr-TR')} TL Turbo ödülü kazandın!`;
+    round.statusMessage = `2. oldunuz! ${round.secondPlacePrize.toLocaleString('tr-TR')} TL Turbo ödülü kazandınız.`;
   } else {
-    const winner = round.opponents.find((o) => o.id === first.seat);
     round.status = 'lost';
     round.payout = 0;
-    round.statusMessage = `Deste bitti. Masayı ${winner?.name ?? 'Bot'} kazandı.`;
+    round.statusMessage =
+      finishReason === 'deck_empty'
+        ? `Deste bitti. En düşük ceza puanıyla ${actualWinner.name} kazandı.`
+        : `${actualWinner.name} elini bitirdi ve masayı kazandı.`;
   }
   round.updatedAt = new Date().toISOString();
+}
+
+function settleDeckEmpty(round: OkeyRoundInternal): void {
+  const preview = computeStandingsForRound(round, 'player', 'deck_empty');
+  finalizeRoundFinish(round, preview[0].seatId, 'deck_empty');
 }
 
 export function discardOkeyTile(
@@ -1002,13 +1191,13 @@ export function discardOkeyTile(
 
   const [discarded] = round.hand.splice(idx, 1);
   round.discardPile.push(discarded);
+  if (!round.lastDiscards) round.lastDiscards = {};
+  round.lastDiscards.player = discarded;
   round.updatedAt = new Date().toISOString();
 
   if (round.hand.length === 0) {
-    round.status = 'won';
-    round.winnerSeat = 'player';
-    round.payout = round.firstPlacePrize;
-    round.statusMessage = `Tebrikler! Son taşı attın ve ${round.firstPlacePrize.toLocaleString('tr-TR')} TL kazandın!`;
+    const isOkeyFinish = resolveOkeyTile(discarded, round.okeyRef).isWild;
+    finalizeRoundFinish(round, 'player', isOkeyFinish ? 'okey_finish' : 'normal');
     return { ok: true };
   }
 
@@ -1028,10 +1217,15 @@ export function discardOkeyTile(
       const taken = round.discardPile.pop()!;
       opp.hand.push(taken);
       tookDiscard = true;
+      if (round.lastDiscards) {
+        const prevSeat: OkeySeatId =
+          seatId === 'right' ? 'player' : seatId === 'top' ? 'right' : 'top';
+        round.lastDiscards[prevSeat] = null;
+      }
     } else {
       if (round.deck.length === 0) {
-        settleDeckEmpty(round);
         round.lastBotTurns = botTurns;
+        settleDeckEmpty(round);
         return { ok: true };
       }
       opp.hand.push(round.deck.pop()!);
@@ -1100,6 +1294,8 @@ export function discardOkeyTile(
     const dropIdx = pickSmartBotDiscardIndex(opp, round, rng);
     const [oppDrop] = opp.hand.splice(dropIdx, 1);
     round.discardPile.push(oppDrop);
+    if (!round.lastDiscards) round.lastDiscards = {};
+    round.lastDiscards[opp.id] = oppDrop;
     opp.tileCount = opp.hand.length;
 
     const parts: string[] = [tookDiscard ? 'Yandan taş aldı' : 'Desteden çekti'];
@@ -1135,12 +1331,9 @@ export function discardOkeyTile(
     }
 
     if (opp.hand.length === 0) {
-      round.status = 'lost';
-      round.winnerSeat = opp.id;
-      round.payout = 0;
-      round.statusMessage = `${opp.name} elini bitirdi ve masayı kazandı.`;
+      const isOkeyFinish = resolveOkeyTile(oppDrop, round.okeyRef).isWild;
       round.lastBotTurns = botTurns;
-      round.updatedAt = new Date().toISOString();
+      finalizeRoundFinish(round, opp.id, isOkeyFinish ? 'okey_finish' : 'normal');
       return { ok: true };
     }
   }
@@ -1162,7 +1355,10 @@ export function abandonOkeyRound(round: OkeyRoundInternal): { penaltyApplied: nu
   if (round.status !== 'active') return { penaltyApplied: 0 };
   round.status = 'abandoned';
   round.payout = 0;
-  round.winnerSeat = 'top';
+  round.winnerSeat = round.opponents[0]?.id ?? 'top';
+  round.winnerName = round.opponents[0]?.name ?? 'Masa';
+  round.finishReason = 'abandoned';
+  round.finalStandings = computeStandingsForRound(round, round.winnerSeat, 'abandoned');
   // Entry fee was already deducted at round start — we NEVER double-deduct or wipe remaining user balance!
   round.statusMessage = `Oyundan erken ayrıldın. Giriş ücreti (${round.entryBet.toLocaleString('tr-TR')} TL) ceza olarak yandı, kalan bakiyen korundu.`;
   round.updatedAt = new Date().toISOString();
@@ -1189,6 +1385,27 @@ export function addPlayerChat(
 }
 
 export function toOkeyPublicState(round: OkeyRoundInternal): OkeyRoundPublicState {
+  const winnerSeat = round.winnerSeat;
+  const derivedWinnerName =
+    round.winnerName ??
+    (winnerSeat === 'player'
+      ? round.playerName ?? 'Sen'
+      : round.opponents.find((o) => o.id === winnerSeat)?.name);
+  const derivedFinishReason: OkeyFinishReason | undefined =
+    round.finishReason ??
+    (round.status === 'abandoned'
+      ? 'abandoned'
+      : round.status !== 'active' && round.deck.length === 0
+      ? 'deck_empty'
+      : round.status !== 'active'
+      ? 'normal'
+      : undefined);
+  const derivedStandings =
+    round.finalStandings ??
+    (round.status !== 'active' && winnerSeat && derivedFinishReason
+      ? computeStandingsForRound(round, winnerSeat, derivedFinishReason)
+      : undefined);
+
   return {
     roundId: round.roundId,
     mode: round.mode,
@@ -1209,8 +1426,10 @@ export function toOkeyPublicState(round: OkeyRoundInternal): OkeyRoundPublicStat
     gosterge: round.gosterge,
     okeyRef: round.okeyRef,
     topDiscard: round.discardPile.length > 0 ? round.discardPile[round.discardPile.length - 1] : null,
+    lastDiscards: round.lastDiscards,
     discardHistoryCount: round.discardPile.length,
     hand: round.hand,
+    playerName: round.playerName,
     playerOpenedType: round.playerOpenedType,
     playerOpenedPoints: round.playerOpenedPoints,
     playerMelds: round.playerMelds,
@@ -1219,6 +1438,9 @@ export function toOkeyPublicState(round: OkeyRoundInternal): OkeyRoundPublicStat
     lastBotTurns: round.lastBotTurns,
     statusMessage: round.statusMessage,
     winnerSeat: round.winnerSeat,
+    winnerName: derivedWinnerName,
+    finishReason: derivedFinishReason,
+    finalStandings: derivedStandings,
     payout: round.payout,
     withdrawableAdded: round.withdrawableAdded,
     usedFromWithdrawable: round.usedFromWithdrawable,

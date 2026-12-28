@@ -532,4 +532,88 @@ BEGIN
   RAISE NOTICE 'PARÇA 7 OK: referral_rewards tablosu ve users davet alanları hazır.';
 END $$;
 
+-- =========================================================================
+-- PARÇA 8: Bildirimler, Destek Mesajları, Hata Kayıtları & Uyumluluk View'ları
+-- (Mevcut hiçbir tabloyu veya veriyi silmez / değiştirmez — tamamen güvenlidir)
+-- =========================================================================
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT REFERENCES users(id) ON DELETE CASCADE,
+  title       VARCHAR(140) NOT NULL,
+  body        TEXT NOT NULL,
+  category    VARCHAR(24) NOT NULL DEFAULT 'announcement' CHECK (category IN ('announcement', 'account', 'game', 'system')),
+  is_read     BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON notifications(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT REFERENCES users(id) ON DELETE SET NULL,
+  username    VARCHAR(32),
+  subject     VARCHAR(140) NOT NULL,
+  message     TEXT NOT NULL,
+  status      VARCHAR(16) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'answered', 'closed')),
+  admin_reply TEXT,
+  replied_by  TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_support_messages_status ON support_messages(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS system_error_logs (
+  id          TEXT PRIMARY KEY,
+  level       VARCHAR(16) NOT NULL DEFAULT 'error' CHECK (level IN ('warn', 'error', 'critical')),
+  source      VARCHAR(64) NOT NULL,
+  message     TEXT NOT NULL,
+  meta_json   JSONB,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_system_error_logs_created ON system_error_logs(created_at DESC);
+
+-- Mevcut tabloları çoğaltmadan istenen isimlerle uyumlu salt-okunur VIEW'lar
+CREATE OR REPLACE VIEW profiles AS
+  SELECT id, username, avatar_url, phone, phone_verified, role, status,
+         chips, withdrawable_balance, total_spins, total_won, biggest_win,
+         referral_code, referral_count, referral_earned_chips, created_at, last_active_at
+  FROM users;
+
+CREATE OR REPLACE VIEW games AS
+  SELECT game_id AS id, active, reason, updated_at
+  FROM game_statuses;
+
+CREATE OR REPLACE VIEW game_history AS
+  SELECT id, user_id, game_id, game_name, bet, total_win, net_delta, created_at
+  FROM spin_records;
+
+CREATE OR REPLACE VIEW wallet_transactions AS
+  SELECT id, user_id, tx_type AS type, amount, balance_after, description, created_at
+  FROM chip_transactions;
+
+CREATE OR REPLACE VIEW admin_logs AS
+  SELECT id, admin_id, admin_name, action, target_user_id, note, created_at
+  FROM admin_audit_logs;
+
+CREATE OR REPLACE VIEW withdrawal_requests AS
+  SELECT id, user_id, username, amount, method, status, account_info, note, created_at, updated_at
+  FROM withdrawals;
+
+DO $$
+BEGIN
+  IF to_regclass('public.notifications') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 8 HATASI: public.notifications tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.support_messages') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 8 HATASI: public.support_messages tablosu oluşturulamadı.';
+  END IF;
+  IF to_regclass('public.system_error_logs') IS NULL THEN
+    RAISE EXCEPTION 'PARÇA 8 HATASI: public.system_error_logs tablosu oluşturulamadı.';
+  END IF;
+  RAISE NOTICE 'PARÇA 8 OK: notifications, support_messages, system_error_logs ve uyumluluk view''ları hazır.';
+END $$;
+
 

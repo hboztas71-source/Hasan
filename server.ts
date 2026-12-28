@@ -629,6 +629,37 @@ app.get('/api/games/statuses', (_req, res) => {
   res.json({ gameStatuses: db.gameStatuses, settings: resolvePublicSettings(db.settings) });
 });
 
+const APP_BOOT_BUILD_ID =
+  process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12) ||
+  process.env.APP_BUILD_ID ||
+  `build-${Math.floor(Date.now() / 1000)}`;
+
+app.get('/api/app-version', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+
+  const rawMinCode = Number(process.env.MIN_NATIVE_ANDROID_VERSION_CODE);
+  const minNativeVersionCode =
+    Number.isFinite(rawMinCode) && rawMinCode > 0 ? Math.floor(rawMinCode) : null;
+  const rawClientCode = Number(req.query.versionCode);
+  const clientVersionCode =
+    Number.isFinite(rawClientCode) && rawClientCode > 0 ? Math.floor(rawClientCode) : null;
+
+  res.json({
+    version: process.env.npm_package_version || '1.0.0',
+    buildId: APP_BOOT_BUILD_ID,
+    webUpdateMode: 'webview_live',
+    minNativeVersionCode,
+    requiresNativeUpdate:
+      clientVersionCode !== null && minNativeVersionCode !== null
+        ? clientVersionCode < minNativeVersionCode
+        : false,
+    serverTime: new Date().toISOString(),
+  });
+});
+
 // -------------------- Auth Routes --------------------
 
 app.get('/api/auth/sms-status', (_req, res) => {
@@ -4233,7 +4264,7 @@ app.get('/api/games/fairness', (_req, res) => {
         gamesCount: 1,
         oddsSummary: '106 taş Fisher-Yates CSPRNG karıştırma · Her elde SHA-256 deste özeti (seedHash)',
         rtpRange: 'Havuz bazlı (4×–12× Turbo)',
-        rulesSummary: '22/21 dağıtım, gerçek seri/çift açma, yandan taş alma, taş işleme, 15–20 sn düşünen şeffaf Bot rakipler.',
+        rulesSummary: '22/21 dağıtım, gerçek seri/çift açma, yandan taş alma, taş işleme, akıllı ve hızlı (1–4 sn) şeffaf otomatik rakipler.',
       },
       {
         id: 'slots',
@@ -4336,6 +4367,7 @@ app.post('/api/okey/start', requireAuth, async (req: AuthedRequest, res) => {
       mode,
       turboStars,
       idempotencyKey,
+      playerName: user.username,
       excludeNames: db.users.map((u) => u.username),
     });
     round.usedFromWithdrawable = spent.fromWithdrawable;
@@ -6433,10 +6465,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders(res, filePath) {
+          const base = path.basename(filePath);
+          if (base === 'index.html' || base === 'sw.js' || base === 'manifest.webmanifest') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.sendFile(indexFile);
       } else {
         res.status(404).send('Build bulunamadı. Önce npm run build çalıştırın.');

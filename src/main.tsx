@@ -5,7 +5,23 @@ import {ErrorBoundary} from './components/ErrorBoundary.tsx';
 import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({immediate: true});
+  const updateSW = registerSW({
+    immediate: true,
+    onNeedRefresh() {
+      (window as Window & { __ROYALORA_SW_UPDATE__?: () => void }).__ROYALORA_SW_UPDATE__ = () => {
+        void updateSW(true);
+      };
+      window.dispatchEvent(new CustomEvent('royalora:sw-update-ready'));
+    },
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return;
+      window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          void registration.update().catch(() => undefined);
+        }
+      }, 10 * 60 * 1000);
+    },
+  });
 }
 
 declare global {

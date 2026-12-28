@@ -8,3 +8,5 @@ coverage/
 !.env.example
 /data/baronbet-db.json
 /data/baronbet-db.json.*.tmp
+.backups/
+.playwright-cli/

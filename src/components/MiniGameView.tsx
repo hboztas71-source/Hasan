@@ -174,18 +174,18 @@ export function MiniGameView({
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+      <main className="max-w-5xl mx-auto px-2.5 sm:px-6 pt-2 sm:pt-4 pb-20 sm:pb-8 space-y-2.5 sm:space-y-4">
         {/* Shared Hero Banner */}
-        <div className="rounded-2xl bg-gradient-to-r from-[#131731] via-[#1c163d] to-[#11152c] border border-white/10 p-3.5 sm:p-4 flex items-center gap-3.5">
+        <div className="rounded-2xl bg-gradient-to-r from-[#131731] via-[#1c163d] to-[#11152c] border border-white/10 p-2 sm:p-4 flex items-center gap-2.5 sm:gap-3.5">
           <img
             src={cover}
             alt={game.name}
-            className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-[#f5c542]/45 shadow-lg shrink-0"
+            className="w-11 h-11 sm:w-20 sm:h-20 rounded-xl sm:rounded-2xl object-cover border border-[#f5c542]/45 shadow-lg shrink-0"
           />
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-lg sm:text-xl font-bold text-white">{game.name}</h1>
-            <p className="text-xs sm:text-sm text-[#cbd5e1] mt-0.5">{game.tagline}</p>
-            <p className="text-[11px] text-[#94a3b8] mt-1 flex items-center gap-1.5">
+            <h1 className="font-display text-sm sm:text-xl font-bold text-white leading-tight truncate">{game.name}</h1>
+            <p className="text-[11px] sm:text-sm text-[#cbd5e1] mt-0.5 truncate">{game.tagline}</p>
+            <p className="hidden sm:flex text-[11px] text-[#94a3b8] mt-1 items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               Sanal oyun bakiyesi ile çalışır · Gerçek para riski içermez
             </p>
@@ -193,16 +193,16 @@ export function MiniGameView({
         </div>
 
         {/* Shared Bet Selector */}
-        <div className="rounded-2xl bg-[#0e1226] border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[#cbd5e1]">Oyun Tutarı (TL)</span>
-          <div className="flex flex-wrap gap-1.5">
+        <div className="rounded-2xl bg-[#0e1226] border border-white/10 px-2.5 py-2 sm:p-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <span className="text-[11px] sm:text-xs font-semibold text-[#cbd5e1]">Oyun Tutarı (TL)</span>
+          <div className="flex flex-wrap gap-1 sm:gap-1.5">
             {BET_PRESETS.map((preset) => (
               <button
                 key={preset}
                 type="button"
                 disabled={busy}
                 onClick={() => setBet(preset)}
-                className={`min-h-[36px] px-3 rounded-xl text-xs font-bold font-mono-num transition cursor-pointer ${
+                className={`min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold font-mono-num transition cursor-pointer ${
                   bet === preset
                     ? 'bg-gradient-to-r from-[#fde68a] to-[#d97706] text-[#171003]'
                     : 'bg-white/5 hover:bg-white/10 text-[#e2e8f0] border border-white/10'
@@ -801,18 +801,18 @@ function FruitPopPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl bg-[#0e1226] border border-white/10 p-4 space-y-4">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-[#cbd5e1]">
+    <div className="space-y-2.5 sm:space-y-4">
+      <div className="rounded-2xl bg-[#0e1226] border border-white/10 p-2.5 sm:p-4 space-y-2.5 sm:space-y-4">
+        <div className="flex items-center justify-between text-[11px] sm:text-xs gap-2">
+          <span className="text-[#cbd5e1] truncate">
             2 bomba gizli · Her doğru meyve çarpanı artırır
           </span>
-          <span className="font-mono-num font-bold text-[#fde68a]">
+          <span className="font-mono-num font-bold text-[#fde68a] shrink-0">
             {round ? `${round.currentMultiplier.toFixed(2)}×` : '1.00×'}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 max-w-xs mx-auto">
+        <div className="grid grid-cols-3 gap-2 sm:gap-2.5 max-w-[236px] sm:max-w-xs mx-auto">
           {Array.from({ length: 9 }).map((_, idx) => {
             const tile = round?.revealed[idx];
             const isBomb = tile === 'bomb';
@@ -822,7 +822,7 @@ function FruitPopPanel({
                 type="button"
                 disabled={!round || round.status !== 'active' || tile !== undefined || busy}
                 onClick={() => void handlePick(idx)}
-                className={`aspect-square rounded-2xl border-2 flex items-center justify-center transition-transform cursor-pointer ${
+                className={`aspect-square rounded-xl sm:rounded-2xl border-2 flex items-center justify-center transition-transform cursor-pointer ${
                   tile
                     ? isBomb
                       ? 'bg-rose-500/20 border-rose-500/60 scale-95'
@@ -830,17 +830,17 @@ function FruitPopPanel({
                     : 'bg-gradient-to-br from-[#1f2647] to-[#12162c] border-white/15 hover:border-[#f5c542]/60 active:scale-95'
                 }`}
               >
-                {tile ? <FruitIcon tile={tile} /> : <Gift className="w-7 h-7 text-[#fde68a]/65" />}
+                {tile ? <FruitIcon tile={tile} /> : <Gift className="w-6 h-6 sm:w-7 sm:h-7 text-[#fde68a]/65" />}
               </button>
             );
           })}
         </div>
 
-        <div className="flex flex-wrap gap-1.5 justify-center">
+        <div className="flex flex-wrap gap-1 sm:gap-1.5 justify-center">
           {(round?.multipliers ?? [1.22, 1.56, 2.08, 2.9, 4.3, 6.8, 12.0]).map((m, i) => (
             <span
               key={m}
-              className={`px-2 py-1 rounded-lg text-[10px] font-mono-num font-bold ${
+              className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg text-[10px] font-mono-num font-bold ${
                 round && round.safeHits === i + 1
                   ? 'bg-[#f5c542] text-[#171003]'
                   : 'bg-white/5 text-[#94a3b8]'
@@ -857,7 +857,7 @@ function FruitPopPanel({
           type="button"
           disabled={round.safeHits === 0 || busy}
           onClick={() => void handleCashout()}
-          className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-600 disabled:opacity-45 text-[#041d11] font-black text-sm cursor-pointer"
+          className="w-full min-h-[46px] sm:min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-600 disabled:opacity-45 text-[#041d11] font-black text-sm cursor-pointer"
         >
           Ödülü Topla ({formatMoney(round.potentialPayout)})
         </button>
@@ -866,7 +866,7 @@ function FruitPopPanel({
           type="button"
           disabled={busy}
           onClick={() => void handleStart()}
-          className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-[#fde68a] via-[#f5c542] to-[#d97706] text-[#171003] font-black text-sm cursor-pointer"
+          className="w-full min-h-[46px] sm:min-h-[50px] rounded-2xl bg-gradient-to-r from-[#fde68a] via-[#f5c542] to-[#d97706] text-[#171003] font-black text-sm cursor-pointer"
         >
           Meyve Turu Başlat ({formatMoney(bet)})
         </button>

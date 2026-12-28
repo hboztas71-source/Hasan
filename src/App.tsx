@@ -54,6 +54,7 @@ import { AuthModal } from './components/AuthModal.tsx';
 import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { OfflineIndicator } from './components/OfflineIndicator.tsx';
+import { AppUpdateBanner } from './components/AppUpdateBanner.tsx';
 import { resolveSpecialCover } from './components/miniGameAssets.ts';
 import {
   DealerTopupModal,
@@ -185,6 +186,7 @@ export default function App() {
   const [dbStatus, setDbStatus] = useState<DatabaseStatus | null>(null);
   const [sessionSecretPersistent, setSessionSecretPersistent] = useState<boolean>(false);
   const [unreadMessages, setUnreadMessages] = useState<number>(0);
+  const [dbBannerExpanded, setDbBannerExpanded] = useState<boolean>(false);
 
   useEffect(() => {
     try {
@@ -296,25 +298,63 @@ export default function App() {
     setAuthModalOpen(true);
   }, []);
 
+  const pushNavState = useCallback((nextView: ViewMode, gameId?: string, specialId?: string) => {
+    try {
+      window.history.pushState(
+        { royaloraView: nextView, gameId: gameId ?? null, specialId: specialId ?? null },
+        '',
+        window.location.href
+      );
+    } catch {
+      // ignore history errors inside restricted frames
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (!window.history.state?.royaloraView) {
+        window.history.replaceState({ royaloraView: 'home' }, '', window.location.href);
+      }
+    } catch {
+      // ignore
+    }
+    const onPopState = (e: PopStateEvent) => {
+      const st = e.state as { royaloraView?: ViewMode; gameId?: string | null; specialId?: string | null } | null;
+      if (st?.royaloraView) {
+        if (st.gameId) setActiveGameId(st.gameId);
+        if (st.specialId) setActiveSpecialId(st.specialId);
+        setView(st.royaloraView);
+      } else {
+        setView('home');
+      }
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const openGame = useCallback((gameId: string) => {
     audioEngine.playClick();
     setActiveGameId(gameId);
     setView('game');
+    pushNavState('game', gameId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [pushNavState]);
 
   const openSpecialGame = useCallback((specialId: string) => {
     audioEngine.playClick();
     setActiveSpecialId(specialId);
     setView('special');
+    pushNavState('special', undefined, specialId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [pushNavState]);
 
   const navigate = useCallback((target: ViewMode) => {
     audioEngine.playClick();
     setView(target);
+    pushNavState(target);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [pushNavState]);
 
   const handleToggleFavorite = useCallback(
     async (gameId: string) => {
@@ -669,7 +709,7 @@ export default function App() {
 
       {/* Mobile Logged-In Profile & Balance Strip (avatar, username, balance, withdrawable TL) */}
       {user && view !== 'special' && (
-        <div className="sm:hidden bg-[#0c1124]/95 border-b border-[#f5c542]/25 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+        <div className="relative z-20 sm:hidden bg-[#0c1124]/95 border-b border-[#f5c542]/25 px-3 py-1.5 flex items-center justify-between gap-2 text-[11px]">
           <button
             type="button"
             onClick={() => navigate('profile')}
@@ -699,7 +739,7 @@ export default function App() {
       {backendUnavailable && (
         <div
           role="status"
-          className="bg-[#1b1407]/95 border-b border-[#f5c542]/35 px-4 py-2.5 text-center text-xs sm:text-sm text-[#fde68a]"
+          className="relative z-20 bg-[#1b1407]/95 border-b border-[#f5c542]/35 px-4 py-2.5 text-center text-xs sm:text-sm text-[#fde68a]"
         >
           <span className="inline-flex items-center gap-2 justify-center flex-wrap">
             <AlertCircle className="w-4 h-4 text-[#f5c542] shrink-0" />
@@ -713,18 +753,26 @@ export default function App() {
       {!backendUnavailable && dbStatus && !dbStatus.connected && (
         <div
           role="status"
-          className="bg-[#241608]/95 border-b border-[#f59e0b]/45 px-4 py-2 text-center text-xs text-[#fde68a]"
+          className="relative z-20 bg-[#241608]/95 border-b border-[#f59e0b]/40 px-3 py-1 sm:py-1.5 text-center text-[11px] sm:text-xs text-[#fde68a]"
         >
-          <span className="inline-flex items-start sm:items-center gap-2 justify-center text-left sm:text-center max-w-4xl mx-auto">
-            <Database className="w-3.5 h-3.5 text-[#f59e0b] shrink-0 mt-0.5 sm:mt-0" />
-            <span>
-              <strong>Kalıcı Veritabanı Bağlı Değil:</strong>{' '}
-              {dbStatus.persistentWarning ?? 'Supabase PostgreSQL (DATABASE_URL) ayarlanmadığı için veriler kalıcı olarak saklanmıyor.'}
-              {!sessionSecretPersistent &&
-                !(dbStatus.persistentWarning ?? '').includes('SESSION_SECRET') &&
-                ' · SESSION_SECRET eksik.'}
+          <button
+            type="button"
+            onClick={() => setDbBannerExpanded((v) => !v)}
+            className="inline-flex items-center gap-1.5 justify-center max-w-5xl mx-auto cursor-pointer text-left sm:text-center"
+          >
+            <Database className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
+            <span className={dbBannerExpanded ? '' : 'truncate max-w-[300px] sm:max-w-none sm:whitespace-normal sm:overflow-visible'}>
+              <strong>Kalıcı Veritabanı Bağlı Değil</strong>
+              <span className={dbBannerExpanded ? 'inline' : 'hidden sm:inline'}>
+                {': '}
+                {dbStatus.persistentWarning ?? 'Supabase PostgreSQL (DATABASE_URL) ayarlanmadığı için veriler kalıcı olarak saklanmıyor.'}
+                {!sessionSecretPersistent &&
+                  !(dbStatus.persistentWarning ?? '').includes('SESSION_SECRET') &&
+                  ' · SESSION_SECRET eksik.'}
+              </span>
+              {!dbBannerExpanded && <span className="sm:hidden text-[#fbbf24]/90"> · Detay</span>}
             </span>
-          </span>
+          </button>
         </div>
       )}
 
@@ -1391,14 +1439,18 @@ export default function App() {
                   <Store className="w-3.5 h-3.5" />
                   Çip Satıcıları
                 </button>
-                <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
-                  <Store className="w-3.5 h-3.5" />
-                  Satıcı Paneli
-                </button>
-                <button onClick={() => navigate('admin')} className="hover:text-[#c084fc] flex items-center gap-1 cursor-pointer">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Yönetici Paneli
-                </button>
+                {(user?.role === 'seller' || user?.role === 'admin') && (
+                  <button onClick={() => navigate('seller')} className="hover:text-[#f5c542] flex items-center gap-1 cursor-pointer">
+                    <Store className="w-3.5 h-3.5" />
+                    Satıcı Paneli
+                  </button>
+                )}
+                {(user?.role === 'admin' || adminSetup.requiresBootstrap) && (
+                  <button onClick={() => navigate('admin')} className="hover:text-[#c084fc] flex items-center gap-1 cursor-pointer">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Yönetici Paneli
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1466,6 +1518,7 @@ export default function App() {
       </nav>
       )}
       <OfflineIndicator />
+      <AppUpdateBanner />
 
       {/* ROYALORA VİP Modals */}
       {shopOpen && (
